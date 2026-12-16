@@ -23,7 +23,7 @@ import {
   seriesRecord,
   setSeriesSendState,
 } from './catalog.ts';
-import { CatalogSeriesInput } from './copy.ts';
+import { CatalogSeriesInput, seriesHasProduct } from './copy.ts';
 import {
   entryName,
   linkSeriesProduct,
@@ -91,7 +91,8 @@ export function seriesCorrections(
     return { corrections: [], dismissed: 0 };
   const waiting = new Set(s.catalogOffers ?? []);
   const theirs = new Map(published.entries.map((e) => [e.id, e]));
-  const all = listSeriesEntries(db, collectionId, seriesId);
+  // Trashed places too: one that was the catalog's is offered as a removal.
+  const all = listSeriesEntries(db, collectionId, seriesId, { includeTrashed: true });
   const out: SeriesCorrection[] = [];
   if (s.name !== published.name && !waiting.has('name'))
     out.push({ key: 'name', kind: 'name', place: null, mine: s.name, catalog: published.name });
@@ -133,6 +134,8 @@ export interface SeriesCorrectionSend {
   name?: string;
   entries: {
     entryId?: string;
+    /** New places only: where it goes in the catalog's list. */
+    position?: number;
     number: string | null;
     label: string;
     kind: 'regular' | 'special';
@@ -169,6 +172,9 @@ export function buildSeriesCorrection(
   if (picked.includes('name')) send.name = s.name;
   const changed = new Map<string, SeriesCorrectionSend['entries'][number]>();
   const newEntryIds: string[] = [];
+  // Each new place goes at a position of its own after the catalog's last one (where the catalog
+  // would put it anyway), so the approval can find it there even if a reviewer renamed it.
+  let lastPosition = Math.max(0, ...published.entries.map((e) => e.position));
   for (const key of picked) {
     if (key === 'name') continue;
     if (key.startsWith('remove:')) {
@@ -179,6 +185,7 @@ export function buildSeriesCorrection(
       const e = entries.get(key.slice(4)) as SeriesEntryView;
       newEntryIds.push(e.id);
       send.entries.push({
+        position: Math.min(++lastPosition, 1_000_000),
         number: e.number,
         label: e.label,
         kind: e.kind,
@@ -269,6 +276,12 @@ export function applySeriesUpdate(
     if (c.id === s.communityId && c.revision <= (s.communityRevision ?? 0)) return { outcome: 'current', offers: 0 };
     const was = new Map(old.entries.map((e) => [e.id, e]));
     const now_ = new Map(c.entries.map((e) => [e.id, e]));
+    const offers = new Set(s.catalogOffers ?? []);
+    let added = 0;
+    const offer = (key: string) => {
+      if (!offers.has(key)) added++;
+      offers.add(key);
+    };
     if (c.id !== s.communityId) {
       // The catalog merged this series into another: its places have other ids. Each place is
       // matched again (by number, else name) and compared with what it was.
@@ -284,16 +297,11 @@ export function applySeriesUpdate(
           .where(eq(seriesEntries.id, e.id))
           .run();
         if (o && p) was.set(p.id, o);
+        // A place the merged series doesn't have: offered as a removal, as when a place is taken out.
+        if (o && !p) offer(`remove:${e.id}`);
       }
     }
-    const local = listSeriesEntries(t, ctx.collectionId, seriesId);
-    const live = local.filter((e) => e.deletedAt === null);
-    const offers = new Set(s.catalogOffers ?? []);
-    let added = 0;
-    const offer = (key: string) => {
-      if (!offers.has(key)) added++;
-      offers.add(key);
-    };
+    const live = listSeriesEntries(t, ctx.collectionId, seriesId);
     if (c.name !== old.name && c.name !== s.name) offer('name');
     for (const e of live) {
       if (!e.communityEntryId) continue;
@@ -314,10 +322,11 @@ export function applySeriesUpdate(
             and(eq(products.collectionId, ctx.collectionId), eq(products.communityId, id), isNull(products.deletedAt)),
           )
           .get();
-        if (copy && !local.some((x) => x.productIds.includes(copy.id))) linkSeriesProduct(t, ctx, e.id, copy.id);
+        // Already somewhere in the series (a place in the trash too): left where it is.
+        if (copy && !seriesHasProduct(t, seriesId, copy.id)) linkSeriesProduct(t, ctx, e.id, copy.id);
       }
     }
-    const here = new Set(local.map((e) => e.communityEntryId).filter(Boolean));
+    const here = new Set(live.map((e) => e.communityEntryId).filter(Boolean));
     for (const p of c.entries) if (!was.has(p.id) && !here.has(p.id)) offer(`add:${p.id}`);
     const published = parseInput(PublishedSeriesInput, c);
     setSeriesSendState(t, ctx, s, s.catalogSendState, now, {

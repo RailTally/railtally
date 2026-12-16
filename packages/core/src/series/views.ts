@@ -8,7 +8,6 @@ import { SERIES_ENTRY_KINDS } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Context } from '../common.ts';
-import { normalizeName } from '../normalize.ts';
 import { itemCost } from '../orders/cost.ts';
 import { getReference } from '../reference/service.ts';
 import { parseInput, text } from '../validation.ts';
@@ -19,6 +18,7 @@ import {
   normalizeSeriesNumber,
   type ProgressCount,
   type SeriesProgress,
+  seriesLabelKey,
   seriesProgress,
 } from './service.ts';
 
@@ -188,4 +188,4 @@ export function pasteSeriesEntries(db: Db, ctx: Context, seriesId: string, input
 }
 
 const keyOf = (numberNorm: string | null, label: string) =>
-  numberNorm ? `n:${numberNorm}` : `l:${normalizeName(label) ?? ''}`;
+  numberNorm ? `n:${numberNorm}` : `l:${seriesLabelKey(label)}`;

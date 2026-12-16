@@ -1,7 +1,7 @@
 // Series checklists, core (roadmap 6.3 SR1; data-model §4 `series`, decided 2026-12-14).
 
-import { seriesEntries, seriesEntryProducts } from '@railtally/db/schema';
-import { eq } from 'drizzle-orm';
+import { auditLog, seriesEntries, seriesEntryProducts } from '@railtally/db/schema';
+import { and, eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   changeItemStatus,
@@ -22,6 +22,7 @@ import {
   restoreSeriesEntry,
   seriesOfProduct,
   seriesProgress,
+  setProductSeriesPlace,
   unlinkSeriesProduct,
   updateSeriesEntry,
 } from '../src/index.ts';
@@ -233,5 +234,46 @@ describe('a failed audit write', () => {
     expect(listSeriesEntries(db, collectionId, states.id)).toHaveLength(1);
     linkSeriesProduct(db, ctx, ohio.id, p);
     expect(listSeriesEntries(db, collectionId, states.id)[0]?.productIds).toEqual([p]);
+  });
+});
+
+describe('review fixes (Antigravity X6, X8, X9)', () => {
+  it('refuses to edit or trash a place while its series is in the trash', () => {
+    const { db, ctx, states } = world();
+    const ohio = createSeriesEntry(db, ctx, states.id, { number: '14', label: 'Ohio' });
+    deleteReference(db, ctx, 'series', states.id);
+    expect(() => updateSeriesEntry(db, ctx, ohio.id, { label: 'Ohio!', version: ohio.version })).toThrow(/series/i);
+    expect(() => deleteSeriesEntry(db, ctx, ohio.id)).toThrow(/series/i);
+  });
+
+  it('treats a number with no letters or digits as no number', () => {
+    const { db, ctx, collectionId, states } = world();
+    expect(createSeriesEntry(db, ctx, states.id, { number: '-', label: 'Ohio' }).number).toBeNull();
+    expect(createSeriesEntry(db, ctx, states.id, { number: '---', label: 'Utah' }).number).toBeNull();
+    expect(listSeriesEntries(db, collectionId, states.id)).toHaveLength(2);
+  });
+
+  it('never matches two different unnumbered names that have no Latin letters', () => {
+    const { db, ctx, collectionId, states, product } = world();
+    const a = setProductSeriesPlace(db, ctx, product('Car A'), states.id, { label: '東京' });
+    const b = setProductSeriesPlace(db, ctx, product('Car B'), states.id, { label: '大阪' });
+    expect(a.entry.id).not.toBe(b.entry.id);
+    expect(b.created).toBe(true);
+    // The same name still finds its place.
+    expect(setProductSeriesPlace(db, ctx, product('Car C'), states.id, { label: ' 東京 ' }).entry.id).toBe(a.entry.id);
+    expect(listSeriesEntries(db, collectionId, states.id)).toHaveLength(2);
+  });
+
+  it('audits places under their table name, and an edit that changes nothing writes nothing', () => {
+    const { db, ctx, collectionId, states } = world();
+    const ohio = createSeriesEntry(db, ctx, states.id, { number: '14', label: 'Ohio' });
+    const same = updateSeriesEntry(db, ctx, ohio.id, { label: 'Ohio', number: '#14', version: ohio.version });
+    expect(same.version).toBe(ohio.version);
+    const rows = db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.collectionId, collectionId), eq(auditLog.targetId, ohio.id)))
+      .all();
+    expect(rows.map((r) => [r.targetType, r.action])).toEqual([['series_entries', 'create']]);
   });
 });

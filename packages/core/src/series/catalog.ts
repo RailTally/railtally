@@ -251,7 +251,7 @@ export interface SeriesCatalogRecord {
   /** The catalog's series as last seen (after copy, link, approval or an update check). */
   published?: Published;
   /** What went in the last send, and the local places it was made from. */
-  send?: { kind: 'create' | 'update'; entries?: { position: number }[] } & Record<string, unknown>;
+  send?: { kind: 'create' | 'update'; entries?: { position?: number; entryId?: string }[] } & Record<string, unknown>;
   entryIds?: string[];
   /** A correction's new places (local ids, in send order), matched after approval. */
   newEntryIds?: string[];
@@ -273,18 +273,24 @@ function takeCorrectionApproval(t: Db, ctx: Context, before: SeriesRow, status: 
   const oldIds = new Set(old?.entries.map((e) => e.id) ?? []);
   const local = listSeriesEntries(t, ctx.collectionId, before.id).filter((e) => e.deletedAt === null);
   const linked = new Set(local.map((e) => e.communityEntryId).filter(Boolean));
-  for (const id of record.newEntryIds ?? []) {
+  // The new places went first in the send, in newEntryIds' order, each with its own position
+  // (sends from before that had none: matched by number or name only).
+  const sentNew = (record.send?.entries ?? []).filter((x) => !x.entryId);
+  (record.newEntryIds ?? []).forEach((id, i) => {
     const e = local.find((x) => x.id === id);
-    if (!e || e.communityEntryId) continue;
+    if (!e || e.communityEntryId) return;
     const open = published.entries.filter((x) => !linked.has(x.id) && !oldIds.has(x.id));
+    const position = sentNew[i]?.position;
+    // A reviewer may change a new place's number or name, never its position.
     const match =
+      (typeof position === 'number' ? open.find((x) => x.position === position) : undefined) ??
       open.find((x) => e.numberNorm && normalizeSeriesNumber(x.number) === e.numberNorm) ??
       open.find((x) => !x.number && !e.numberNorm && x.label === e.label);
-    if (!match) continue;
+    if (!match) return;
     t.update(seriesEntries).set({ communityEntryId: match.id }).where(eq(seriesEntries.id, e.id)).run();
     e.communityEntryId = match.id;
     linked.add(match.id);
-  }
+  });
   // Offers still waiting for Apply / Keep mine stay (as a check for updates keeps them), unless
   // the approved revision now agrees with what the series has. A field change approved in your
   // correction never comes back as an offer.

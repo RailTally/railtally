@@ -10,7 +10,6 @@ import { z } from 'zod';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
-import { normalizeName } from '../normalize.ts';
 import { getReference } from '../reference/service.ts';
 import { parseInput, text } from '../validation.ts';
 import {
@@ -19,6 +18,7 @@ import {
   linkSeriesProduct,
   normalizeSeriesNumber,
   type SeriesEntryRow,
+  seriesLabelKey,
   unlinkSeriesProduct,
 } from './service.ts';
 
@@ -76,7 +76,7 @@ export function setProductSeriesPlace(
       .all();
     let entry = numberNorm
       ? live.find((e) => e.numberNorm === numberNorm)
-      : live.find((e) => !e.numberNorm && normalizeName(e.label) === normalizeName(label));
+      : live.find((e) => !e.numberNorm && seriesLabelKey(e.label) === seriesLabelKey(label));
     const current = t
       .select({ entryId: seriesEntryProducts.entryId })
       .from(seriesEntryProducts)

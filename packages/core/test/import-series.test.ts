@@ -7,6 +7,8 @@ import {
   createProduct,
   createReference,
   createSeriesEntry,
+  deleteReference,
+  deleteSeriesEntry,
   getProduct,
   linkSeriesProduct,
   listReference,
@@ -201,6 +203,60 @@ describe('undoing a series import', () => {
     // It keeps the place the import gave it, too.
     expect(listSeriesEntries(db, collectionId, states1?.id as string)).toMatchObject([
       { number: '14', productIds: [productId] },
+    ]);
+  });
+});
+
+describe('undo after places were trashed (Antigravity X7)', () => {
+  it('removes its link from a place now in the trash, so the catalog entry it made goes too', () => {
+    const { db, ctx, collectionId } = setup();
+    const { batch } = applyImport(db, ctx, {
+      sheet: states([['Micro-Trains', '101', 'Ohio', 'State Cars', '14']]),
+      mapping,
+      sourceKind: 'csv',
+    });
+    const [series] = listReference(db, collectionId, 'series');
+    const [ohio] = listSeriesEntries(db, collectionId, series?.id as string);
+    const productId = ohio?.productIds[0] as string;
+    deleteSeriesEntry(db, ctx, ohio?.id as string);
+    expect(previewUndoImport(db, collectionId, batch.id).kept).toEqual([]);
+    undoImport(db, ctx, batch.id);
+    expect(getProduct(db, collectionId, productId).deletedAt).not.toBeNull();
+  });
+
+  it('still undoes when the series it filled is in the trash', () => {
+    const { db, ctx, collectionId } = setup();
+    const old = createReference(db, ctx, 'series', { name: 'State Cars' });
+    const { batch } = applyImport(db, ctx, {
+      sheet: states([['Micro-Trains', '101', 'Ohio', 'State Cars', '14']]),
+      mapping,
+      sourceKind: 'csv',
+    });
+    const [ohio] = listSeriesEntries(db, collectionId, old.id);
+    deleteReference(db, ctx, 'series', old.id);
+    undoImport(db, ctx, batch.id);
+    expect(listSeriesEntries(db, collectionId, old.id, { includeTrashed: true })).toMatchObject([
+      { id: ohio?.id, productIds: [] },
+    ]);
+    expect(listSeriesEntries(db, collectionId, old.id)).toEqual([]);
+  });
+});
+
+describe('numbers with no letters or digits (Antigravity X8)', () => {
+  it('"-" is no number: two different cars get places of their own, named after them', () => {
+    const { db, ctx, collectionId } = setup();
+    const s = states([
+      ['Micro-Trains', '101', 'Ohio', 'State Cars', '-'],
+      ['Micro-Trains', '102', 'Utah', 'State Cars', '---'],
+    ]);
+    expect(planImport(db, collectionId, s, mapping).series).toMatchObject({ newEntries: 2, links: 2 });
+    applyImport(db, ctx, { sheet: s, mapping, sourceKind: 'csv' });
+    const [series] = listReference(db, collectionId, 'series');
+    expect(
+      listSeriesEntries(db, collectionId, series?.id as string).map((e) => [e.number, e.label, e.productIds.length]),
+    ).toEqual([
+      [null, 'Ohio', 1],
+      [null, 'Utah', 1],
     ]);
   });
 });

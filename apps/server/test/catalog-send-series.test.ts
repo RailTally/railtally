@@ -2,12 +2,16 @@
 // docs/community-catalog.md §6.7).
 
 import {
+  applySeriesUpdate,
   createProduct,
   createReference,
   createSeriesEntry,
+  deleteSeriesEntry,
   linkSeriesProduct,
   listSeriesEntries,
   mergeReference,
+  seriesCorrections,
+  seriesOffers,
   useCatalogProduct,
 } from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -657,5 +661,137 @@ describe('updates and corrections for a linked series (SR6d)', () => {
     expect(none.status).toBe(400);
     const back = await body(w.send('POST', `${path}/corrections/show-again`));
     expect(back).toMatchObject({ dismissed: 0, corrections: [expect.objectContaining({ key: `new:${extra.id}` })] });
+  });
+});
+
+describe('linked series: review fixes (Antigravity X1-X5)', () => {
+  it('check for updates leaves a new catalog car where it is when it sits in a trashed place', async () => {
+    const w = await world();
+    const jeff = useCatalogProduct(w.db, w.ctx, car('cp-jeff', 'Jefferson car', '200 00 030'));
+    w.publish(presidents);
+    const { seriesId } = await body(w.send('POST', '/series-catalog/cs-pres/copy'));
+    const mine = createSeriesEntry(w.db, w.ctx, seriesId, { number: '40', label: 'Mine only' });
+    linkSeriesProduct(w.db, w.ctx, mine.id, jeff.id);
+    deleteSeriesEntry(w.db, w.ctx, mine.id);
+    const [e1, e2, e3] = presidents.entries;
+    if (!e1 || !e2 || !e3) throw new Error('entries');
+    w.publish({ ...presidents, revision: 4, entries: [e1, { ...e2, productIds: ['cp-adams', 'cp-jeff'] }, e3] });
+    const res = await w.send('POST', `/series/${seriesId}/catalog/updates`);
+    expect(res.status).toBe(200);
+    expect((await body(res)).update).toMatchObject({ outcome: 'updated' });
+    const all = listSeriesEntries(w.db, w.collectionId, seriesId, { includeTrashed: true });
+    expect(all.find((e) => e.id === mine.id)?.productIds).toEqual([jeff.id]);
+    expect(all.find((e) => e.communityEntryId === 'ce-2')?.productIds).toEqual([]);
+  });
+
+  it('a catalog place you put in the trash is offered as a removal to suggest', async () => {
+    const w = await world();
+    w.publish(presidents);
+    const { seriesId } = await body(w.send('POST', '/series-catalog/cs-pres/copy'));
+    const house = listSeriesEntries(w.db, w.collectionId, seriesId).find((e) => e.communityEntryId === 'ce-3');
+    if (!house) throw new Error('house');
+    deleteSeriesEntry(w.db, w.ctx, house.id);
+    expect(seriesCorrections(w.db, w.collectionId, seriesId).corrections).toEqual([
+      expect.objectContaining({ key: 'remove:ce-3', kind: 'remove', place: 'White House' }),
+    ]);
+  });
+
+  it('after the catalog merges the series, a place the other one lacks is offered for removal', async () => {
+    const w = await world();
+    w.publish(presidents);
+    const { seriesId } = await body(w.send('POST', '/series-catalog/cs-pres/copy'));
+    const house = listSeriesEntries(w.db, w.collectionId, seriesId).find((e) => e.communityEntryId === 'ce-3');
+    if (!house) throw new Error('house');
+    const [e1, e2] = presidents.entries;
+    if (!e1 || !e2) throw new Error('entries');
+    const merged = {
+      ...presidents,
+      id: 'cs-merged',
+      revision: 1,
+      entries: [
+        { ...e1, id: 'cm-1' },
+        { ...e2, id: 'cm-2' },
+      ],
+    };
+    expect(applySeriesUpdate(w.db, w.ctx, seriesId, merged)).toMatchObject({ outcome: 'updated' });
+    expect(seriesOffers(w.db, w.collectionId, seriesId).map((o) => o.key)).toEqual([`remove:${house.id}`]);
+    // Waiting for Apply / Keep mine, it isn't suggested back as a new place.
+    expect(seriesCorrections(w.db, w.collectionId, seriesId).corrections).toEqual([]);
+  });
+
+  it("linking refuses while a send waits for review, and clears an old rejection's state", async () => {
+    const w = await world();
+    w.publish(presidents);
+    await w.send('POST', `${w.path}/send`, { sendId: 'send-00000001', displayName: 'Ada', agreeCc0: true });
+    const waiting = await w.send('POST', `${w.path}/link`, { catalogId: 'cs-pres' });
+    expect(waiting.status).toBe(400);
+    w.answerStatus([
+      {
+        ...published(w),
+        status: 'rejected',
+        reviewNote: 'Already in the catalog',
+        publishedId: null,
+        publishedRevision: null,
+        published: null,
+        corrected: null,
+      },
+    ]);
+    await w.send('POST', `${w.path}/check`);
+    const linked = await w.send('POST', `${w.path}/link`, { catalogId: 'cs-pres' });
+    expect(linked.status).toBe(200);
+    expect(await body(linked)).toMatchObject({
+      state: 'none',
+      reviewNote: null,
+      submissionId: null,
+      communityId: 'cs-pres',
+    });
+  });
+
+  it('a new place is linked after approval even when the reviewer changed its number and name', async () => {
+    const w = await world();
+    w.publish(presidents);
+    const { seriesId } = await body(w.send('POST', '/series-catalog/cs-pres/copy'));
+    const path = `/series/${seriesId}/catalog`;
+    const madison = createSeriesEntry(w.db, w.ctx, seriesId, { number: '4', label: 'Madison' });
+    const sent = await w.send('POST', `${path}/corrections`, {
+      keys: [`new:${madison.id}`],
+      sendId: 'send-00000012',
+      displayName: 'Ada',
+      agreeCc0: true,
+    });
+    expect(sent.status).toBe(200);
+    const submitted = w.calls.filter((c) => c.op === 'submitSeries').pop()?.args[1];
+    expect(submitted).toMatchObject({ entries: [{ position: 3001, number: '4', label: 'Madison' }] });
+    w.answerStatus([
+      {
+        id: 'ssub-1',
+        status: 'approved',
+        reviewNote: null,
+        publishedId: 'cs-pres',
+        publishedRevision: 4,
+        published: {
+          ...presidents,
+          revision: 4,
+          entries: [
+            ...presidents.entries,
+            {
+              id: 'ce-5',
+              position: 3001,
+              number: '4A',
+              label: 'James Madison',
+              kind: 'regular',
+              note: null,
+              productIds: [],
+            },
+          ],
+        },
+        corrected: { 'place:0': true },
+        withdrawn: false,
+      },
+    ]);
+    await w.send('POST', `${path}/check`);
+    expect(listSeriesEntries(w.db, w.collectionId, seriesId).find((e) => e.id === madison.id)?.communityEntryId).toBe(
+      'ce-5',
+    );
   });
 });

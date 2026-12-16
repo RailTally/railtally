@@ -18,7 +18,7 @@ import { diffFields, writeAudit } from '../audit.ts';
 import { type Context, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { msg, messageText as T } from '../messages.ts';
-import { normalizeCode } from '../normalize.ts';
+import { normalizeCode, normalizeName } from '../normalize.ts';
 import { getReference } from '../reference/service.ts';
 import { parseInput, requiredText, text } from '../validation.ts';
 
@@ -42,15 +42,28 @@ const EntryPatch = EntryInput.partial().extend({ version: z.number().int().posit
 export type SeriesEntryInput = z.input<typeof EntryInput>;
 
 const ENTRY_FIELDS = ['number', 'label', 'kind', 'note', 'position'];
-
-/** The number as printed, without a leading "#" ("#14" → "14"): entryName adds it back. */
-export function cleanSeriesNumber(value: string | null | undefined): string | null {
-  const n = (value ?? '').replace(/^(#\s*)+/, '').trim();
-  return n === '' ? null : n;
-}
+/** Audit rows name the table, as everywhere else (older rows say `series_entry`). */
+const AUDIT_TARGET = 'series_entries';
 
 /** "#14" and "14" are the same place; "07" and "7" are not (leading zeros kept, like road numbers). */
 export const normalizeSeriesNumber = (value: string | null | undefined): string | null => normalizeCode(value);
+
+/**
+ * The number as printed, without a leading "#" ("#14" → "14"): entryName adds it back. A number
+ * with no letters or digits ("-", "---") is no number: it couldn't tell two places apart.
+ */
+export function cleanSeriesNumber(value: string | null | undefined): string | null {
+  const n = (value ?? '').replace(/^(#\s*)+/, '').trim();
+  return n === '' || normalizeSeriesNumber(n) === null ? null : n;
+}
+
+/**
+ * What an unnumbered place's name is matched by: its normal form, or, for a name that has none
+ * (all non-Latin letters), the trimmed lower-case text, so two different such names never match.
+ */
+export function seriesLabelKey(label: string): string {
+  return normalizeName(label) ?? `=${label.trim().toLowerCase()}`;
+}
 
 /** "#14 Ohio", "Ohio" when unnumbered. */
 export function entryName(e: Pick<SeriesEntryRow, 'number' | 'label'>): string {
@@ -135,7 +148,7 @@ function createSeriesEntryTx(db: Db, ctx: Context, seriesId: string, input: unkn
     collectionId: ctx.collectionId,
     actor: ctx.actor,
     action: 'create',
-    targetType: 'series_entry',
+    targetType: AUDIT_TARGET,
     targetId: row.id,
     changes: diffFields({}, row, ENTRY_FIELDS),
   });
@@ -150,6 +163,7 @@ function updateSeriesEntryTx(db: Db, ctx: Context, entryId: string, input: unkno
   const patch = parseInput(EntryPatch, input);
   const before = getSeriesEntry(db, ctx.collectionId, entryId);
   if (before.deletedAt !== null) throw new CoreError('not_found', msg('series.entryNotFound'));
+  liveSeries(db, ctx.collectionId, before.seriesId);
   checkVersion(before.version, patch.version);
   const values: Partial<SeriesEntryRow> = {};
   if (patch.label !== undefined) values.label = patch.label;
@@ -162,6 +176,9 @@ function updateSeriesEntryTx(db: Db, ctx: Context, entryId: string, input: unkno
     const clash = numberTaken(db, before.seriesId, values.numberNorm, entryId);
     if (clash) throw new CoreError('name_taken', msg('series.numberTaken', { entry: entryName(clash) }));
   }
+  const changes = diffFields(before, { ...before, ...values }, ENTRY_FIELDS);
+  // Nothing changed: no new version and no audit row (an import undo reads a version bump as an edit).
+  if (Object.keys(changes).length === 0) return before;
   const after = db
     .update(seriesEntries)
     .set({ ...values, version: before.version + 1 })
@@ -172,21 +189,25 @@ function updateSeriesEntryTx(db: Db, ctx: Context, entryId: string, input: unkno
     collectionId: ctx.collectionId,
     actor: ctx.actor,
     action: 'update',
-    targetType: 'series_entry',
+    targetType: AUDIT_TARGET,
     targetId: entryId,
-    changes: diffFields(before, after, ENTRY_FIELDS),
+    changes,
   });
   return after;
 }
 
-/** Moves an entry to the trash. Its links stay, so restoring it brings them back. */
-export function deleteSeriesEntry(db: Db, ctx: Context, entryId: string): void {
-  inTx(db, (t) => deleteSeriesEntryTx(t, ctx, entryId));
+/**
+ * Moves an entry to the trash. Its links stay, so restoring it brings them back. Refused while
+ * its series is in the trash, unless `seriesGone: 'allow'` (an import undo tidying its own places).
+ */
+export function deleteSeriesEntry(db: Db, ctx: Context, entryId: string, opts: { seriesGone?: 'allow' } = {}): void {
+  inTx(db, (t) => deleteSeriesEntryTx(t, ctx, entryId, opts));
 }
 
-function deleteSeriesEntryTx(db: Db, ctx: Context, entryId: string): void {
+function deleteSeriesEntryTx(db: Db, ctx: Context, entryId: string, opts: { seriesGone?: 'allow' }): void {
   const before = getSeriesEntry(db, ctx.collectionId, entryId);
   if (before.deletedAt !== null) return;
+  if (opts.seriesGone !== 'allow') liveSeries(db, ctx.collectionId, before.seriesId);
   db.update(seriesEntries)
     .set({ deletedAt: Date.now(), version: before.version + 1 })
     .where(eq(seriesEntries.id, entryId))
@@ -195,7 +216,7 @@ function deleteSeriesEntryTx(db: Db, ctx: Context, entryId: string): void {
     collectionId: ctx.collectionId,
     actor: ctx.actor,
     action: 'delete',
-    targetType: 'series_entry',
+    targetType: AUDIT_TARGET,
     targetId: entryId,
   });
 }
@@ -220,7 +241,7 @@ function restoreSeriesEntryTx(db: Db, ctx: Context, entryId: string): SeriesEntr
     collectionId: ctx.collectionId,
     actor: ctx.actor,
     action: 'restore',
-    targetType: 'series_entry',
+    targetType: AUDIT_TARGET,
     targetId: entryId,
   });
   return after;
@@ -242,8 +263,16 @@ function linksOf(db: Db, entryIds: string[]): Map<string, string[]> {
   return out;
 }
 
-/** A series' live entries in order (position, then number), each with its catalog entries. */
-export function listSeriesEntries(db: Db, collectionId: string, seriesId: string): SeriesEntryView[] {
+/**
+ * A series' live entries in order (position, then number), each with its catalog entries;
+ * with `includeTrashed`, the ones in the trash too.
+ */
+export function listSeriesEntries(
+  db: Db,
+  collectionId: string,
+  seriesId: string,
+  opts: { includeTrashed?: boolean } = {},
+): SeriesEntryView[] {
   const rows = db
     .select()
     .from(seriesEntries)
@@ -251,7 +280,7 @@ export function listSeriesEntries(db: Db, collectionId: string, seriesId: string
       and(
         eq(seriesEntries.collectionId, collectionId),
         eq(seriesEntries.seriesId, seriesId),
-        isNull(seriesEntries.deletedAt),
+        opts.includeTrashed ? undefined : isNull(seriesEntries.deletedAt),
       ),
     )
     .orderBy(asc(seriesEntries.position), asc(seriesEntries.numberNorm), asc(seriesEntries.id))
@@ -301,7 +330,7 @@ function linkSeriesProductTx(db: Db, ctx: Context, entryId: string, productId: s
     collectionId: ctx.collectionId,
     actor: ctx.actor,
     action: 'update',
-    targetType: 'series_entry',
+    targetType: AUDIT_TARGET,
     targetId: entryId,
     changes: { linkedProductId: [null, productId] },
   });
@@ -330,7 +359,7 @@ function unlinkSeriesProductTx(db: Db, ctx: Context, entryId: string, productId:
     collectionId: ctx.collectionId,
     actor: ctx.actor,
     action: 'update',
-    targetType: 'series_entry',
+    targetType: AUDIT_TARGET,
     targetId: entryId,
     changes: { linkedProductId: [productId, null] },
   });

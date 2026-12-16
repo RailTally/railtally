@@ -19,7 +19,13 @@ import { findCommunityProduct } from '../products/community.ts';
 import { createReference, getReference, listReference } from '../reference/service.ts';
 import { parseInput } from '../validation.ts';
 import { PublishedSeriesInput } from './catalog.ts';
-import { createSeriesEntry, linkSeriesProduct, listSeriesEntries, normalizeSeriesNumber } from './service.ts';
+import {
+  createSeriesEntry,
+  linkSeriesProduct,
+  listSeriesEntries,
+  normalizeSeriesNumber,
+  seriesLabelKey,
+} from './service.ts';
 
 /** A series as the catalog's lookups answer it (`GET /api/v1/series/:id`). */
 export const CatalogSeriesInput = PublishedSeriesInput.extend({
@@ -93,6 +99,10 @@ const linkedProduct = (db: Db, seriesId: string, productId: string) =>
     .from(seriesEntryProducts)
     .where(and(eq(seriesEntryProducts.seriesId, seriesId), eq(seriesEntryProducts.productId, productId)))
     .get();
+
+/** The catalog entry is in a place of the series already (one in the trash too). */
+export const seriesHasProduct = (db: Db, seriesId: string, productId: string): boolean =>
+  linkedProduct(db, seriesId, productId) !== undefined;
 
 /** Puts the collection's copies of a catalog place's cars into the local place (ones not in the series yet). */
 function linkCopiedCars(db: Db, ctx: Context, seriesId: string, entryId: string, catalogProductIds: string[]): void {
@@ -179,6 +189,8 @@ export function linkSeriesToCatalog(db: Db, ctx: Context, seriesId: string, inpu
     const s = getReference(t, ctx.collectionId, 'series', seriesId) as unknown as SeriesRow;
     if (s.deletedAt !== null || s.mergedIntoId !== null) throw new CoreError('not_found', msg('series.seriesGone'));
     if (s.communityId) throw new CoreError('validation_failed', msg('series.catalogAlreadyLinked'));
+    // A send waiting for review would link it again when answered: wait for the answer first.
+    if (s.catalogSendState === 'submitted') throw new CoreError('validation_failed', msg('series.catalogWaiting'));
     const other = findCopiedSeries(t, ctx.collectionId, c.id);
     if (other) throw new CoreError('name_taken', msg('series.catalogCopiedAlready', { name: other.name }));
 
@@ -192,7 +204,7 @@ export function linkSeriesToCatalog(db: Db, ctx: Context, seriesId: string, inpu
       const norm = normalizeSeriesNumber(theirs.number);
       let match = norm ? byNumber.get(norm) : undefined;
       if (!match && !norm)
-        match = unnumbered.find((e) => !taken.has(e.id) && normalizeName(e.label) === normalizeName(theirs.label));
+        match = unnumbered.find((e) => !taken.has(e.id) && seriesLabelKey(e.label) === seriesLabelKey(theirs.label));
       if (match && taken.has(match.id)) match = undefined;
       let entryId: string;
       if (match) {
@@ -216,6 +228,10 @@ export function linkSeriesToCatalog(db: Db, ctx: Context, seriesId: string, inpu
         communityRevision: c.revision,
         communityLicence: c.licence,
         communityCredit: c.credits[0] ?? null,
+        // An earlier send's answer (a rejection, its note) no longer applies once linked.
+        catalogSendState: 'none',
+        catalogSubmissionId: null,
+        catalogReviewNote: null,
         catalogSendStateAt: now,
         catalogSent: { published: snapshotOf(c) } as never,
         catalogOffers: offers.length ? offers : null,

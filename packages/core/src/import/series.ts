@@ -24,6 +24,7 @@ import {
   linkSeriesProduct,
   normalizeSeriesNumber,
   type SeriesEntryRow,
+  seriesLabelKey,
   unlinkSeriesProduct,
 } from '../series/service.ts';
 import type { PlannedRow, RefPick } from './plan.ts';
@@ -46,8 +47,10 @@ const LABEL_MAX = 120;
 
 const seriesKey = (p: Exclude<RefPick, null>) => ('id' in p ? `id:${p.id}` : `new:${normalizeName(p.new)}`);
 const labelOf = (r: PlannedRow) => r.productName.slice(0, LABEL_MAX);
-const entryKey = (r: PlannedRow) =>
-  r.seriesNumber ? `n:${normalizeSeriesNumber(r.seriesNumber)}` : `l:${normalizeName(labelOf(r))}`;
+const entryKey = (r: PlannedRow) => {
+  const n = normalizeSeriesNumber(r.seriesNumber);
+  return n ? `n:${n}` : `l:${seriesLabelKey(labelOf(r))}`;
+};
 
 /** The live entry of a series a row means: same number, or unnumbered with the same name. */
 function findEntry(db: Db, seriesId: string, r: PlannedRow): SeriesEntryRow | undefined {
@@ -58,8 +61,8 @@ function findEntry(db: Db, seriesId: string, r: PlannedRow): SeriesEntryRow | un
     .where(and(eq(seriesEntries.seriesId, seriesId), isNull(seriesEntries.deletedAt)))
     .all();
   if (norm) return live.find((e) => e.numberNorm === norm);
-  const label = normalizeName(labelOf(r));
-  return live.find((e) => !e.numberNorm && normalizeName(e.label) === label);
+  const label = seriesLabelKey(labelOf(r));
+  return live.find((e) => !e.numberNorm && seriesLabelKey(e.label) === label);
 }
 
 /** Where a catalog entry already sits in a series, if anywhere (trashed entries too). */
@@ -214,6 +217,11 @@ export function planSeriesUndo(
   for (const l of links) {
     const e = byId.get(l.entryId);
     if (!e) continue;
+    // A place in the trash isn't in use: its version moved when it was trashed, not edited.
+    if (e.deletedAt !== null && !keptProducts.has(l.productId)) {
+      removeLinks.push([l.id, l.entryId, l.productId]);
+      continue;
+    }
     const why = keptProducts.has(l.productId) ? T('import.kept.seriesCarKept') : usedSince(e);
     if (why) {
       if (!kept.has(e.id)) kept.set(e.id, why);
@@ -261,7 +269,8 @@ export function undoSeriesRows(t: Db, ctx: Context, plan: SeriesUndoPlan): numbe
     removed++;
   }
   for (const id of plan.trashEntries) {
-    deleteSeriesEntry(t, ctx, id);
+    // Its series may be in the trash by now: the place goes with the rest of the import anyway.
+    deleteSeriesEntry(t, ctx, id, { seriesGone: 'allow' });
     removed++;
   }
   return removed;
