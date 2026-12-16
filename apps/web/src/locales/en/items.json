@@ -190,6 +190,7 @@
     "maxPrice": "Most I'll pay",
     "tags": "Tags",
     "forSale": "For sale",
+    "wasAsking": "Was asking",
     "saleNote": "Sale note",
     "cost": "Cost",
     "unknown": "Unknown",

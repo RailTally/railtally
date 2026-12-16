@@ -498,6 +498,11 @@ export function ItemDetailPage() {
             />
           )}
           {i.forSale && <Fact label={t('detail.saleNote')} value={i.saleNote} />}
+          {/* Gone from the collection: what it was offered at stays for reference (2026-12-16). */}
+          {!i.forSale && i.status !== 'owned' && i.askingPriceMinor != null && (
+            <Fact label={t('detail.wasAsking')} value={formatMoney(i.askingPriceMinor, i.askingCurrency ?? 'USD')} />
+          )}
+          {!i.forSale && i.status !== 'owned' && i.saleNote && <Fact label={t('detail.saleNote')} value={i.saleNote} />}
         </Card>
         <Card title={t('detail.cost')}>
           {cost.data ? (

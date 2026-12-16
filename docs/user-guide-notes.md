@@ -1044,10 +1044,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   you, base currency) and Value (latest value of any kind) columns, for pricing. Select items
   there and Sell, as on the Owned tab; selling from any list starts at each item's asking price
   (only when it's in the collection's currency; otherwise that price starts empty).
-- **Rules and limits:** Unticking For sale clears the asking price and sale note; so does
-  selling the item or any other change away from owned (traded, given away, lost), which drops
-  it off the list; undoing that change or bringing the item back to owned doesn't bring the old
-  price back. Only owned single items: preorders can't be
+- **Rules and limits:** Unticking For sale clears the asking price and sale note. Selling the
+  item or any other change away from owned (traded, given away, lost) takes the tick off, which
+  drops it off the list, but keeps the asking price and sale note on the item page ("Was
+  asking") for reference; undoing that change (or cancelling or deleting the sale) puts the
+  item back on the list as it was. Only owned single items: preorders can't be
   for sale, and counted track uses the Track page's for-sale pieces. Cost and value show on
   screen only. Sale note up to 300 characters.
 - **Since:** 0.10.0 (the tick and asking price on the item existed before, without a list).

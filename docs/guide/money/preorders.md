@@ -77,7 +77,7 @@ Untick For sale and the asking price and sale note are cleared. Counted track is
 
 The items list has a **For sale** tab: every owned item that's for sale, with its **Asking** price beside what it **Cost** you and its latest **Value**, so you can price against them. Filters, search and your column order work as on the other tabs, and you can select items there and press **Sell**. To mark many items at once, open **Bulk edit** from any tab: it has **For sale** and **Asking price** columns.
 
-When an item is sold, it drops off the list by itself: the sale clears its For sale tick, asking price and sale note. The same happens when it's traded, given away or marked lost, and undoing that, or bringing it back to owned later, doesn't bring the old price back: tick For sale again and set a new one.
+When an item is sold, it drops off the list by itself: the sale takes its For sale tick off. The same happens when it's traded, given away or marked lost. Its asking price and sale note stay on the item's page, as **Was asking**, in case you want to look them up later. Undo that change, or cancel or delete the sale, and the item is back on the list with its price and note.
 
 ### Sale sheet
 

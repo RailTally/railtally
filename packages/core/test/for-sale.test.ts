@@ -7,6 +7,7 @@ import {
   createItem,
   createPack,
   createReference,
+  deleteOrder,
   getItem,
   listItemSummaries,
   recordSale,
@@ -95,7 +96,7 @@ describe('for sale', () => {
     expect(all.find((r) => r.displayName === 'Keeper')?.askingPriceMinor).toBeNull();
   });
 
-  it('clears the tick, asking price and sale note when the item is sold', () => {
+  it('takes the tick off a sold item but keeps its asking price and sale note for reference', () => {
     const { db, ctx, collectionId } = setup();
     const buyer = createReference(db, ctx, 'retailer', { name: 'Club member', kind: 'private_party' });
     const item = createItem(db, ctx, {
@@ -113,12 +114,39 @@ describe('for sale', () => {
     expect(getItem(db, collectionId, item.id)).toMatchObject({
       status: 'sold',
       forSale: false,
-      askingPriceMinor: null,
-      saleNote: null,
+      askingPriceMinor: 9000,
+      askingCurrency: 'USD',
+      saleNote: 'DCC ready',
     });
+    expect(listItemSummaries(db, collectionId, { forSale: true })).toEqual([]);
   });
 
-  it('an item leaving owned drops its price for good: undo and a return to owned bring none back', () => {
+  it('a deleted sale gives the item back for sale, as it was', () => {
+    const { db, ctx, collectionId } = setup();
+    const buyer = createReference(db, ctx, 'retailer', { name: 'Club member', kind: 'private_party' });
+    const item = createItem(db, ctx, {
+      category: 'locomotive',
+      name: 'GP9',
+      forSale: true,
+      askingPrice: price(9000),
+      saleNote: 'DCC ready',
+    });
+    const sale = recordSale(db, ctx, {
+      retailerId: buyer.id,
+      orderedOn: '2026-12-01',
+      lines: [{ itemId: item.id, priceMinor: 8500 }],
+    });
+    deleteOrder(db, ctx, sale.id);
+    expect(getItem(db, collectionId, item.id)).toMatchObject({
+      status: 'owned',
+      forSale: true,
+      askingPriceMinor: 9000,
+      saleNote: 'DCC ready',
+    });
+    expect(listItemSummaries(db, collectionId, { forSale: true }).map((r) => r.id)).toEqual([item.id]);
+  });
+
+  it('coming back to owned puts the tick back only if leaving took it off', () => {
     const { db, ctx, collectionId } = setup();
     const item = createItem(db, ctx, {
       category: 'rolling_stock',
@@ -128,14 +156,25 @@ describe('for sale', () => {
       saleNote: 'Weathered',
     });
     const traded = changeItemStatus(db, ctx, item.id, { to: 'traded', version: item.version });
-    expect(traded).toMatchObject({ forSale: false, askingPriceMinor: null, askingCurrency: null, saleNote: null });
+    expect(traded).toMatchObject({
+      forSale: false,
+      askingPriceMinor: 2500,
+      askingCurrency: 'USD',
+      saleNote: 'Weathered',
+    });
     const event = undoableStatusChange(db, collectionId, item.id);
     const back = undoStatusChange(db, ctx, item.id, { eventId: event?.id, version: traded.version });
-    expect(back).toMatchObject({ status: 'owned', forSale: false, askingPriceMinor: null, saleNote: null });
+    expect(back).toMatchObject({ status: 'owned', forSale: true, askingPriceMinor: 2500, saleNote: 'Weathered' });
+
+    // Taken off sale by hand, then lost and found: nothing to put back.
+    const off = updateItem(db, ctx, item.id, { version: back.version, forSale: false });
+    const lost = changeItemStatus(db, ctx, item.id, { to: 'lost', version: off.version });
+    const found = changeItemStatus(db, ctx, item.id, { to: 'owned', version: lost.version });
+    expect(found).toMatchObject({ forSale: false, askingPriceMinor: null, saleNote: null });
     expect(listItemSummaries(db, collectionId, { forSale: true })).toEqual([]);
   });
 
-  it("selling a set clears its pieces' asking prices too", () => {
+  it("selling a set takes its pieces' ticks off too, and keeps their prices", () => {
     const { db, ctx, collectionId } = setup();
     const buyer = createReference(db, ctx, 'retailer', { name: 'Club member', kind: 'private_party' });
     const { pack, children } = createPack(db, ctx, {
@@ -158,8 +197,8 @@ describe('for sale', () => {
     expect(getItem(db, collectionId, piece.id)).toMatchObject({
       status: 'sold',
       forSale: false,
-      askingPriceMinor: null,
-      saleNote: null,
+      askingPriceMinor: 1500,
+      saleNote: 'x',
     });
   });
 

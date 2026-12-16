@@ -12,6 +12,7 @@
 
 import type { Db } from '@railtally/db';
 import {
+  auditLog,
   itemElectronics,
   itemEquipment,
   itemEvents,
@@ -28,7 +29,7 @@ import {
   seriesEntryProducts,
 } from '@railtally/db/schema';
 import { type CATEGORIES, GONE_STATUSES, type ItemStatus } from '@railtally/shared';
-import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
 import { diffFields, writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
@@ -754,18 +755,48 @@ export function updateItem(
 }
 
 /**
- * Only an owned item is for sale (FS1, data-model §4): an item leaving owned (sold, given
- * away, back to preordered) drops its for-sale tick, asking price and sale note, so an undo or a
- * return to owned never brings an old price back. The columns to set and the audit changes.
+ * The For sale tick across a status change (decided 2026-12-16, §13). An item leaving owned (sold,
+ * traded, given away, lost, back to preordered) comes off the For sale tab: its tick goes, while
+ * the asking price and sale note stay on the item for reference. Coming straight back to owned
+ * from that move (an undo, a cancelled or deleted sale) puts the tick back. The columns to set
+ * and the audit changes.
  */
-function saleFieldsOff(
+function saleTickFor(
+  db: Db,
+  collectionId: string,
   row: ItemRow,
   to: ItemStatus,
 ): { set: Partial<ItemRow>; changes: Record<string, [unknown, unknown]> } {
-  if (to === 'owned' || (!row.forSale && row.askingPriceMinor === null && row.saleNote === null))
+  if (to !== 'owned') {
+    if (!row.forSale) return { set: {}, changes: {} };
+    return { set: { forSale: false }, changes: { forSale: [true, false] } };
+  }
+  if (row.forSale || row.trackingMode === 'lot' || !tickTakenByLastMove(db, collectionId, row)) {
     return { set: {}, changes: {} };
-  const set = { forSale: false, askingPriceMinor: null, askingCurrency: null, saleNote: null };
-  return { set, changes: diffFields(row, set, Object.keys(set)) };
+  }
+  return { set: { forSale: true }, changes: { forSale: [false, true] } };
+}
+
+/** Whether the item's latest status change was its move off owned, and that move took the tick off. */
+function tickTakenByLastMove(db: Db, collectionId: string, row: ItemRow): boolean {
+  const last = latestStatusEvent(db, collectionId, row.id);
+  if (!last || last.fromStatus !== 'owned' || last.toStatus !== row.status) return false;
+  // That change's audit entry says what it did to the tick.
+  const entries = db
+    .select({ changes: auditLog.changes })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.collectionId, collectionId),
+        eq(auditLog.targetType, 'items'),
+        eq(auditLog.targetId, row.id),
+        gte(auditLog.occurredAt, last.occurredAt),
+      ),
+    )
+    .orderBy(asc(auditLog.id))
+    .all();
+  const change = entries.find((e) => e.changes.status?.[0] === 'owned' && e.changes.status[1] === row.status);
+  return change?.changes.forSale?.[0] === true;
 }
 
 /**
@@ -815,7 +846,7 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
     const t = tx as unknown as Db;
     for (const load of unlink) unlinkLoad(t, ctx, load, now);
     for (const row of [before, ...children, ...loads]) {
-      const sale = saleFieldsOff(row, data.to);
+      const sale = saleTickFor(t, ctx.collectionId, row, data.to);
       t.update(items)
         .set({
           ...sale.set,
@@ -1053,7 +1084,8 @@ export function undoStatusChange(db: Db, ctx: Context, itemId: string, input: un
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     for (const { row, to } of steps) {
-      const sale = saleFieldsOff(row, to);
+      // Undoing a move off owned puts the For sale tick back if that move took it off.
+      const sale = saleTickFor(t, ctx.collectionId, row, to);
       t.update(items)
         .set({
           ...sale.set,
