@@ -321,7 +321,7 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     expect(status.demo.enabled).toBe(true);
   });
 
-  it('never offers a visitor sending to the community catalog, even with the switch on', async () => {
+  it('never offers a visitor searching or sending to the community catalog, even with the switches on', async () => {
     const { app, db, start } = demoApp();
     setInstallSetting(db, 'catalog.lookup', true);
     setInstallSetting(db, 'catalog.submit', true);
@@ -329,7 +329,7 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     const cookie = cookieHeader(cookiesFrom(res));
     const id = collectionOf(res);
     const settings = await body(app.request(`/api/collections/${id}/settings`, { headers: { cookie } }));
-    expect(settings.install).toMatchObject({ catalogLookup: true, catalogSubmit: false });
+    expect(settings.install).toMatchObject({ catalogLookup: false, catalogSubmit: false });
     const series = await body(
       app.request(`/api/collections/${id}/reference/series`, json({ name: 'Visitor series' }, { ...ORIGIN, cookie })),
     );

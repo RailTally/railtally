@@ -1,6 +1,6 @@
 // The for-sale list (FS1): asking price and sale note live only while an item is for sale,
 // the items list can show just what's for sale, and its rows carry cost and value for pricing.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addValuation,
   changeItemStatus,
@@ -172,6 +172,24 @@ describe('for sale', () => {
     const found = changeItemStatus(db, ctx, item.id, { to: 'owned', version: lost.version });
     expect(found).toMatchObject({ forSale: false, askingPriceMinor: null, saleNote: null });
     expect(listItemSummaries(db, collectionId, { forSale: true })).toEqual([]);
+  });
+
+  it('reads the newest move off owned, even when two share a millisecond (Codex Z3)', () => {
+    const { db, ctx } = setup();
+    const at = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(at);
+    try {
+      const item = createItem(db, ctx, { category: 'rolling_stock', name: 'Tank car', forSale: true });
+      const traded = changeItemStatus(db, ctx, item.id, { to: 'traded', version: item.version });
+      const back = changeItemStatus(db, ctx, item.id, { to: 'owned', version: traded.version });
+      expect(back.forSale).toBe(true);
+      // Taken off sale by hand, then traded again in the same millisecond: nothing to put back.
+      const off = updateItem(db, ctx, item.id, { version: back.version, forSale: false });
+      const again = changeItemStatus(db, ctx, item.id, { to: 'traded', version: off.version });
+      expect(changeItemStatus(db, ctx, item.id, { to: 'owned', version: again.version }).forSale).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("selling a set takes its pieces' ticks off too, and keeps their prices", () => {

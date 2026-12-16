@@ -31,7 +31,8 @@ export function settingsRoutes(
       // Install-wide switches the screens need to know about (changed by the admin only).
       install: {
         onlineLookup: getInstallSetting(c.get('db'), 'lookup.online'),
-        catalogLookup: getInstallSetting(c.get('db'), 'catalog.lookup'),
+        // A demo visitor can't search the catalogs (the demo guard refuses them), so no screen offers it.
+        catalogLookup: !opts.demo && getInstallSetting(c.get('db'), 'catalog.lookup'),
         // As stored: sending also needs catalogLookup on (docs/community-catalog.md §6.2).
         // A demo install never sends to the catalog, so its screens never offer to.
         catalogSubmit: !opts.demo && getInstallSetting(c.get('db'), 'catalog.submit'),

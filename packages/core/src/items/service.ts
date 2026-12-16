@@ -793,7 +793,8 @@ function tickTakenByLastMove(db: Db, collectionId: string, row: ItemRow): boolea
         gte(auditLog.occurredAt, last.occurredAt),
       ),
     )
-    .orderBy(asc(auditLog.id))
+    // The newest matching entry: two moves in the same millisecond must not pick the older one.
+    .orderBy(desc(auditLog.id))
     .all();
   const change = entries.find((e) => e.changes.status?.[0] === 'owned' && e.changes.status[1] === row.status);
   return change?.changes.forSale?.[0] === true;

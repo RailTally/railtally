@@ -210,6 +210,7 @@ export function ItemDetailPage() {
         : null,
   );
   if (item.isError) return <LoadError error={item.error} retry={() => item.refetch()} />;
+  if (settings.isError) return <LoadError error={settings.error} retry={() => settings.refetch()} />;
   if (!item.data || !settings.data) return <Loading />;
   const i = item.data;
   const p = product.data;

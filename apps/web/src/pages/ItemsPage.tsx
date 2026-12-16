@@ -486,7 +486,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
             <Button onClick={() => setReceiving(true)}>{t('list.markArrived', { count: selected.size })}</Button>
           ) : (
             <>
-              <Button onClick={() => setSelling(true)}>{t('list.sell', { count: selected.size })}</Button>
+              {/* Prices start from the collection's currency, so Sell waits for its settings (Codex Z2). */}
+              <Button disabled={!settings.data} onClick={() => setSelling(true)}>
+                {t('list.sell', { count: selected.size })}
+              </Button>
               <Button variant="light" onClick={() => setTransferring(true)}>
                 {t('list.moveGive', { count: selected.size })}
               </Button>
@@ -504,6 +507,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
       )}
 
       {items.isError && <LoadError error={items.error} retry={() => items.refetch()} />}
+      {settings.isError && canSell && <LoadError error={settings.error} retry={() => settings.refetch()} />}
 
       {items.data && rows.length === 0 ? (
         <EmptyState filtered={filtered} view={viewKey} />
