@@ -36,7 +36,7 @@ export interface ShowItem {
   wishlistMaxPriceMinor: number | null;
   wishlistCurrency: string | null;
   wishlistPriority: number | null;
-  /** For sale (FS3). Missing in a copy saved before 0.10.0, so optional. */
+  /** For sale (FS3). Missing in a copy saved before 0.9.1, so optional. */
   forSale?: boolean;
   askingPriceMinor?: number | null;
   askingCurrency?: string | null;

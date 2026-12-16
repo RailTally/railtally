@@ -685,7 +685,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   you have** (searches your items, links that car's catalog entry); **Move place to trash**.
   **Show the cars** opens All items filtered to the series. **Not yet owned / Have / Extras**
   narrow the grid.
-- **Print (PL2, since 0.10.0):** **Print** on a series' page, **Print checklists** on the Series
+- **Print (PL2, since 0.9.1):** **Print** on a series' page, **Print checklists** on the Series
   page (every series not hidden). PDF, portrait, paper from the collection's units (imperial =
   Letter, metric = A4). Each series: name, maker, the progress line, then a 4-across grid of
   places with a state box (filled = have, O = on order, W = wanted, empty = missing; missing names
@@ -1051,7 +1051,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   item back on the list as it was. Only owned single items: preorders can't be
   for sale, and counted track uses the Track page's for-sale pieces. Cost and value show on
   screen only. Sale note up to 300 characters.
-- **Since:** 0.10.0 (the tick and asking price on the item existed before, without a list).
+- **Since:** 0.9.1 (the tick and asking price on the item existed before, without a list).
 - **Screenshots:** items list on the For sale tab (`for-sale`).
 
 ### Sale sheet
@@ -1069,7 +1069,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   Other, so a shipping label filed as Other stays off). Copy text waits until the text matches
   the form (greyed out while a change is on its way), and the text is fetched again each time
   the dialog opens. Bulk edit and Export CSV keep the list's Owner filter.
-- **Since:** 0.10.0.
+- **Since:** 0.9.1.
 - **Screenshots:** the Sale sheet dialog (`sale-sheet`).
 
 ### Printed lists
@@ -1087,7 +1087,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   printed at all (no price paid, values, asking prices, balances due or most-I'll-pay). With it,
   Cost and Value columns join the full table and W marks show the most you'll pay. Made on the
   server, so it is the same from the desktop app, a browser or a phone.
-- **Since:** 0.10.0.
+- **Since:** 0.9.1.
 - **Screenshots:** the Print dialog (`print-list`).
 
 ### Sales and gain or loss
@@ -1246,7 +1246,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 ### Bulk edit table
 
 - **What:** Edit weights, lengths, car types, couplers, wheels, location, condition, For sale
-  and asking price in a table, for the current tab and filters (For sale since 0.10.0).
+  and asking price in a table, for the current tab and filters (For sale since 0.9.1).
 - **Where:** Items list → Bulk edit.
 - **How:** Each cell saves when you leave it; Enter moves down the column. Weight in ounces or
   grams following the Units setting, with a switch.
@@ -1279,7 +1279,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   files.csv and counted in README.txt; the download still works. Streamed, ZIP64 past 4 GB.
 - **Guide:** Safety → Your data if RailTally stops (also says only the optional online parts
   depend on RailTally's own services: the community catalog, the release check, guide and demo).
-- **Since:** next release after 0.9.0
+- **Since:** 0.9.1.
 - **Screenshots:** export-everything (Settings → General, the Export everything section).
 
 ---
@@ -1316,7 +1316,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **What:** Full-screen search built for standing at a table: big results and banners ("You
   already have this exact one" in red, "On preorder" in orange), plus the wishlist.
 - **Where:** Show tab on the phone, or the Home card.
-- **For sale (from 0.10.0):** an owned item marked For sale shows "For sale, asking $X" (or "no
+- **For sale (from 0.9.1):** an owned item marked For sale shows "For sale, asking $X" (or "no
   asking price") and its sale note, so the phone tells you your own price at your sale table.
   The offline copy carries asking prices and sale notes for these items only; refresh the copy
   (Update now) after changing prices. A copy saved by an older version shows nothing extra.
@@ -1361,7 +1361,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   code (some Micro-Trains boxes carry their own 10-digit item number instead of a UPC, such as
   0210038800) is saved as a **Maker's code**: it is shown that way in the Barcodes panel, a scan
   still finds it, and it can go to the community catalog, which checks check digits only on
-  UPC/EAN/JAN (after 0.9.0). The live camera needs HTTPS; the photo doesn't. Everything stays on your server
+  UPC/EAN/JAN (since 0.9.1). The live camera needs HTTPS; the photo doesn't. Everything stays on your server
   (no outside lookups).
 - **Since:** 0.4.0 (photo: 0.7.0)
 - **Screenshots:** the scanner window on a phone over http, with the camera message and the
@@ -1602,7 +1602,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   - **Privacy:** what Claude looks up, and the maker and product number of its drafts, go to
     the catalog through RailTally, as with a search typed in the app.
   - **Screenshots:** none new (the Edit page button looks like the New item one).
-- **For sale (from 0.10.0):** a read tool, `get_for_sale`: owned items marked For sale, as on
+- **For sale (from 0.9.1):** a read tool, `get_for_sale`: owned items marked For sale, as on
   the sale sheet (name, maker, product number, scale, road and number, condition of model and
   box, sale note, asking price or none), with the asking prices added up per currency; optional
   category and search words. Never cost, values, location or notes. Claude can say what's for
@@ -1812,7 +1812,7 @@ release after 0.7.1). Keep this list in sync as settings are added.
   - Already there: **Link to the catalog's copy** turns your product into the catalog's copy (it shows "From the community catalog" under the item's title). Facts the catalog has differently are listed once each, with **Use the catalog's** or **Keep mine**; the card's badge counts them ("2 to choose"). Nothing changes until you choose. Linking needs only lookups, not the sending switch.
   - Not wanted: **Don't send**. The card then says **You chose not to send this product.** with **Show again**.
 - **The first send** (from the item page, the bulk page or a correction) also asks for **Name the reviewer sees** (once per install, up to 60 characters; shown to the reviewer only, never published) and a tick for **I agree to give these facts to everyone under CC0** (public domain). RailTally then gets the install its own submit key from the catalog and keeps it on the server; the browser never sees it. Lookups stay anonymous: only installs that send have a key, and it goes with sends, with asking for their answers, and with the Admin key check; never with searches or lookups.
-- **What can be sent:** a product your collection made itself, with a **manufacturer from RailTally's list** and a **catalog number**. A maker you typed in yourself can't be sent (the catalog couldn't match it to anyone else's), and a product whose name mentions a road name you keep private can't either. The card lists what's missing ("Pick the manufacturer first.", "Add the catalog number first.", "… isn't on RailTally's list of manufacturers…"), and Send stays greyed until it's fixed. The catalog's own limits are checked the same way, because one value past them would turn down the whole send: a release of at most 80 characters, at most 20 barcodes and manufacturer's numbers of at most 40 characters each, and UPC/EAN/JAN barcodes with a correct check digit (added after 0.9.0). A product copied from the catalog sends corrections instead.
+- **What can be sent:** a product your collection made itself, with a **manufacturer from RailTally's list** and a **catalog number**. A maker you typed in yourself can't be sent (the catalog couldn't match it to anyone else's), and a product whose name mentions a road name you keep private can't either. The card lists what's missing ("Pick the manufacturer first.", "Add the catalog number first.", "… isn't on RailTally's list of manufacturers…"), and Send stays greyed until it's fixed. The catalog's own limits are checked the same way, because one value past them would turn down the whole send: a release of at most 80 characters, at most 20 barcodes and manufacturer's numbers of at most 40 characters each, and UPC/EAN/JAN barcodes with a correct check digit (since 0.9.1). A product copied from the catalog sends corrections instead.
 - **What goes:** the product's factory facts: category, manufacturer, product line, catalog number, name, scale, road name, road number, reporting mark and paint scheme as delivered from the factory, car type, prototype model, track system, release (a quarter goes as its year), list price (MSRP, a published fact), pieces per pack, kit, other details, and the product's UPC, EAN and JAN barcodes and manufacturer's numbers (a box scan counts only after **This barcode is right**; a shop's own code, or a barcode noted with the shop it came from, stays home). A list entry you added yourself (a car type that isn't in RailTally's lists, say) goes as its name, for the maintainer to add to the lists.
 - **Never sent:** what you paid, values, the product's description, notes, photos, locations, members, serial numbers, shops and private sellers, box barcodes you haven't confirmed, or anything about your item rather than the product. A road name you keep private is left blank, and so are the reporting mark and paint scheme with it (a scheme usually carries the road's name). A road name is kept private when you add it with the kind **Fictional / freelanced**; there's no switch for it yet, and changing a road name's kind later doesn't change it.
 - **Sets and packs:** a pack's new pieces go with it and are reviewed together; pieces already linked to the catalog go as links. Every new piece needs a maker from the list and a catalog number too; the card names the piece that stops the pack. A pack can bring at most 199 new pieces.
