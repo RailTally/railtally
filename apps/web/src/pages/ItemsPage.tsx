@@ -685,13 +685,16 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
         onClose={() => setTransferring(false)}
         onDone={() => setSelected(new Set())}
       />
-      <SellModal
-        opened={selling}
-        collectionId={collectionId}
-        currency={settings.data?.collection.baseCurrency ?? 'USD'}
-        items={(items.data ?? []).filter((i) => selected.has(i.id))}
-        onClose={() => setSelling(false)}
-      />
+      {/* Only once the collection's currency is known: prices start from it (Codex Y5). */}
+      {settings.data && (
+        <SellModal
+          opened={selling}
+          collectionId={collectionId}
+          currency={settings.data.collection.baseCurrency}
+          items={(items.data ?? []).filter((i) => selected.has(i.id))}
+          onClose={() => setSelling(false)}
+        />
+      )}
       <ReceiveModal
         opened={receiving}
         collectionId={collectionId}

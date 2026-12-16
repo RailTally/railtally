@@ -271,13 +271,16 @@ function takeCorrectionApproval(t: Db, ctx: Context, before: SeriesRow, status: 
   const record = seriesRecord(before);
   const old = record.published;
   const oldIds = new Set(old?.entries.map((e) => e.id) ?? []);
-  const local = listSeriesEntries(t, ctx.collectionId, before.id).filter((e) => e.deletedAt === null);
-  const linked = new Set(local.map((e) => e.communityEntryId).filter(Boolean));
+  // A new place trashed while the correction waited is linked too: restored, it's the catalog's
+  // place, and while trashed it can be suggested for removal (Codex Y3). Offers are for live ones.
+  const all = listSeriesEntries(t, ctx.collectionId, before.id, { includeTrashed: true });
+  const local = all.filter((e) => e.deletedAt === null);
+  const linked = new Set(all.map((e) => e.communityEntryId).filter(Boolean));
   // The new places went first in the send, in newEntryIds' order, each with its own position
   // (sends from before that had none: matched by number or name only).
   const sentNew = (record.send?.entries ?? []).filter((x) => !x.entryId);
   (record.newEntryIds ?? []).forEach((id, i) => {
-    const e = local.find((x) => x.id === id);
+    const e = all.find((x) => x.id === id);
     if (!e || e.communityEntryId) return;
     const open = published.entries.filter((x) => !linked.has(x.id) && !oldIds.has(x.id));
     const position = sentNew[i]?.position;

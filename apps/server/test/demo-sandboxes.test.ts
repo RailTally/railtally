@@ -335,6 +335,9 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     );
     const card = await body(app.request(`/api/collections/${id}/series/${series.id}/catalog`, { headers: { cookie } }));
     expect(card.submitOn).toBe(false);
+    // Nor searching it, with lookups on (Codex Y4).
+    for (const path of ['series-catalog?q=state', 'catalog/search?q=hopper'])
+      expect((await app.request(`/api/collections/${id}/${path}`, { headers: { cookie } })).status).toBe(403);
   });
 
   it('is off on a normal install', async () => {

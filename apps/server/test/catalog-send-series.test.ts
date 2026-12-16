@@ -10,6 +10,7 @@ import {
   linkSeriesProduct,
   listSeriesEntries,
   mergeReference,
+  restoreSeriesEntry,
   seriesCorrections,
   seriesOffers,
   useCatalogProduct,
@@ -797,11 +798,62 @@ describe('linked series: review fixes (Antigravity X1-X5)', () => {
   });
 });
 
+describe('a new place trashed while its correction waits (Codex Y3)', () => {
+  it('is still linked to the catalog place on approval, and restoring it brings it back linked', async () => {
+    const w = await world();
+    w.publish(presidents);
+    const { seriesId } = await body(w.send('POST', '/series-catalog/cs-pres/copy'));
+    const path = `/series/${seriesId}/catalog`;
+    const madison = createSeriesEntry(w.db, w.ctx, seriesId, { number: '4', label: 'Madison' });
+    const sent = await w.send('POST', `${path}/corrections`, {
+      keys: [`new:${madison.id}`],
+      sendId: 'send-00000013',
+      displayName: 'Ada',
+      agreeCc0: true,
+    });
+    expect(sent.status).toBe(200);
+    deleteSeriesEntry(w.db, w.ctx, madison.id);
+    const place = {
+      id: 'ce-5',
+      position: 3001,
+      number: '4',
+      label: 'Madison',
+      kind: 'regular',
+      note: null,
+      productIds: [],
+    };
+    w.answerStatus([
+      {
+        id: 'ssub-1',
+        status: 'approved',
+        reviewNote: null,
+        publishedId: 'cs-pres',
+        publishedRevision: 4,
+        published: { ...presidents, revision: 4, entries: [...presidents.entries, place] },
+        corrected: null,
+        withdrawn: false,
+      },
+    ]);
+    await w.send('POST', `${path}/check`);
+    // While trashed, it's a removal you could suggest.
+    expect(seriesCorrections(w.db, w.collectionId, seriesId).corrections.map((c) => c.key)).toEqual(['remove:ce-5']);
+    restoreSeriesEntry(w.db, w.ctx, madison.id);
+    expect(listSeriesEntries(w.db, w.collectionId, seriesId).find((e) => e.id === madison.id)?.communityEntryId).toBe(
+      'ce-5',
+    );
+    expect(seriesCorrections(w.db, w.collectionId, seriesId).corrections).toEqual([]);
+  });
+});
+
 describe('demo visitors (Antigravity X15)', () => {
   it('never reach the catalog from a series', () => {
     for (const op of ['send', 'check', 'link', 'updates', 'corrections'])
       expect([op, allowed('POST', `/api/collections/c1/series/s1/catalog/${op}`, 'c1')]).toEqual([op, false]);
     expect(allowed('POST', '/api/collections/c1/series-catalog/cs-1/copy', 'c1')).toBe(false);
+    // Searching the catalog asks it too (Codex Y4): series and products alike.
+    expect(allowed('GET', '/api/collections/c1/series-catalog', 'c1')).toBe(false);
+    expect(allowed('GET', '/api/collections/c1/catalog/search', 'c1')).toBe(false);
+    expect(allowed('GET', '/api/collections/c1/series/s1/catalog', 'c1')).toBe(true);
     // Answering an offer or hiding a correction stays on the demo server.
     expect(allowed('POST', '/api/collections/c1/series/s1/catalog/offers', 'c1')).toBe(true);
     expect(allowed('POST', '/api/collections/c1/series/s1/catalog/corrections/dismiss', 'c1')).toBe(true);

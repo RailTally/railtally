@@ -351,7 +351,14 @@ function ItemForm(props: {
   // A catalog entry picked on the form (New item, or an item without one) may already fill
   // places: they're shown, and the first one is filled in while the user hasn't touched the
   // series, so ticking another place is a visible move, never a silent one (Antigravity X18).
-  const [pickedPlaces, setPickedPlaces] = useState<{ productId: string; baseline: SeriesChoice } | null>(null);
+  // The baseline is read once per picked entry and kept: a refetch shows its places again but
+  // never changes what counts as "where it was" (Codex Y2).
+  const [pickedPlaces, setPickedPlaces] = useState<{
+    productId: string;
+    baseline: SeriesChoice;
+    /** The series controls were changed before this entry was picked. */
+    touchedBefore: boolean;
+  } | null>(null);
   const pickedId = linked && linked.id !== product?.id ? linked.id : null;
   const picked = useQuery({
     queryKey: [collectionId, 'reference', 'series', 'of-product', pickedId],
@@ -369,17 +376,23 @@ function ItemForm(props: {
       return;
     }
     if (!picked.data) return;
+    const kept = pickedPlaces?.productId === pickedId ? pickedPlaces : null;
+    const touchedBefore = kept ? kept.touchedBefore : seriesTouched.current;
+    setShown({ places: picked.data, editsFirst: !touchedBefore });
+    if (kept) return;
     const first = picked.data[0];
     const theirs: SeriesChoice = { on: Boolean(first), seriesId: first?.seriesId ?? null, number: first?.number ?? '' };
-    setShown({ places: picked.data, editsFirst: !seriesTouched.current });
-    if (seriesTouched.current) {
+    if (touchedBefore) {
       // The user's choice stands and only adds a place; the entry's places stay as they are.
-      setPickedPlaces({ productId: pickedId, baseline: { on: false, seriesId: null, number: '' } });
+      setPickedPlaces({ productId: pickedId, baseline: { on: false, seriesId: null, number: '' }, touchedBefore });
     } else {
       setScState(theirs);
-      setPickedPlaces({ productId: pickedId, baseline: theirs });
+      setPickedPlaces({ productId: pickedId, baseline: theirs, touchedBefore });
     }
   }, [pickedId, picked.data]);
+  // The picked entry's places aren't read yet (or couldn't be): the series can't be changed and
+  // nothing is written to it, so a place the form never showed is never moved (Codex Y1).
+  const placesWait = placesLoaded && pickedId !== null && pickedPlaces?.productId !== pickedId;
   const otherPlaces = placesLoaded ? shown.places.slice(shown.editsFirst ? 1 : 0) : [];
   const purchase = props.purchase;
   const priceCurrency = purchase?.currency ?? item?.pricePaidCurrency ?? currency;
@@ -621,6 +634,7 @@ function ItemForm(props: {
    */
   const saveSeries = async (productId: string | null, before: string | null) => {
     if (!productId || !placesLoaded || lot) return;
+    if (productId === pickedId && placesWait) return;
     // Where the catalog entry was before this save: as the form opened, or as the picked entry's
     // places were read (only when they were shown on the form).
     const was =
@@ -681,6 +695,10 @@ function ItemForm(props: {
     }
     if (wantsSeries && !sc.seriesId) {
       setErrors({ series: t('form.seriesPick') });
+      return;
+    }
+    if (wantsSeries && placesWait) {
+      setErrors({ series: t(picked.isError ? 'form.seriesPlacesFailed' : 'form.seriesPlacesWait') });
       return;
     }
     const trackProblems = lot && !productLocked ? trackShapeErrors(shape) : {};
@@ -984,6 +1002,7 @@ function ItemForm(props: {
                 label={t('form.partOfSeries')}
                 description={t('form.partOfSeriesHint')}
                 checked={sc.on}
+                disabled={placesWait}
                 onChange={(e) => {
                   const on = e.currentTarget.checked;
                   setSc((s) => ({ ...s, on }));
@@ -994,12 +1013,14 @@ function ItemForm(props: {
                   {ref('series', t('form.series'), sc.seriesId, (v) => setSc((s) => ({ ...s, seriesId: v })), {
                     error: errors.series,
                     placeholder: t('form.seriesPlaceholder'),
+                    disabled: placesWait,
                   })}
                   <TextInput
                     label={t('form.seriesNumber')}
                     description={t('form.seriesNumberHint')}
                     placeholder={t('form.seriesNumberPlaceholder')}
                     value={sc.number}
+                    disabled={placesWait}
                     maxLength={20}
                     onChange={(e) => {
                       const number = e.currentTarget.value;
@@ -1007,6 +1028,12 @@ function ItemForm(props: {
                     }}
                   />
                 </SimpleGrid>
+              )}
+              {placesWait && picked.isError && <LoadError error={picked.error} retry={() => picked.refetch()} />}
+              {placesWait && !picked.isError && (
+                <Text size="xs" c="dimmed">
+                  {t('form.seriesPlacesReading')}
+                </Text>
               )}
               {otherPlaces.length > 0 && (
                 <Text size="xs" c="dimmed">
