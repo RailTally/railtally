@@ -487,6 +487,12 @@ async function main() {
     }
 
     await page.goto(c('/items/bulk'));
+    // Two items ticked for the "Set … To …" bar (index 0 is the header's select-all box).
+    const bulkTicks = page.getByRole('checkbox', { name: /^Select / });
+    await bulkTicks.nth(1).click();
+    await bulkTicks.nth(2).click();
+    await page.getByRole('combobox', { name: 'To', exact: true }).click();
+    await page.getByRole('option').first().click();
     await shoot(page, 'bulk-edit');
 
     await page.goto(c('/reports'));

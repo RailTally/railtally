@@ -128,7 +128,38 @@
     "unnamed": "Unnamed item",
     "saved": "Saved",
     "cellLabel": "{{column}}, {{item}}",
-    "weightUnit": "Weight unit"
+    "weightUnit": "Weight unit",
+    "apply": {
+      "field": "Set",
+      "value": "To",
+      "fields": {
+        "location": "Location",
+        "condition": "Condition",
+        "carType": "Car type",
+        "coupler": "Couplers",
+        "wheels": "Wheels",
+        "axle": "Axle",
+        "forSale": "For sale"
+      },
+      "forSaleYes": "For sale",
+      "forSaleNo": "Not for sale",
+      "button_one": "Apply to {{count}} item",
+      "button_other": "Apply to {{count}} items",
+      "clear": "Clear selection",
+      "progress": "Saving {{done}} of {{total}}…",
+      "hint": "Tick the items in the table (shift-click ticks a run of rows), then press Apply. Items that already have this value are left as they are.",
+      "hintForSale": "Only owned, single items can be for sale. Taking an item off sale also clears its asking price.",
+      "selectAll": "Select all items",
+      "select": "Select {{item}}",
+      "saved_one": "Changed {{count}} item.",
+      "saved_other": "Changed {{count}} items.",
+      "unchanged_one": "{{count}} already had it.",
+      "unchanged_other": "{{count}} already had it.",
+      "notApplicable_one": "{{count}} can't take it (no car details, or not an owned single item).",
+      "notApplicable_other": "{{count}} can't take it (no car details, or not an owned single item).",
+      "failed_one": "{{count}} couldn't be saved; the table has been reloaded, so try again.",
+      "failed_other": "{{count}} couldn't be saved; the table has been reloaded, so try again."
+    }
   },
   "detail": {
     "field": {

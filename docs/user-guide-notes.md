@@ -1264,8 +1264,19 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Where:** Items list → Bulk edit.
 - **How:** Each cell saves when you leave it; Enter moves down the column. Weight in ounces or
   grams following the Units setting, with a switch.
+- **Set for selected items (since 0.9.3):** a bar above the table: choose what to set
+  (Location, Condition, Car type, Couplers, Wheels, Axle or For sale) and the value, tick the
+  items (a box per row, a box in the header for all, shift-click for a run of rows), then
+  **Apply to N items**. Each item is saved the same way as a cell. Items that already have the
+  value are left alone; items it can't apply to are skipped (car details on items without
+  them, car type on anything but rolling stock, For sale on anything but owned single items).
+  A toast says how many changed, already had it, were skipped or couldn't be saved; the table
+  reloads afterwards and the ticks stay, so you can set a second field on the same items.
+  Car type sets the main type; an item already of that type keeps its sub-type. Taking items
+  off sale clears their asking price, as the cell does. There is no undo and no way to clear
+  a field from the bar.
 - **Since:** 0.4.1
-- **Screenshots:** bulk edit table.
+- **Screenshots:** bulk edit table (shows the bar).
 
 ### CSV export
 

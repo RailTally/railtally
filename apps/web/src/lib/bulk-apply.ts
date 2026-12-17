@@ -1,0 +1,96 @@
+// Bulk edit's "Set for selected items" bar (decided 2026-12-17): pick one field and a value at
+// the top, tick the items, press Apply. This works out which items get a change, which already
+// have that value, and which can't take it (no car details, or not an owned single item for
+// For sale). Each change is then the same item save the table's cells make, so every rule
+// stays on the server and in core.
+
+import { type ConditionScale, conditionPickerValue } from '@railtally/shared';
+import type { ItemSummary, RefRow } from './queries.ts';
+
+export interface BulkRow extends ItemSummary {
+  version: number;
+  locationId: string | null;
+  equipment: {
+    weightG: number | null;
+    lengthScaleFt: number | null;
+    carTypeId: string | null;
+    couplerTypeId: string | null;
+    wheelTypeId: string | null;
+    wheelDiameterIn: number | null;
+    axleLengthId: string | null;
+  } | null;
+}
+
+export const APPLY_FIELDS = ['location', 'condition', 'carType', 'coupler', 'wheels', 'axle', 'forSale'] as const;
+export type ApplyField = (typeof APPLY_FIELDS)[number];
+
+export interface ApplyPlan {
+  /** The saves to make, one per item that changes. */
+  changes: { row: BulkRow; body: Record<string, unknown> }[];
+  /** Items that already have this value. */
+  unchanged: number;
+  /** Items this field doesn't apply to. */
+  notApplicable: number;
+}
+
+/**
+ * Plans setting `field` to `value` on `rows`. `value` is a list entry id, a condition grade
+ * ('7'), or 'yes' / 'no' for For sale. Car type sets the main type: an item already of that
+ * type keeps its sub-type.
+ */
+export function planBulkApply(
+  rows: BulkRow[],
+  field: ApplyField,
+  value: string,
+  ctx: { scale: ConditionScale; carTypes: RefRow[] },
+): ApplyPlan {
+  const plan: ApplyPlan = { changes: [], unchanged: 0, notApplicable: 0 };
+  const change = (row: BulkRow, same: boolean, body: Record<string, unknown>) => {
+    if (same) plan.unchanged++;
+    else plan.changes.push({ row, body });
+  };
+  for (const row of rows) {
+    const eq = row.equipment;
+    switch (field) {
+      case 'location':
+        change(row, row.locationId === value, { locationId: value });
+        break;
+      case 'condition': {
+        const grade = Number(value);
+        change(row, conditionPickerValue(row.conditionGrade, ctx.scale) === grade, { conditionGrade: grade });
+        break;
+      }
+      case 'forSale': {
+        if (row.status !== 'owned' || row.trackingMode !== 'unit') {
+          plan.notApplicable++;
+          break;
+        }
+        const on = value === 'yes';
+        change(row, row.forSale === on, { forSale: on });
+        break;
+      }
+      case 'carType': {
+        if (!eq || row.category !== 'rolling_stock') {
+          plan.notApplicable++;
+          break;
+        }
+        const current = ctx.carTypes.find((c) => c.id === eq.carTypeId);
+        const mainId = current ? ((current.parentId as string | null) ?? current.id) : null;
+        change(row, mainId === value, { equipment: { carTypeId: value } });
+        break;
+      }
+      case 'coupler':
+      case 'wheels':
+      case 'axle': {
+        if (!eq) {
+          plan.notApplicable++;
+          break;
+        }
+        const key = field === 'coupler' ? 'couplerTypeId' : field === 'wheels' ? 'wheelTypeId' : 'axleLengthId';
+        change(row, eq[key] === value, { equipment: { [key]: value } });
+        break;
+      }
+    }
+  }
+  return plan;
+}

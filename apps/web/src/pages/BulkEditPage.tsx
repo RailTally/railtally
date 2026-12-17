@@ -25,29 +25,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { BulkApplyBar } from '../components/BulkApplyBar.tsx';
 import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, apiAllPages, inCollection } from '../lib/api.ts';
+import type { BulkRow } from '../lib/bulk-apply.ts';
 import { conditionOptions } from '../lib/condition.ts';
 import { CATEGORY_LABELS, STATUS_VIEWS } from '../lib/labels.ts';
 import { minorDigits } from '../lib/money.ts';
 import { usePageTitle } from '../lib/page-title.ts';
-import { type ItemSummary, useReferenceList, useSettings } from '../lib/queries.ts';
-
-interface BulkRow extends ItemSummary {
-  version: number;
-  locationId: string | null;
-  equipment: {
-    weightG: number | null;
-    lengthScaleFt: number | null;
-    carTypeId: string | null;
-    couplerTypeId: string | null;
-    wheelTypeId: string | null;
-    wheelDiameterIn: number | null;
-    axleLengthId: string | null;
-  } | null;
-}
+import { useReferenceList, useSettings } from '../lib/queries.ts';
 
 type Unit = 'oz' | 'g';
 const UNIT_KEY = 'railtally.bulkWeightUnit';
@@ -115,6 +103,9 @@ export function BulkEditPage() {
   const carTypes = useReferenceList(collectionId, 'car_type', { hidden: true });
   const scale = (settings.data?.settings['display.condition_scale'] ?? 'grade10') as ConditionScale;
   const [saved, setSaved] = useState<Record<string, number>>({});
+  // Ticked items for the "Set for selected items" bar; shift-click ticks a run of rows.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const lastPicked = useRef<number | null>(null);
 
   /** Saves one change; on a version clash, reloads the list and says so. */
   const save = async (row: BulkRow, body: Record<string, unknown>) => {
@@ -164,6 +155,21 @@ export function BulkEditPage() {
   const rows = list.data ?? [];
   const backTo = `/c/${collectionId}/items?${params}`;
   const condition = conditionOptions(scale).map((o) => ({ value: String(o.value), label: o.label }));
+  const pickedRows = rows.filter((r) => picked.has(r.id));
+  const allPicked = rows.length > 0 && pickedRows.length === rows.length;
+  const pick = (index: number, on: boolean, shift: boolean) => {
+    const from = shift && lastPicked.current !== null ? Math.min(lastPicked.current, index) : index;
+    const to = shift && lastPicked.current !== null ? Math.max(lastPicked.current, index) : index;
+    setPicked((p) => {
+      const next = new Set(p);
+      for (const r of rows.slice(from, to + 1)) {
+        if (on) next.add(r.id);
+        else next.delete(r.id);
+      }
+      return next;
+    });
+    lastPicked.current = index;
+  };
 
   if (list.isError) return <LoadError error={list.error} retry={() => list.refetch()} />;
   // Each grid cell is read out as "<column>, <item>" (WD-9): the cells have no visible label.
@@ -214,13 +220,31 @@ export function BulkEditPage() {
           />
         </Group>
       </Group>
+      <BulkApplyBar
+        collectionId={collectionId}
+        selected={pickedRows}
+        scale={scale}
+        carTypes={carTypes.data ?? []}
+        condition={condition}
+        onClearSelection={() => setPicked(new Set())}
+        onApplied={() => queryClient.invalidateQueries({ queryKey: key })}
+      />
       {list.isLoading ? (
         <Loading />
       ) : (
         <ScrollArea type="auto">
-          <Table striped highlightOnHover style={{ minWidth: 1300 }} verticalSpacing={4}>
+          <Table striped highlightOnHover style={{ minWidth: 1340 }} verticalSpacing={4}>
             <Table.Thead>
               <Table.Tr>
+                <Table.Th w={32}>
+                  <Checkbox
+                    size="xs"
+                    aria-label={t('bulk.apply.selectAll')}
+                    checked={allPicked}
+                    indeterminate={pickedRows.length > 0 && !allPicked}
+                    onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.id)))}
+                  />
+                </Table.Th>
                 <Table.Th style={{ minWidth: 220 }}>{t('bulk.item')}</Table.Th>
                 <Table.Th w={100}>{t('bulk.weight', { unit: unit === 'oz' ? t('bulk.oz') : t('bulk.g') })}</Table.Th>
                 <Table.Th w={90}>
@@ -315,7 +339,17 @@ export function BulkEditPage() {
                   />
                 );
                 return (
-                  <Table.Tr key={r.id}>
+                  <Table.Tr key={r.id} bg={picked.has(r.id) ? 'var(--mantine-primary-color-light)' : undefined}>
+                    <Table.Td>
+                      <Checkbox
+                        size="xs"
+                        aria-label={t('bulk.apply.select', { item: rowName })}
+                        checked={picked.has(r.id)}
+                        onChange={(e) =>
+                          pick(i, e.currentTarget.checked, (e.nativeEvent as MouseEvent).shiftKey === true)
+                        }
+                      />
+                    </Table.Td>
                     <Table.Td>
                       <Anchor component={Link} to={`/c/${collectionId}/items/${r.id}`} size="sm" fw={500}>
                         {r.displayName ?? r.productName ?? t('bulk.unnamed')}
