@@ -105,6 +105,8 @@ interface PurchaseRow {
   fromBox: boolean;
   /** Maker/catalog were guessed from the barcode's prefix (to check). */
   guessed: boolean;
+  /** What the guess put in maker/catalog ('' = left alone), so a new scan replaces only that. */
+  guessedFill?: { maker: string; catalogNumber: string };
 }
 
 const shareFor = (c: Category) => (c === 'locomotive' ? 3 : 1);
@@ -172,11 +174,21 @@ export function QuickAddModal({
   /** What a code's prefix suggests for a row: fills only the empty maker and product number. */
   const withGuess = (r: PurchaseRow, code: string): PurchaseRow => {
     const guess = guessBarcode(code, prefixRules);
-    const maker = r.maker || (guess?.manufacturerName ?? '');
-    const catalogNumber = r.catalogNumber || (guess?.productNumber ?? '');
+    // The last guess's values, where nobody changed them, count as empty: a new scan replaces
+    // them, and the same scan again keeps them marked (Codex review of f91b25d).
+    const was = r.guessed ? r.guessedFill : undefined;
+    const ownMaker = was?.maker && r.maker === was.maker ? '' : r.maker;
+    const ownNumber = was?.catalogNumber && r.catalogNumber === was.catalogNumber ? '' : r.catalogNumber;
+    const fill = {
+      maker: ownMaker ? '' : (guess?.manufacturerName ?? ''),
+      catalogNumber: ownNumber ? '' : (guess?.productNumber ?? ''),
+    };
+    const maker = ownMaker || fill.maker;
+    const catalogNumber = ownNumber || fill.catalogNumber;
     // "Guessed" only when the guess filled something in (Antigravity review of c1da3fc).
-    if (maker === r.maker && catalogNumber === r.catalogNumber) return { ...r, barcode: code, guessed: false };
-    return { ...r, barcode: code, maker, catalogNumber, guessed: true };
+    if (!fill.maker && !fill.catalogNumber)
+      return { ...r, barcode: code, maker, catalogNumber, guessed: false, guessedFill: undefined };
+    return { ...r, barcode: code, maker, catalogNumber, guessed: true, guessedFill: fill };
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the modal opens with a scan, not as the rules or row change
   useEffect(() => {
@@ -419,7 +431,8 @@ export function QuickAddModal({
                   placeholder={t('purchase.barcode')}
                   inputMode="numeric"
                   value={r.barcode}
-                  onChange={(e) => update(r.key, { barcode: e.currentTarget.value, fromBox: false, guessed: false })}
+                  // The guess's mark stays with the maker/number it filled until the new code is in (blur).
+                  onChange={(e) => update(r.key, { barcode: e.currentTarget.value, fromBox: false })}
                   onBlur={(e) => e.currentTarget.value.trim() && setBarcode(r.key, e.currentTarget.value.trim())}
                   rightSection={
                     <ActionIcon

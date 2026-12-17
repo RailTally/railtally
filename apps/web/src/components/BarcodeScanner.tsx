@@ -311,9 +311,11 @@ export function BarcodeScanner({
             inputMode="numeric"
             value={typed}
             onChange={(e) => setTyped(e.currentTarget.value)}
+            // A box barcode holds at most 40 characters: refused, not cut short (Codex review of f91b25d).
+            error={digits.length > 40 ? t('scanner.tooLong') : undefined}
             style={{ flex: 1 }}
           />
-          <Button disabled={digits.length < 8} onClick={() => onDetected(digits.slice(0, 40))}>
+          <Button disabled={digits.length < 8 || digits.length > 40} onClick={() => onDetected(digits)}>
             {t('scanner.use')}
           </Button>
         </Group>

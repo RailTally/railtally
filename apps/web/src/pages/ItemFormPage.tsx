@@ -722,6 +722,8 @@ function ItemForm(props: {
   };
   const forgetScan = () => {
     scanSeq.current += 1;
+    // A tick confirmed that code only: the next one is confirmed afresh (Codex review of f91b25d).
+    setContribute(false);
     takeBackGuess();
     setBoxBarcode(null);
   };
@@ -731,6 +733,7 @@ function ItemForm(props: {
     const current = () => seq === scanSeq.current;
     setScanning(false);
     takeBackGuess();
+    setContribute(false);
     setBoxBarcode(code);
     // Only a plain 8-14 digit barcode is looked up: a Code 128/39 code with letters is a maker's
     // code, and the catalog search box would read anything else as a product number.

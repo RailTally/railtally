@@ -113,6 +113,24 @@ describe('Scan a box on a new item', () => {
     expect(posts.some((p) => p.url.includes('confirm-box-barcode'))).toBe(false);
   });
 
+  it("unticks the confirmation for a new scan or after Don't keep (Codex review of f91b25d)", async () => {
+    const { posts } = stub({ catalogLookup: true, catalogSubmit: true });
+    await scan('022899136059');
+    fireEvent.click(await screen.findByLabelText(SEND));
+    expect((screen.getByLabelText(SEND) as HTMLInputElement).checked).toBe(true);
+    await scan('022899000001');
+    await screen.findByText(/Box barcode 022899000001/);
+    expect((screen.getByLabelText(SEND) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByLabelText(SEND));
+    fireEvent.click(screen.getByRole('button', { name: "Don't keep this barcode" }));
+    await scan('022899136059');
+    await screen.findByText(/Box barcode 022899136059/);
+    expect((screen.getByLabelText(SEND) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Save|Add item/ }));
+    await screen.findByText('Item page');
+    expect(posts.some((p) => p.url.includes('confirm-box-barcode'))).toBe(false);
+  }, 30_000);
+
   it('leaves the barcode unconfirmed unless the box is ticked', async () => {
     const { posts } = stub({ catalogLookup: true, catalogSubmit: true });
     await scan('022899136059');

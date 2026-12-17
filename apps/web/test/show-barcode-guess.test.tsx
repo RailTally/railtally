@@ -3,7 +3,7 @@
 // product number the barcode's prefix suggests, from the rules in the offline copy, and says they
 // were guessed. The community catalog's product for the code fills the row instead when picked.
 
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QuickAddModal } from '../src/components/ShowPurchases.tsx';
 import type { CollectionPrefixRule } from '../src/lib/barcode-guess.ts';
@@ -44,6 +44,38 @@ describe('Add purchase from an unknown scan', () => {
     expect(await screen.findByText(/guessed from the barcode/)).toBeTruthy();
     expect(value('Maker')).toBe('Bachmann');
     expect(value('Product number')).toBe('13605');
+  });
+
+  it('a different code replaces the guess; the same code again keeps it marked (Codex review of f91b25d)', async () => {
+    renderApp(
+      <QuickAddModal
+        opened
+        collectionId="c1"
+        currency="USD"
+        onClose={() => undefined}
+        initialBarcode="022899136059"
+        prefixRules={RULES}
+      />,
+    );
+    await screen.findByText(/guessed from the barcode/);
+    const barcode = screen.getByDisplayValue('022899136059');
+    fireEvent.change(barcode, { target: { value: '012345678905' } });
+    fireEvent.blur(barcode);
+    expect(value('Maker')).toBe('');
+    expect(value('Product number')).toBe('');
+    expect(screen.queryByText(/guessed from the barcode/)).toBeNull();
+    fireEvent.change(barcode, { target: { value: '022899136059' } });
+    fireEvent.blur(barcode);
+    expect(await screen.findByText(/guessed from the barcode/)).toBeTruthy();
+    fireEvent.blur(barcode);
+    expect(screen.getByText(/guessed from the barcode/)).toBeTruthy();
+    expect(value('Product number')).toBe('13605');
+    // A number typed over the guess stays through a rescan.
+    fireEvent.change(screen.getByLabelText('Product number'), { target: { value: '99' } });
+    fireEvent.change(barcode, { target: { value: '022899136059' } });
+    fireEvent.blur(barcode);
+    expect(value('Product number')).toBe('99');
+    expect(value('Maker')).toBe('Bachmann');
   });
 
   it('leaves the row empty when no rule matches', async () => {
