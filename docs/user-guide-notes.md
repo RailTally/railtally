@@ -1229,7 +1229,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   when the 12-digit form has a valid check digit. 12 digits are a UPC, 13 an EAN (a JAN when it
   starts 45 or 49), other lengths a maker's number, as with scanning. Text with no digits ("n/a")
   is a blank. Warnings, the code still added: a wrong check digit; a code already on another
-  catalog entry (makers reuse codes). Warning, code left out: letters or fewer than 8 digits
+  catalog entry, as a barcode or a maker's code, or on another row's entry in the same sheet
+  (makers reuse codes). Warning, code left out: letters or fewer than 8 digits
   (also Excel's "2.28991E+11"). A code the entry already has isn't added twice. Undo takes off
   the codes the import added to catalog entries you already had; new entries go to the trash
   with their codes. **Update existing items** doesn't use it (barcodes belong to the catalog
@@ -1860,7 +1861,7 @@ release after 0.7.1). Keep this list in sync as settings are added.
   - Turning it on: **Settings → Admin → Online lookups → Allow sending products to the community catalog** (indented under **Look up products in the community catalog**, greyed out until that one is on). Off by default; an administrator turns it on for the whole install, or ticks both on the first-run setup page (from 0.9.0). Once on, anyone who can edit a collection on the install can send (viewers can't); on a one-person install that's just that person. The switch was called **Let members send products to the community catalog** up to 0.9.2; renamed after it because "members" read oddly on a one-person install (the rule itself didn't change).
   - Turning it off (from 0.9.0): on an install that has sent before, unticking either switch shows a note under them until you save: new sends stop, but what was already sent stays in the catalog (it was given under CC0, which can't be taken back), and anything still waiting for review may still be published. The install keeps its key, so turning sending back on carries on under the same name.
   - One product at a time: the **Community catalog** card on the item page (sets and packs too; not on drafts).
-  - Many at once: **Settings → Community catalog**, a tab that appears once both switches are on, for members who can edit.
+  - Many at once: **Settings → Community catalog**, a tab that appears once both switches are on, for anyone who can edit the collection (not viewers).
   - The install's key: **Settings → Admin → Community catalog key**, for administrators, once something has been sent.
 - **Who can send:** any member who can edit the collection, signed in with a browser. Viewers see the card but no buttons. API tokens and Claude can't send (it publishes outside your install, like approving a draft order). Demo visitors can't check, send or link.
 - **How (one product):**

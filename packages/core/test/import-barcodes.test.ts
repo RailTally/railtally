@@ -85,8 +85,8 @@ describe('Barcode import column', () => {
     const plan = planImport(db, collectionId, sheet, mapping);
     expect(plan.rows[0]?.barcodes).toEqual(['022899123455', '022899123453']);
     expect(plan.rows[0]?.warnings.join(' ')).toContain('wrong check digit');
-    expect(plan.rows[0]?.warnings.join(' ')).not.toContain('another catalog entry');
-    expect(plan.rows[1]?.warnings.join(' ')).toContain('already on another catalog entry');
+    expect(plan.rows[0]?.warnings.join(' ')).not.toContain('also on another catalog entry');
+    expect(plan.rows[1]?.warnings.join(' ')).toContain('also on another catalog entry');
     expect(plan.rows[2]?.barcodes).toEqual([]);
     expect(plan.rows[2]?.warnings.join(' ')).not.toContain('Barcode');
 
@@ -99,5 +99,39 @@ describe('Barcode import column', () => {
     undoImport(db, ctx, batch.id);
     // The code that was there before stays; the one the import added is gone.
     expect(codesOf(db, collectionId, existing)).toEqual(['upc:022899123455']);
+  });
+
+  it('warns when two rows of the sheet put one code on different entries, not on the same entry', () => {
+    const { db, collectionId } = setup();
+    const sheet = {
+      name: 'Cars',
+      rows: [
+        ['Maker', 'Product number', 'Model', 'UPC'],
+        ['Athearn', '1001', 'Boxcar', '022899123455'],
+        ['Athearn', '1001', 'Boxcar', '022899123455'],
+        ['Athearn', '2002', 'Tank car', '22899123455'],
+      ],
+    };
+    const plan = planImport(db, collectionId, sheet, mapping);
+    expect(plan.rows[0]?.warnings.join(' ')).not.toContain('also on another');
+    // The same entry again (a second copy) is fine.
+    expect(plan.rows[1]?.warnings.join(' ')).not.toContain('also on another');
+    // The lost leading zero doesn't hide it.
+    expect(plan.rows[2]?.warnings.join(' ')).toContain('also on another catalog entry');
+  });
+
+  it("warns when the code is another entry's maker's code (a 10-digit Micro-Trains box)", () => {
+    const { db, ctx, collectionId } = setup();
+    const other = createProduct(db, ctx, { category: 'rolling_stock', name: 'Gondola' }).product.id;
+    addIdentifier(db, ctx, other, { kind: 'mfr_sku', value: '0210038800' });
+    const sheet = {
+      name: 'Cars',
+      rows: [
+        ['Maker', 'Product number', 'Model', 'UPC'],
+        ['Micro-Trains', '021 00 388', 'Boxcar', '0210038800'],
+      ],
+    };
+    const plan = planImport(db, collectionId, sheet, mapping);
+    expect(plan.rows[0]?.warnings.join(' ')).toContain('also on another catalog entry');
   });
 });
