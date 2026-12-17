@@ -29,7 +29,7 @@ function fakeCatalog() {
   const calls: { op: string; args: unknown[] }[] = [];
   let seriesAnswer: SeriesSubmitAnswer = { ok: true, id: 'ssub-1' };
   let statusAnswer: unknown[] = [];
-  let productStatus: unknown[] = [];
+  let productStatus: unknown[] | Error = [];
   const catalogSeries = new Map<string, unknown>();
   const never = async (): Promise<never> => {
     throw new Error('not used');
@@ -45,6 +45,7 @@ function fakeCatalog() {
     submit: never,
     async status(key, ids) {
       calls.push({ op: 'status', args: [key, ids] });
+      if (productStatus instanceof Error) throw productStatus;
       return productStatus.filter((a) => ids.includes((a as { id: string }).id));
     },
     keyStatus: never,
@@ -77,7 +78,7 @@ function fakeCatalog() {
     answerStatus: (a: unknown[]) => {
       statusAnswer = a;
     },
-    answerProductStatus: (a: unknown[]) => {
+    answerProductStatus: (a: unknown[] | Error) => {
       productStatus = a;
     },
     publish: (s: { id: string; [key: string]: unknown }) => {
@@ -233,6 +234,36 @@ describe('sending a series', () => {
       ['cp-ohio'],
       ['cp-maine'],
     ]);
+  });
+
+  it("takes in the series' own answer even when asking about its cars fails", async () => {
+    const w = await world();
+    const sent = await w.send('POST', `${w.path}/send`, {
+      sendId: 'send-00000001',
+      displayName: 'Ada',
+      agreeCc0: true,
+    });
+    expect(sent.status).toBe(200);
+    w.db.$client
+      .prepare("update products set catalog_send_state = 'submitted', catalog_submission_id = 'sub-maine' where id = ?")
+      .run(w.mine.id);
+    w.answerStatus([
+      {
+        ...published(w),
+        status: 'rejected',
+        reviewNote: 'Needs the maker list',
+        publishedId: null,
+        publishedRevision: null,
+        published: null,
+        corrected: null,
+      },
+    ]);
+    w.answerProductStatus(new Error('catalog down'));
+    const res = await w.send('POST', `${w.path}/check`);
+    expect(res.status).not.toBe(200);
+    expect(w.calls.map((c) => c.op).slice(-2)).toEqual(['seriesStatus', 'status']);
+    const card = await body(w.send('GET', w.path));
+    expect(card.state).toBe('rejected');
   });
 
   it("can't be sent without a maker the catalog knows", async () => {

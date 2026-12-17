@@ -115,13 +115,21 @@ export function SeriesCatalogCard({
       .catch(() => undefined);
   }, [card.data, canEdit, path, collectionId, seriesId, queryClient]);
 
+  // A send window whose series can't be sent any more (the card changed under it) closes, rather
+  // than waiting hidden to open later (Antigravity review of 5325494).
+  const cantSend = card.data !== undefined && !card.data.preview.send;
+  useEffect(() => {
+    if (cantSend) setSending(false);
+  }, [cantSend]);
+
   const c = card.data;
   if (!c) return null;
   const show =
     c.offers.length > 0 || c.state !== 'none' || c.communityId !== null || (canEdit && (c.submitOn || c.lookupOn));
   if (!show) return null;
 
-  const act = async (name: string, sub: string, body?: unknown) => {
+  /** Runs an action on the card; the card it answers with, or null when it failed (and said so). */
+  const act = async (name: string, sub: string, body?: unknown): Promise<SeriesCatalogView | null> => {
     setBusy(name);
     try {
       const next = await api<SeriesCatalogView & { update?: { outcome: string; offers: number } }>(`${path}/${sub}`, {
@@ -139,8 +147,10 @@ export function SeriesCatalogCard({
       // An answer or Apply can change the series' names and numbers.
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'series'], exact: false });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', 'series'] });
+      return next;
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('catalog.failed') });
+      return null;
     } finally {
       setBusy(null);
     }
@@ -338,8 +348,13 @@ export function SeriesCatalogCard({
                 disabled={!c.preview.send}
                 loading={busy === 'check'}
                 onClick={async () => {
-                  // Cars sent on their own may have been approved since: hear about them first.
-                  if (c.lookupOn && c.preview.unlinked.some((u) => u.waiting)) await act('check', 'check');
+                  // Cars sent on their own may have been approved since: hear about them first. If
+                  // that fails (said in a message), or the series can't be sent now, no window opens
+                  // (Codex and Antigravity reviews of 5325494).
+                  if (c.lookupOn && c.preview.unlinked.some((u) => u.waiting)) {
+                    const next = await act('check', 'check');
+                    if (!next?.preview.send) return;
+                  }
                   setSending(true);
                 }}
               >

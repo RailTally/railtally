@@ -82,3 +82,57 @@ describe('series catalog card', () => {
     expect(screen.queryByText(/These cars are your own/)).toBeNull();
   });
 });
+
+describe('series catalog card: Send when the check fails (Codex and Antigravity reviews of 5325494)', () => {
+  it("doesn't open the send window when asking about waiting cars fails", async () => {
+    let checks = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.endsWith('/series/s1/catalog/check') && init?.method === 'POST') {
+          checks += 1;
+          return Promise.resolve(
+            new Response(JSON.stringify({ error: 'catalog_unavailable', message: 'The catalog did not answer.' }), {
+              status: 502,
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
+        }
+        if (url.endsWith('/series/s1/catalog')) return json(card(false));
+        return new Promise(() => undefined);
+      }),
+    );
+    renderApp(<SeriesCatalogCard collectionId="c1" seriesId="s1" seriesName="State Boxcar" canEdit />);
+    await waitFor(() => expect(checks).toBe(1));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to the community catalog' }));
+    await waitFor(() => expect(checks).toBe(2));
+    expect(await screen.findByText('The catalog did not answer.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it("doesn't open it when the check finds the series can't be sent now", async () => {
+    const sentMeanwhile = {
+      ...card(true),
+      state: 'submitted' as const,
+      preview: { ...card(true).preview, send: null },
+    };
+    let checks = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.endsWith('/series/s1/catalog/check') && init?.method === 'POST') {
+          checks += 1;
+          // The first (on opening) finds nothing new; the second finds it was sent meanwhile.
+          return json(checks === 1 ? card(false) : sentMeanwhile);
+        }
+        if (url.endsWith('/series/s1/catalog')) return json(checks >= 2 ? sentMeanwhile : card(false));
+        return new Promise(() => undefined);
+      }),
+    );
+    renderApp(<SeriesCatalogCard collectionId="c1" seriesId="s1" seriesName="State Boxcar" canEdit />);
+    await waitFor(() => expect(checks).toBe(1));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to the community catalog' }));
+    expect(await screen.findByText('Sent to the community catalog: waiting for a person to review it.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
