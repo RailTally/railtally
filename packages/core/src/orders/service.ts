@@ -1395,7 +1395,7 @@ function orderItemIds(db: Db, orderId: string): string[] {
 }
 
 /** The items an order is about (its lines' items, plus any it just lost), for the search index. */
-function reindexOrderItems(db: Db, orderId: string, also: string[] = []): void {
+export function reindexOrderItems(db: Db, orderId: string, also: string[] = []): void {
   const ids = [...new Set([...orderItemIds(db, orderId), ...also])];
   if (ids.length === 0) return;
   const children = db

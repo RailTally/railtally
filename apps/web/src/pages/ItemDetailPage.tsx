@@ -612,6 +612,9 @@ export function ItemDetailPage() {
               {purchase.data &&
                 !purchase.data.preorderedOn &&
                 BOUGHT.includes(i.status) &&
+                i.trackingMode !== 'lot' &&
+                purchaseOrder.data &&
+                purchaseOrder.data.status !== 'draft' &&
                 role !== 'viewer' &&
                 !i.deletedAt &&
                 !i.partOfItemId && (

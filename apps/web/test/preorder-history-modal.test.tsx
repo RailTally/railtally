@@ -114,6 +114,24 @@ describe('adding a preorder to a bought item', () => {
     ]);
   });
 
+  it('treats a deposit of 0 as no deposit', async () => {
+    const posts = stub();
+    const { onClose } = open();
+    fireEvent.change(screen.getByLabelText(/Preordered on/), { target: { value: '2025-03-02' } });
+    fireEvent.change(screen.getByLabelText(/Deposit paid/), { target: { value: '0.00' } });
+    expect(screen.queryByLabelText(/shows only the balance/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add preorder' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(posts[0]?.body).toEqual({ preorder: { kind: 'new', orderedOn: '2025-03-02', orderNumber: null } });
+  });
+
+  it('can add a deposit already on the picked order to the price', async () => {
+    stub();
+    open();
+    fireEvent.click(screen.getByText('Order already entered'));
+    expect(screen.getByLabelText(/shows only the balance/)).toBeTruthy();
+  });
+
   it('offers only other live orders in the same currency', async () => {
     stub();
     open();

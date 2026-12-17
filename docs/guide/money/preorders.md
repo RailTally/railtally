@@ -55,9 +55,11 @@ Already entered the final order? Open it and choose **Add preordered items** fro
 Added an item as bought on the order that billed it, and only later want to record the preorder it was taken on? You don't need to delete and re-add it. On the item's page, under **Cost**, choose **It was preordered first**:
 
 - **New order**: the preorder's order number and the day you preordered it. RailTally makes that order (marked complete, with nothing left to pay on it).
-- **Order already entered**: pick it from your orders in the same currency. If it holds only a deposit you entered on its own, that deposit comes along.
+- **Order already entered**: pick it from your orders in the same currency. If it has no items on it and holds just one deposit (entered on its own), that deposit comes along, so leave **Deposit paid** empty. An order with no items but other payments (several deposits, a refund) has to be tidied up first.
 - **Deposit paid** (optional): recorded as a deposit for the item on the order that billed it, with the preorder's number as its shop order number.
-- **The billing order shows only the balance**: tick this if you entered that order at the balance after the deposit. The deposit is added to the item's price (and the order's total), so the item costs its full price.
+- **The billing order shows only the balance**: tick this if you entered that order at the balance after the deposit. The deposit (typed here, or the one that comes along) is added to the item's price and the order's total, so the item costs its full price.
+
+If the billing order was already paid off, it stays paid off: what the shop charged on it is recorded as the **Balance**, next to the deposit.
 
 Afterwards it looks the same as an item you tracked from its preorder: the item and the billing order say **Preordered on order …**, and the preorder order lists it under **Billed on other orders**. The item's status history doesn't change, so it won't show a preordered step or slipped dates. There's no undo for the link yet; a deposit entered by mistake can be deleted on the order page.
 

@@ -57,6 +57,10 @@ export function PreorderHistoryModal({
         .join(' · '),
     }));
 
+  // A deposit of 0 is no deposit (Antigravity review of fa69cf9).
+  const paid = deposit && deposit.amountMinor > 0 ? deposit : null;
+  // The price can take a deposit typed here, or one the picked order holds on its own.
+  const canAddToPrice = paid !== null || mode === 'existing';
   const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(orderedOn);
   const ready = mode === 'new' ? dateOk : orderId !== null;
 
@@ -72,7 +76,8 @@ export function PreorderHistoryModal({
             mode === 'new'
               ? { kind: 'new', orderedOn, orderNumber: orderNumber.trim() || null }
               : { kind: 'existing', orderId },
-          ...(deposit ? { deposit: { amountMinor: deposit.amountMinor }, addDepositToPrice: addToPrice } : {}),
+          ...(paid ? { deposit: { amountMinor: paid.amountMinor } } : {}),
+          ...(canAddToPrice && addToPrice ? { addDepositToPrice: true } : {}),
         },
       });
       await onDone();
@@ -127,7 +132,7 @@ export function PreorderHistoryModal({
             value={deposit}
             onChange={setDeposit}
           />
-          {deposit && (
+          {canAddToPrice && (
             <Checkbox
               checked={addToPrice}
               onChange={(e) => setAddToPrice(e.currentTarget.checked)}
