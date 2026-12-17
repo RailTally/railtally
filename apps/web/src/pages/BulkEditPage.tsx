@@ -105,7 +105,8 @@ export function BulkEditPage() {
   const [saved, setSaved] = useState<Record<string, number>>({});
   // Ticked items for the "Set for selected items" bar; shift-click ticks a run of rows.
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const lastPicked = useRef<number | null>(null);
+  // The last ticked row by id, so a reload or a shorter list can't shift the run's start.
+  const lastPicked = useRef<string | null>(null);
 
   /** Saves one change; on a version clash, reloads the list and says so. */
   const save = async (row: BulkRow, body: Record<string, unknown>) => {
@@ -158,8 +159,9 @@ export function BulkEditPage() {
   const pickedRows = rows.filter((r) => picked.has(r.id));
   const allPicked = rows.length > 0 && pickedRows.length === rows.length;
   const pick = (index: number, on: boolean, shift: boolean) => {
-    const from = shift && lastPicked.current !== null ? Math.min(lastPicked.current, index) : index;
-    const to = shift && lastPicked.current !== null ? Math.max(lastPicked.current, index) : index;
+    const anchor = shift && lastPicked.current !== null ? rows.findIndex((r) => r.id === lastPicked.current) : -1;
+    const from = anchor >= 0 ? Math.min(anchor, index) : index;
+    const to = anchor >= 0 ? Math.max(anchor, index) : index;
     setPicked((p) => {
       const next = new Set(p);
       for (const r of rows.slice(from, to + 1)) {
@@ -168,7 +170,11 @@ export function BulkEditPage() {
       }
       return next;
     });
-    lastPicked.current = index;
+    lastPicked.current = rows[index]?.id ?? null;
+  };
+  const pickNone = () => {
+    setPicked(new Set());
+    lastPicked.current = null;
   };
 
   if (list.isError) return <LoadError error={list.error} retry={() => list.refetch()} />;
@@ -224,10 +230,11 @@ export function BulkEditPage() {
         collectionId={collectionId}
         selected={pickedRows}
         scale={scale}
-        carTypes={carTypes.data ?? []}
+        carTypes={carTypes.data ?? null}
         condition={condition}
-        onClearSelection={() => setPicked(new Set())}
-        onApplied={() => queryClient.invalidateQueries({ queryKey: key })}
+        onClearSelection={pickNone}
+        // The whole items cache, not just this table: the Items list shows these fields too.
+        onApplied={() => queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] })}
       />
       {list.isLoading ? (
         <Loading />
@@ -242,7 +249,7 @@ export function BulkEditPage() {
                     aria-label={t('bulk.apply.selectAll')}
                     checked={allPicked}
                     indeterminate={pickedRows.length > 0 && !allPicked}
-                    onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.id)))}
+                    onChange={() => (allPicked ? pickNone() : setPicked(new Set(rows.map((r) => r.id))))}
                   />
                 </Table.Th>
                 <Table.Th style={{ minWidth: 220 }}>{t('bulk.item')}</Table.Th>

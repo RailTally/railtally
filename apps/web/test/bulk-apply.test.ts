@@ -64,6 +64,32 @@ describe('planBulkApply', () => {
     expect(plan.notApplicable).toBe(1);
   });
 
+  it('skips an item whose car type is not in the list rather than overwrite a sub-type', () => {
+    const plan = planBulkApply(
+      [row('sub', { equipment: { ...eq, carTypeId: 'boxcar-50' } }), row('none')],
+      'carType',
+      'boxcar',
+      {
+        ...ctx,
+        carTypes: [],
+      },
+    );
+    expect(plan.changes.map((c) => c.row.id)).toEqual(['none']);
+    expect(plan.notApplicable).toBe(1);
+  });
+
+  it('skips counted track for location and condition (it has neither)', () => {
+    const rows = [row('a'), row('track', { trackingMode: 'lot', equipment: null })];
+    for (const [field, value] of [
+      ['location', 'shelf-2'],
+      ['condition', '7'],
+    ] as const) {
+      const plan = planBulkApply(rows, field, value, ctx);
+      expect(plan.changes.map((c) => c.row.id)).toEqual(['a']);
+      expect(plan.notApplicable).toBe(1);
+    }
+  });
+
   it('puts only owned single items up for sale', () => {
     const plan = planBulkApply(
       [

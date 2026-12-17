@@ -53,9 +53,19 @@ export function planBulkApply(
     const eq = row.equipment;
     switch (field) {
       case 'location':
+        // Counted track has no place or condition of its own (core LOT_COPY_FIELDS; the server
+        // refuses them), so skip it here rather than count a refusal as a failure.
+        if (row.trackingMode === 'lot') {
+          plan.notApplicable++;
+          break;
+        }
         change(row, row.locationId === value, { locationId: value });
         break;
       case 'condition': {
+        if (row.trackingMode === 'lot') {
+          plan.notApplicable++;
+          break;
+        }
         const grade = Number(value);
         change(row, conditionPickerValue(row.conditionGrade, ctx.scale) === grade, { conditionGrade: grade });
         break;
@@ -75,6 +85,12 @@ export function planBulkApply(
           break;
         }
         const current = ctx.carTypes.find((c) => c.id === eq.carTypeId);
+        // A type we can't find in the list (not loaded yet) could be a sub-type of the chosen
+        // one: skip the item rather than overwrite its sub-type.
+        if (eq.carTypeId !== null && !current) {
+          plan.notApplicable++;
+          break;
+        }
         const mainId = current ? ((current.parentId as string | null) ?? current.id) : null;
         change(row, mainId === value, { equipment: { carTypeId: value } });
         break;

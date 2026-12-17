@@ -155,8 +155,8 @@
       "saved_other": "Changed {{count}} items.",
       "unchanged_one": "{{count}} already had it.",
       "unchanged_other": "{{count}} already had it.",
-      "notApplicable_one": "{{count}} can't take it (no car details, or not an owned single item).",
-      "notApplicable_other": "{{count}} can't take it (no car details, or not an owned single item).",
+      "notApplicable_one": "{{count}} can't take it (counted track, no car details, or not an owned single item).",
+      "notApplicable_other": "{{count}} can't take it (counted track, no car details, or not an owned single item).",
       "failed_one": "{{count}} couldn't be saved; the table has been reloaded, so try again.",
       "failed_other": "{{count}} couldn't be saved; the table has been reloaded, so try again."
     }

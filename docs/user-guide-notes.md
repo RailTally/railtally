@@ -1270,7 +1270,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   items (a box per row, a box in the header for all, shift-click for a run of rows), then
   **Apply to N items**. Each item is saved the same way as a cell. Items that already have the
   value are left alone; items it can't apply to are skipped (car details on items without
-  them, car type on anything but rolling stock, For sale on anything but owned single items).
+  them, car type on anything but rolling stock, location or condition on counted track, For
+  sale on anything but owned single items; Car type waits until the car type list has loaded).
   A toast says how many changed, already had it, were skipped or couldn't be saved; the table
   reloads afterwards and the ticks stay, so you can set a second field on the same items.
   Car type sets the main type; an item already of that type keeps its sub-type. Taking items

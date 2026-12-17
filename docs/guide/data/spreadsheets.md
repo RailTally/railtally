@@ -76,7 +76,7 @@ To move a shelf of cars to a new location, or give a batch the same couplers, us
 2. Tick the items in the table. The box in the header ticks them all; shift-click ticks a run of rows.
 3. Press **Apply to … items**.
 
-Items that already have that value are left alone, and items it doesn't fit are skipped (couplers on an item without car details, car type on anything but rolling stock, For sale on anything but owned single items). A message tells you how many changed. The ticks stay afterwards, so you can set something else on the same items. There's no undo, so check the ticks before you press Apply.
+Items that already have that value are left alone, and items it doesn't fit are skipped (couplers on an item without car details, car type on anything but rolling stock, location or condition on counted track, For sale on anything but owned single items). A message tells you how many changed. The ticks stay afterwards, so you can set something else on the same items. There's no undo, so check the ticks before you press Apply.
 
 ## Exporting
 

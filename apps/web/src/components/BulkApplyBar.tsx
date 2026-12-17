@@ -34,7 +34,8 @@ export function BulkApplyBar({
   /** The ticked rows, as the table shows them now. */
   selected: BulkRow[];
   scale: ConditionScale;
-  carTypes: RefRow[];
+  /** The full car type list (hidden ones too), or null while it loads or if it failed. */
+  carTypes: RefRow[] | null;
   condition: { value: string; label: string }[];
   onClearSelection: () => void;
   /** Called once after a run, so the table can reload. */
@@ -51,25 +52,32 @@ export function BulkApplyBar({
   };
 
   const apply = async () => {
-    if (!value || selected.length === 0) return;
-    const plan = planBulkApply(selected, field, value, { scale, carTypes });
+    if (!value || selected.length === 0 || busy) return;
+    // Car type needs the full list to tell a sub-type from another type (see planBulkApply).
+    if (field === 'carType' && !carTypes) return;
+    const plan = planBulkApply(selected, field, value, { scale, carTypes: carTypes ?? [] });
     let saved = 0;
     let failed = 0;
     setBusy({ done: 0, total: plan.changes.length });
-    for (const { row, body } of plan.changes) {
-      try {
-        await api(inCollection(collectionId, `/items/${row.id}`), {
-          method: 'PATCH',
-          body: { version: row.version, ...body },
-        });
-        saved++;
-      } catch {
-        failed++;
+    try {
+      for (const { row, body } of plan.changes) {
+        try {
+          await api(inCollection(collectionId, `/items/${row.id}`), {
+            method: 'PATCH',
+            body: { version: row.version, ...body },
+          });
+          saved++;
+        } catch {
+          failed++;
+        }
+        setBusy({ done: saved + failed, total: plan.changes.length });
       }
-      setBusy({ done: saved + failed, total: plan.changes.length });
+      // Stay busy until the table has reloaded: a second Apply on the old rows would compare
+      // against old values and send old versions.
+      await onApplied();
+    } finally {
+      setBusy(null);
     }
-    setBusy(null);
-    await onApplied();
     const parts = [t('bulk.apply.saved', { count: saved })];
     if (plan.unchanged) parts.push(t('bulk.apply.unchanged', { count: plan.unchanged }));
     if (plan.notApplicable) parts.push(t('bulk.apply.notApplicable', { count: plan.notApplicable }));
@@ -117,7 +125,12 @@ export function BulkApplyBar({
             onChange={setValue}
           />
         ) : null}
-        <Button size="xs" onClick={apply} disabled={!value || selected.length === 0} loading={busy !== null}>
+        <Button
+          size="xs"
+          onClick={apply}
+          disabled={!value || selected.length === 0 || (field === 'carType' && !carTypes)}
+          loading={busy !== null}
+        >
           {t('bulk.apply.button', { count: selected.length })}
         </Button>
         {selected.length > 0 && (

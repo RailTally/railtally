@@ -59,4 +59,43 @@ describe('bulk edit apply bar', () => {
     expect(patches.map((p) => p.body.version)).toEqual([2, 1]);
     expect(patches.every((p) => typeof p.body.conditionGrade === 'number')).toBe(true);
   });
+
+  it('keeps Apply locked until the table has reloaded', async () => {
+    let listCalls = 0;
+    let release: () => void = () => undefined;
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') return json({ version: 9 });
+      if (url.includes('/items?')) {
+        listCalls++;
+        const body = { items: [item('a', 'Station', listCalls === 1 ? 2 : 9)], more: false };
+        // The reload after Apply waits until the test lets it through.
+        if (listCalls > 1)
+          return new Promise<Response>((resolve) => {
+            release = () => resolve(json(body));
+          });
+        return json(body);
+      }
+      return json({ items: [], settings: {}, collection: { baseCurrency: 'USD', units: 'imperial' } });
+    });
+    vi.stubGlobal('fetch', fetch);
+    renderApp(<BulkEditPage />, '/items/bulk');
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Station' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Set' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Condition', hidden: true }));
+    const to = screen.getByRole('combobox', { name: 'To' });
+    fireEvent.click(to);
+    const list = document.getElementById(to.getAttribute('aria-controls') ?? '') as HTMLElement;
+    fireEvent.click(await within(list).findByRole('option', { name: 'Excellent', hidden: true }));
+
+    const apply = screen.getByRole('button', { name: 'Apply to 1 item' });
+    fireEvent.click(apply);
+    await waitFor(() => expect(listCalls).toBe(2));
+    expect(apply.hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByText(/Changed 1 item\./)).toBeNull();
+
+    release();
+    await waitFor(() => expect(screen.getByText(/Changed 1 item\./)).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Apply to 1 item' }).hasAttribute('disabled')).toBe(false);
+  });
 });
