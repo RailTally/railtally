@@ -16,6 +16,8 @@ const row = (n: number, extra: Partial<CatalogRow> = {}): CatalogRow => ({
   name: `Car ${String(n).padStart(3, '0')}`,
   manufacturerId: null,
   catalogNumber: `C-${n}`,
+  roadNameId: null,
+  roadNumber: null,
   isPack: false,
   state: 'none',
   reviewNote: null,
@@ -161,5 +163,27 @@ describe('the community catalog bulk page', () => {
     await waitFor(() => expect(ticked()).toBe(100));
     fireEvent.click(tick);
     await waitFor(() => expect(ticked()).toBe(0));
+  }, 30_000);
+
+  it('shows each product’s road name and number, so look-alikes can be told apart', async () => {
+    const rows = [
+      row(1, { name: "60' Box Car", roadNameId: 'r-up', roadNumber: '12345', manufacturerId: 'm-atlas' }),
+      row(2, { name: "60' Box Car", roadNameId: null, roadNumber: '12346', manufacturerId: 'm-atlas' }),
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.includes('/catalog/products'))
+          return json({ rows, lookupOn: true, submitOn: true, submitterName: 'Ada' });
+        if (url.includes('/reference/road_name'))
+          return json({ items: [{ id: 'r-up', name: 'Union Pacific', aliases: [], hidden: false, version: 1 }] });
+        if (url.includes('/reference/manufacturer'))
+          return json({ items: [{ id: 'm-atlas', name: 'Atlas', aliases: [], hidden: false, version: 1 }] });
+        return json({ items: [] });
+      }),
+    );
+    renderApp(<CatalogBulk collectionId="c1" />);
+    expect(await screen.findByText("60' Box Car · Union Pacific 12345 · Atlas · C-1")).toBeTruthy();
+    expect(screen.getByText("60' Box Car · 12346 · Atlas · C-2")).toBeTruthy();
   }, 30_000);
 });

@@ -701,6 +701,9 @@ export interface CatalogCandidate {
   category: ProductRow['category'];
   manufacturerId: string | null;
   catalogNumber: string | null;
+  /** The road name and number as delivered, so look-alike products can be told apart on the page. */
+  roadNameId: string | null;
+  roadNumber: string | null;
   isPack: boolean;
   state: ProductRow['catalogSendState'];
   reviewNote: string | null;
@@ -774,6 +777,8 @@ export function catalogCandidates(db: Db, collectionId: string, now = Date.now()
       category: p.category,
       manufacturerId: p.manufacturerId,
       catalogNumber: p.catalogNumberRaw,
+      roadNameId: p.factoryRoadNameId,
+      roadNumber: p.factoryRoadNumber,
       isPack: packs.has(p.id),
       state: p.catalogSendState,
       reviewNote: p.catalogReviewNote,
@@ -781,7 +786,12 @@ export function catalogCandidates(db: Db, collectionId: string, now = Date.now()
       canLookup: catalogLookupQuery(db, collectionId, p.id) !== null,
       check: canSendToCatalog(db, collectionId, p.id),
     }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) ||
+        // Look-alikes (one name, several road numbers) in road number order: 9 before 10.
+        (a.roadNumber ?? '').localeCompare(b.roadNumber ?? '', undefined, { numeric: true }),
+    );
 }
 
 /**

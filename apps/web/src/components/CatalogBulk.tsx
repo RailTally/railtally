@@ -30,6 +30,9 @@ export interface CatalogRow {
   name: string;
   manufacturerId: string | null;
   catalogNumber: string | null;
+  /** As delivered; shown so look-alike products (one name, many road numbers) can be told apart. */
+  roadNameId: string | null;
+  roadNumber: string | null;
   isPack: boolean;
   state: 'none' | 'dismissed' | 'submitted' | 'approved' | 'rejected';
   reviewNote: string | null;
@@ -70,6 +73,7 @@ export function CatalogBulk({ collectionId }: { collectionId: string }) {
   const { t } = useTranslation('settings');
   const queryClient = useQueryClient();
   const makers = useReferenceList(collectionId, 'manufacturer', { hidden: true });
+  const roads = useReferenceList(collectionId, 'road_name', { hidden: true });
   const path = inCollection(collectionId, '/catalog/products');
   const key = [collectionId, 'catalog-bulk'];
   const view = useQuery({ queryKey: key, queryFn: () => api<BulkView>(path) });
@@ -81,6 +85,9 @@ export function CatalogBulk({ collectionId }: { collectionId: string }) {
   const data = view.data;
   if (!data) return null;
   const maker = (id: string | null) => makers.data?.find((m) => m.id === id)?.name ?? null;
+  // "Union Pacific 12345": only shown here, on this install. A private road name still never goes.
+  const road = (r: CatalogRow) =>
+    [roads.data?.find((n) => n.id === r.roadNameId)?.name, r.roadNumber].filter(Boolean).join(' ') || null;
   const byGroup = new Map<CatalogGroup, CatalogRow[]>(GROUPS.map((g) => [g, []]));
   for (const r of data.rows) byGroup.get(groupOf(r))?.push(r);
   const tickable = (g: CatalogGroup) => g === 'ready' || g === 'turnedDown' || g === 'dismissed';
@@ -211,7 +218,7 @@ export function CatalogBulk({ collectionId }: { collectionId: string }) {
             </Text>
             <Stack gap={4}>
               {rows.map((r) => {
-                const label = [r.name, maker(r.manufacturerId), r.catalogNumber].filter(Boolean).join(' · ');
+                const label = [r.name, road(r), maker(r.manufacturerId), r.catalogNumber].filter(Boolean).join(' · ');
                 return (
                   <Group key={r.productId} justify="space-between" wrap="nowrap" align="flex-start">
                     <div>

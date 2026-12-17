@@ -540,6 +540,17 @@ describe('the bulk page list (D4 S5)', () => {
     expect(byId.get(d.id)).toMatchObject({ canLookup: false, check: { ok: true } });
   });
 
+  it('gives each product’s road name and number, look-alikes in road number order', () => {
+    const w = world();
+    const ten = w.product({ name: "60' Box Car", catalogNumber: '50006527', factoryRoadNumber: '10' });
+    const nine = w.product({ name: "60' Box Car", catalogNumber: '50006526', factoryRoadNumber: '9' });
+    for (const p of [ten, nine]) createItem(w.db, w.ctx, { productId: p.id });
+    expect(catalogCandidates(w.db, w.collectionId).map((r) => [r.productId, r.roadNameId, r.roadNumber])).toEqual([
+      [nine.id, w.cn.id, '9'],
+      [ten.id, w.cn.id, '10'],
+    ]);
+  });
+
   it('leaves out products nothing uses, but keeps the pieces of a pack an item uses', () => {
     const w = world();
     const leftover = w.product({ name: 'Leftover set', catalogNumber: '10330', factoryRoadNumber: null });

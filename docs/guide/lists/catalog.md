@@ -124,6 +124,8 @@ While a correction waits for review, the card offers nothing more.
 
 **Settings → Community catalog** lists every product you entered yourself that the catalog hasn't approved and that one of your items uses (a set's pieces too), in groups: Not in the catalog, Not checked yet, Already in the catalog, Turned down, Waiting for review, Can't be sent yet and Dismissed.
 
+Each product shows its name, road name and number, maker and product number, so cars with the same name are easy to tell apart. A private road name shows here too, but it still isn't sent.
+
 1. Press **Check the catalog**. It asks about up to 100 products at a time.
 2. Tick the products to send, or **Tick all** in a group. In a group of more than 100 it ticks the first 100; press it again to untick them.
 3. Press **Send N selected**, then **Send** in the window. On your install's first send it asks for a name and the CC0 tick, as on the item page.
