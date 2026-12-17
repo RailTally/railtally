@@ -21,6 +21,7 @@ import { type Actor, diffFields, SYSTEM_ACTOR, writeAudit } from '../audit.ts';
 import { CoreError } from '../errors.ts';
 import { normalizeName } from '../normalize.ts';
 import { sqlTableName } from '../reference/foreign-keys.ts';
+import { mergeReference } from '../reference/merge.ts';
 import { type KindDef, kindDef, type ReferenceKind } from '../reference/registry.ts';
 import {
   cleanReferenceInput,
@@ -35,6 +36,7 @@ import { reindexCollection } from '../search.ts';
 import { getSettings, updateSettings } from '../settings.ts';
 import { globalKey as globalKeySchema } from '../validation.ts';
 import { csvRecords } from './csv.ts';
+import { RETIRED_SEED_KEYS } from './retired.ts';
 
 /** File name -> CSV text. `version` changes whenever any file changes. */
 export interface SeedSet {
@@ -50,6 +52,8 @@ export interface SeedReport {
   unchanged: number;
   keptYourEdits: number;
   keptMergedOrDeleted: number;
+  /** Retired seed entries folded into their replacement (seed/retired.ts). */
+  retired: number;
   successionsAdded: number;
   /** Road names and prototype models skipped because their region isn't one of the collection's. */
   outsideRegions: number;
@@ -192,6 +196,7 @@ export function applySeed(
     unchanged: 0,
     keptYourEdits: 0,
     keptMergedOrDeleted: 0,
+    retired: 0,
     successionsAdded: 0,
     outsideRegions: 0,
     problems: [],
@@ -208,6 +213,8 @@ export function applySeed(
       const region = regionOf(rec.country);
       return region !== null && !regions.includes(region);
     };
+    // Before the files: a renamed survivor may take a name the retired entry still holds.
+    retireEntries(tx, ctx, report);
     for (const [file, kind] of SEED_FILE_ORDER) {
       const text = seed.files[file];
       if (text === undefined) continue;
@@ -257,6 +264,40 @@ export function applySeed(
   return report;
 }
 
+/** The row with this global key, merged-away and deleted ones too. */
+function rowByKey(db: Db, collectionId: string, def: KindDef, key: string): RefRow | undefined {
+  const where = [eq(col(def, 'collectionId'), collectionId), eq(col(def, 'globalKey'), key)];
+  if (def.listKey) where.push(eq(col(def, 'listKey'), def.listKey));
+  return db
+    .select()
+    .from(def.table)
+    .where(and(...where))
+    .get() as RefRow | undefined;
+}
+
+/**
+ * Folds each retired seed entry this collection still has into its replacement, the same merge
+ * a person does on the Lists page: items and catalog entries move to the replacement and the old
+ * names become its other names. Done once: the merged-away entry is skipped from then on.
+ */
+function retireEntries(db: Db, ctx: { collectionId: string; actor: Actor }, report: SeedReport): void {
+  for (const [key, into] of Object.entries(RETIRED_SEED_KEYS)) {
+    const kind = SEED_FILE_ORDER.map(([, k]) => k).find((k) => key.startsWith(`${kindDef(k).keyPrefix}:`));
+    if (!kind) continue;
+    const def = kindDef(kind);
+    const loser = rowByKey(db, ctx.collectionId, def, key);
+    if (!loser || loser.deletedAt !== null || loser.mergedIntoId !== null) continue;
+    const winner = liveByKey(db, ctx.collectionId, kind, into);
+    if (!winner || winner.id === loser.id) continue;
+    try {
+      mergeReference(db, ctx, kind, loser.id, winner.id, { bySeed: true });
+      report.retired++;
+    } catch (e) {
+      report.problems.push(`retiring ${key}: ${e instanceof CoreError ? e.message : String(e)}`);
+    }
+  }
+}
+
 function upsertOne(
   db: Db,
   ctx: { collectionId: string; actor: Actor },
@@ -267,13 +308,7 @@ function upsertOne(
   known: Set<string>,
   touched: { search: boolean },
 ): void {
-  const where = [eq(col(def, 'collectionId'), ctx.collectionId), eq(col(def, 'globalKey'), key)];
-  if (def.listKey) where.push(eq(col(def, 'listKey'), def.listKey));
-  const existing = db
-    .select()
-    .from(def.table)
-    .where(and(...where))
-    .get() as RefRow | undefined;
+  const existing = rowByKey(db, ctx.collectionId, def, key);
 
   if (existing) {
     if (existing.deletedAt !== null || existing.mergedIntoId !== null) {

@@ -8,6 +8,7 @@
 
 import type { Category } from '@railtally/shared';
 import { normalizeIdentifier } from '../normalize.ts';
+import { currentSeedKey } from '../seed/retired.ts';
 import type { CatalogProduct } from './community.ts';
 
 export interface CatalogFacts {
@@ -83,10 +84,16 @@ export function isFactField(field: string): field is FactField {
   return (FACT_FIELDS as readonly string[]).includes(field);
 }
 
-/** One field's value, an unlisted entry counting as its text (two made-up names differ). */
+/**
+ * One field's value, an unlisted entry counting as its text (two made-up names differ). A retired
+ * seed key reads as its replacement ("car_type:boxcar-40" is Boxcar since 2026-12-17), so a
+ * catalog product still holding the old key doesn't look different from a copy that moved on.
+ */
 export function factValue(facts: CatalogFacts, field: FactField): unknown {
   const unlisted = (facts.unlisted as Record<string, string | undefined>)[field];
-  return unlisted !== undefined ? { unlisted } : facts[field];
+  if (unlisted !== undefined) return { unlisted };
+  const value = facts[field];
+  return field.endsWith('Key') && typeof value === 'string' ? currentSeedKey(value) : value;
 }
 
 /** JSON with object keys sorted, so equal values always compare equal. */

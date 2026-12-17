@@ -241,6 +241,8 @@ export function BulkEditPage() {
         scale={scale}
         carTypes={carTypes.data ?? null}
         condition={condition}
+        lengthUnit={length}
+        lengthLabel={metric ? t('bulk.lengthM') : t('bulk.lengthFt')}
         onClearSelection={pickNone}
         // The whole collection, not just this table: lists, item pages and reports show these too.
         onApplied={() => queryClient.invalidateQueries({ queryKey: [collectionId] })}

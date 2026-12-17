@@ -550,12 +550,19 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 ### Car types and sub-types
 
-- **What:** Car types can have sub-types one level deep ("50' boxcar", "Plug door boxcar",
-  "3-bay covered hopper"). A starter list of 32 sub-types is included.
+- **What:** Car types can have sub-types one level deep ("Plug door boxcar", "3-bay covered
+  hopper"). Sub-types say the car's style; its length goes in Length (scale ft), so a 40' plug
+  door boxcar is Boxcar, sub-type Plug door boxcar, length 40. A starter list of 26 sub-types
+  is included.
 - **Where:** Item form: Car type, then Sub-type (optional). Lists → Car types: sub-types show
   under their type, "Add sub-type" in the row menu.
 - **Rules and limits:** Names are unique across all car types, so sub-types are named in full.
   The spreadsheet import guesses a sub-type when the description names one.
+- **Length sub-types removed (since 0.9.4):** the starter 40', 50' and 60' boxcar, 40' and 89'
+  flatcar and 65' mill gondola sub-types are gone; "86' high-cube boxcar" is now "High-cube
+  boxcar" and "52' mill gondola" is "Mill gondola". Cars that had one were moved to the main
+  type (or the renamed one) and given that length, only where Length was empty. The old names
+  still find the new entries (import, search). Sub-types you made yourself are untouched.
 - **Since:** 0.4.1
 - **Screenshots:** item form with both dropdowns; Lists page with sub-types.
 
@@ -1288,7 +1295,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **How:** Each cell saves when you leave it; Enter moves down the column. Weight in ounces or
   grams following the Units setting, with a switch.
 - **Set for selected items (since 0.9.3):** a bar above the table: choose what to set
-  (Location, Condition, Car type, Couplers, Wheels, Axle or For sale) and the value, tick the
+  (Location, Condition, Car type, Sub-type, Length, Couplers, Wheels, Axle or For sale) and the value, tick the
   items (a box per row, a box in the header for all, shift-click for a run of rows), then
   **Apply to N items**. Each item is saved the same way as a cell. Items that already have the
   value are left alone; items it can't apply to are skipped (car details on items without
@@ -1296,7 +1303,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   sale on anything but owned single items; Car type waits until the car type list has loaded).
   A toast says how many changed, already had it, were skipped or couldn't be saved; the table
   reloads afterwards and the ticks stay, so you can set a second field on the same items.
-  Car type sets the main type; an item already of that type keeps its sub-type. Taking items
+  Car type sets the main type; an item already of that type keeps its sub-type. Sub-type
+  (since 0.9.4) lists sub-types under their car type, plus "No sub-type"; it goes on ticked
+  cars of that car type and on cars with no car type yet, and skips cars of another type.
+  Length (since 0.9.4) is typed in scale feet or scale metres, following the Units setting,
+  and goes on any item with car details. Taking items
   off sale clears their asking price, as the cell does. There is no undo and no way to clear
   a field from the bar.
 - **Since:** 0.4.1

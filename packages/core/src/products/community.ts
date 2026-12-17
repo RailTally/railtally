@@ -19,6 +19,7 @@ import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { listReference } from '../reference/service.ts';
+import { currentSeedKey } from '../seed/retired.ts';
 import { placeInLinkedSeries } from '../series/copy.ts';
 import { parseInput } from '../validation.ts';
 import { factsFromCatalogProduct } from './catalog-facts.ts';
@@ -167,7 +168,8 @@ function copyOne(db: Db, ctx: Context, c: CatalogProduct): string {
       );
       byKey.set(kind, map);
     }
-    return map.get(globalKey) ?? null;
+    // Catalog products made before a seed entry was retired still name it (seed/retired.ts).
+    return map.get(currentSeedKey(globalKey)) ?? null;
   };
 
   // The newest release gives the product's release date, label and MSRP.

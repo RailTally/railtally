@@ -7,7 +7,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { csvRecords } from '@railtally/core';
+import { csvRecords, RETIRED_SEED_KEYS } from '@railtally/core';
 import { normalizeName } from '@railtally/core/normalize';
 
 export type RefKind =
@@ -80,12 +80,18 @@ export function loadReferences(seedDir: string): References {
     byName.set(kind, names);
   }
 
+  // A retired key (core seed/retired.ts) reads as its replacement: products stored before it was
+  // retired, and installs that haven't updated, still use it.
+  const byCurrentKey = (kind: RefKind, key: string) => {
+    const keys = byKey.get(kind);
+    return keys?.get(key) ?? keys?.get(RETIRED_SEED_KEYS[key] ?? '');
+  };
   return {
-    get: (kind, key) => byKey.get(kind)?.get(key) ?? null,
+    get: (kind, key) => byCurrentKey(kind, key) ?? null,
     resolve(kind, value, maker) {
       const v = value.trim();
       if (!v) return null;
-      const exact = byKey.get(kind)?.get(v);
+      const exact = byCurrentKey(kind, v);
       if (exact) return exact;
       const found = byName.get(kind)?.get(normalizeName(v) ?? '') ?? [];
       const scoped = maker ? found.filter((e) => !e.manufacturer || e.manufacturer === maker) : found;

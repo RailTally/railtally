@@ -208,6 +208,49 @@ describe('runMigrations', () => {
     expect(sql.prepare('select item_id as i from search_pending').all()).toEqual([{ i: 'lot' }]);
   });
 
+  it('copies a length sub-type into Length (scale ft) only where it is empty (0042, data-model §13 2026-12-17)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0042_fill_car_length');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+      )
+      .run();
+    const type = sql.prepare(
+      "insert into reference_values (id, collection_id, created_at, updated_at, name, name_norm, aliases, list_key, global_key, attributes) values (?, 'c1', 0, 0, ?, ?, '[]', 'car_type', ?, '{}')",
+    );
+    type.run('t40', "40' boxcar", '40 boxcar', 'car_type:boxcar-40');
+    type.run('tmill', "52' mill gondola", '52 mill gondola', 'car_type:gondola-52-mill');
+    type.run('tplug', 'Plug door boxcar', 'plug door boxcar', 'car_type:boxcar-plug-door');
+    type.run('tmine', "50' reefer", '50 reefer', null);
+    const item = sql.prepare(
+      "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, tracking_mode, custom_fields) values (?, 'c1', 0, 0, 'rolling_stock', 'owned', 0, 'unit', '{}')",
+    );
+    const eq = sql.prepare('insert into item_equipment (item_id, car_type_id, length_scale_ft) values (?, ?, ?)');
+    for (const [id, typeId, length] of [
+      ['empty40', 't40', null],
+      ['typed40', 't40', 41.5],
+      ['mill', 'tmill', null],
+      ['plug', 'tplug', null],
+      ['mine', 'tmine', null],
+    ] as const) {
+      item.run(id);
+      eq.run(id, typeId, length);
+    }
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.prepare('select item_id as i, length_scale_ft as l from item_equipment order by item_id').all()).toEqual(
+      [
+        { i: 'empty40', l: 40 },
+        { i: 'mill', l: 52 },
+        { i: 'mine', l: null },
+        { i: 'plug', l: null },
+        { i: 'typed40', l: 41.5 },
+      ],
+    );
+  });
+
   it('marks every existing order line as not adding track, keeping what points at it (0032, data-model §13 2026-12-11)', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

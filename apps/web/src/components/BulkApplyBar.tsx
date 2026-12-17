@@ -3,13 +3,14 @@
 // location is one step instead of one cell per car). Saves go one item at a time through the
 // same item save as the cells; a version clash or refusal on one item doesn't stop the rest.
 
-import { Button, Group, Paper, SegmentedControl, Select, Text } from '@mantine/core';
+import { Button, type ComboboxData, Group, NumberInput, Paper, SegmentedControl, Select, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import type { DisplayUnit } from '@railtally/core/units';
 import type { ConditionScale } from '@railtally/shared';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, inCollection } from '../lib/api.ts';
-import { APPLY_FIELDS, type ApplyField, type BulkRow, planBulkApply } from '../lib/bulk-apply.ts';
+import { APPLY_FIELDS, type ApplyField, type BulkRow, NO_SUB_TYPE, planBulkApply } from '../lib/bulk-apply.ts';
 import type { RefRow } from '../lib/queries.ts';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
 
@@ -27,6 +28,8 @@ export function BulkApplyBar({
   scale,
   carTypes,
   condition,
+  lengthUnit,
+  lengthLabel,
   onClearSelection,
   onApplied,
 }: {
@@ -37,6 +40,10 @@ export function BulkApplyBar({
   /** The full car type list (hidden ones too), or null while it loads or if it failed. */
   carTypes: RefRow[] | null;
   condition: { value: string; label: string }[];
+  /** Scale feet or scale metres, following the collection's Units, like the table's column. */
+  lengthUnit: DisplayUnit;
+  /** That unit's name on screen ("scale ft"). */
+  lengthLabel: string;
   onClearSelection: () => void;
   /** Called once after a run, so the table can reload. */
   onApplied: () => Promise<void>;
@@ -46,16 +53,38 @@ export function BulkApplyBar({
   const [value, setValue] = useState<string | null>(null);
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
 
+  // Sub-types under their car type's name; hidden ones left out, like the item form.
+  const subTypes = useMemo((): ComboboxData => {
+    const all = carTypes ?? [];
+    const groups = all
+      .filter((c) => !c.parentId && !c.hidden)
+      .map((main) => ({
+        group: main.name,
+        items: all
+          .filter((c) => c.parentId === main.id && !c.hidden)
+          .map((c) => ({ value: c.id, label: c.name }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
+      }))
+      .filter((g) => g.items.length > 0)
+      .sort((a, b) => a.group.localeCompare(b.group));
+    return [{ value: NO_SUB_TYPE, label: t('bulk.apply.noSubType') }, ...groups];
+  }, [carTypes, t]);
+  // Car type and sub-type need the full list to tell a sub-type from another type.
+  const needsTypes = field === 'carType' || field === 'subType';
+  const lengthValue = field === 'length' && value !== null && value !== '' ? Number(value) : null;
+  const valueReady = field === 'length' ? lengthValue !== null && lengthValue > 0 : !!value;
+
   const chooseField = (f: ApplyField) => {
     setField(f);
     setValue(f === 'forSale' ? 'yes' : null);
   };
 
   const apply = async () => {
-    if (!value || selected.length === 0 || busy) return;
-    // Car type needs the full list to tell a sub-type from another type (see planBulkApply).
-    if (field === 'carType' && !carTypes) return;
-    const plan = planBulkApply(selected, field, value, { scale, carTypes: carTypes ?? [] });
+    if (!value || !valueReady || selected.length === 0 || busy) return;
+    if (needsTypes && !carTypes) return;
+    // Length is typed as shown (scale ft or scale m) and stored in scale feet.
+    const planned = lengthValue !== null ? String(lengthUnit.fromDisplay(lengthValue)) : value;
+    const plan = planBulkApply(selected, field, planned, { scale, carTypes: carTypes ?? [] });
     let saved = 0;
     let failed = 0;
     setBusy({ done: 0, total: plan.changes.length });
@@ -110,6 +139,28 @@ export function BulkApplyBar({
               { value: 'no', label: t('bulk.apply.forSaleNo') },
             ]}
           />
+        ) : field === 'subType' ? (
+          <Select
+            size="xs"
+            w={240}
+            label={valueLabel}
+            data={subTypes}
+            value={value}
+            onChange={setValue}
+            searchable
+            disabled={!carTypes}
+          />
+        ) : field === 'length' ? (
+          <NumberInput
+            size="xs"
+            w={160}
+            label={t('bulk.apply.lengthIn', { unit: lengthLabel })}
+            value={value ?? ''}
+            onChange={(v) => setValue(v === '' ? null : String(v))}
+            min={0}
+            decimalScale={lengthUnit.decimals}
+            hideControls
+          />
         ) : field === 'condition' ? (
           <Select size="xs" w={200} label={valueLabel} data={condition} value={value} onChange={setValue} searchable />
         ) : kind ? (
@@ -128,7 +179,7 @@ export function BulkApplyBar({
         <Button
           size="xs"
           onClick={apply}
-          disabled={!value || selected.length === 0 || (field === 'carType' && !carTypes)}
+          disabled={!valueReady || selected.length === 0 || (needsTypes && !carTypes)}
           loading={busy !== null}
         >
           {t('bulk.apply.button', { count: selected.length })}
@@ -145,7 +196,11 @@ export function BulkApplyBar({
         )}
       </Group>
       <Text size="xs" c="dimmed" mt={6}>
-        {field === 'forSale' ? t('bulk.apply.hintForSale') : t('bulk.apply.hint')}
+        {field === 'forSale'
+          ? t('bulk.apply.hintForSale')
+          : field === 'subType'
+            ? t('bulk.apply.hintSubType')
+            : t('bulk.apply.hint')}
       </Text>
     </Paper>
   );

@@ -52,18 +52,27 @@ function isWithin(db: Db, collectionId: string, kind: ReferenceKind, id: string,
   return false;
 }
 
+export interface MergeOptions {
+  /**
+   * The seed retiring one of its own entries (seed/retired.ts): the surviving seed entry stays
+   * "untouched by you", so later seed updates still reach it.
+   */
+  bySeed?: boolean;
+}
+
 export function mergeReference(
   db: Db,
   ctx: RefContext,
   kind: ReferenceKind,
   loserId: string,
   winnerId: string,
+  opts: MergeOptions = {},
 ): RefRow {
   if (loserId === winnerId) throw new CoreError('merge_invalid', msg('reference.entryCannotMergedInto'));
   // Copies of catalog products pointing at the loser get their facts changed by the merge, so
   // their record of what differs from the catalog is kept in step (S3 leftover, 2026-12-12).
   const touched = copiesPointingAt(db, ctx.collectionId, kind, loserId);
-  const result = trackOverridesOf(db, ctx, touched, (t) => mergeInTx(t, ctx, kind, loserId, winnerId));
+  const result = trackOverridesOf(db, ctx, touched, (t) => mergeInTx(t, ctx, kind, loserId, winnerId, false, opts));
   reindexCollection(db, ctx.collectionId);
   return result;
 }
@@ -100,6 +109,7 @@ function mergeInTx(
   loserId: string,
   winnerId: string,
   asPartOfParentMerge = false,
+  opts: MergeOptions = {},
 ): RefRow {
   const def = kindDef(kind);
   const loser = getReference(db, ctx.collectionId, kind, loserId);
@@ -216,7 +226,7 @@ function mergeInTx(
     .set({
       aliases,
       version: winner.version + 1,
-      userModified: winner.origin !== 'user' ? true : winner.userModified,
+      userModified: winner.origin !== 'user' && !opts.bySeed ? true : winner.userModified,
     } as never)
     .where(eq(t.id, winnerId))
     .returning()

@@ -10,3 +10,4 @@ export {
   type SeedSet,
   SUCCESSIONS_FILE,
 } from './loader.ts';
+export { currentSeedKey, RETIRED_SEED_KEYS } from './retired.ts';

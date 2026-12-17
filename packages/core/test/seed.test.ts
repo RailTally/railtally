@@ -1,4 +1,4 @@
-import { auditLog, manufacturers, roadNameSuccessions } from '@railtally/db/schema';
+import { auditLog, itemEquipment, manufacturers, products, roadNameSuccessions } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -147,6 +147,56 @@ describe('applySeed', () => {
     const log = db.select().from(auditLog).where(eq(auditLog.targetId, atlas.id)).all();
     expect(log.map((l) => l.action)).toEqual(['create', 'update']);
     expect(log[1]?.changes).toMatchObject({ name: ['Atlas', 'Bachmannish'] });
+  });
+
+  it('folds retired length sub-types into their type, keeping the type updatable (2026-12-17)', () => {
+    const { db, ctx, collectionId } = setup();
+    const cars = (rows: string) => ({
+      version: rows.length.toString(),
+      files: { ...SEED_V1.files, 'lists/car_type.csv': `global_key,name,aliases,parent\n${rows}` },
+    });
+    applySeed(
+      db,
+      collectionId,
+      cars(
+        "car_type:boxcar,Boxcar,Box car,\ncar_type:boxcar-40,40' boxcar,40 ft boxcar,car_type:boxcar\n" +
+          "car_type:gondola,Gondola,,\ncar_type:gondola-52-mill,52' mill gondola,Mill gondola,car_type:gondola\n" +
+          "car_type:gondola-65-mill,65' mill gondola,65' gondola,car_type:gondola\n",
+      ),
+    );
+    const ref = (name: string) => resolveReference(db, collectionId, 'car_type', name);
+    const forty = ref("40' boxcar");
+    const sixtyFive = ref("65' mill gondola");
+    if (!forty || !sixtyFive) throw new Error('seed missing');
+    const item = createItem(db, ctx, { category: 'rolling_stock', equipment: { carTypeId: forty.id } });
+    const gon = createItem(db, ctx, { category: 'rolling_stock', equipment: { carTypeId: sixtyFive.id } });
+    const { product } = createProduct(db, ctx, { category: 'rolling_stock', name: 'Box', carTypeId: forty.id });
+
+    const report = applySeed(
+      db,
+      collectionId,
+      cars(
+        "car_type:boxcar,Boxcar,Box car|40' boxcar,\n" +
+          "car_type:gondola,Gondola,,\ncar_type:gondola-52-mill,Mill gondola,52' mill gondola|65' mill gondola,car_type:gondola\n",
+      ),
+    );
+    expect(report.problems).toEqual([]);
+    expect(report.retired).toBe(2);
+    const boxcar = ref('Boxcar');
+    const mill = ref('Mill gondola');
+    const typeOf = (id: string) => db.select().from(itemEquipment).where(eq(itemEquipment.itemId, id)).get()?.carTypeId;
+    expect(typeOf(item.id)).toBe(boxcar?.id);
+    expect(typeOf(gon.id)).toBe(mill?.id);
+    expect(db.select().from(products).where(eq(products.id, product.id)).get()?.carTypeId).toBe(boxcar?.id);
+    // Still the seed's own entries: the seed's names and other names apply, not the merge's.
+    expect(boxcar).toMatchObject({ userModified: false, aliases: ['Box car', "40' boxcar"] });
+    expect(mill?.globalKey).toBe('car_type:gondola-52-mill');
+    expect(listReference(db, collectionId, 'car_type').map((r) => r.name)).toEqual(
+      expect.not.arrayContaining(["40' boxcar", "65' mill gondola"]),
+    );
+    // Done once: a later seed leaves the merged-away entries alone.
+    const again = applySeed(db, collectionId, { ...cars('car_type:boxcar,Boxcar,Box car,\n'), version: 'v9' });
+    expect(again.retired).toBe(0);
   });
 
   it('adopts an entry you created before the seed instead of duplicating it', () => {

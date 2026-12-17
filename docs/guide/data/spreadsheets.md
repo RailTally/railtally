@@ -72,11 +72,13 @@ Rows match only by RailTally ID, never by name, and blank cells change nothing. 
 
 To move a shelf of cars to a new location, or give a batch the same couplers, use the bar above the table:
 
-1. In **Set**, choose Location, Condition, Car type, Couplers, Wheels, Axle or For sale, and choose the value in **To**. You can add a new location or other list entry by typing it.
+1. In **Set**, choose Location, Condition, Car type, Sub-type, Length, Couplers, Wheels, Axle or For sale, and choose the value in **To**. You can add a new location or other list entry by typing it.
 2. Tick the items in the table. The box in the header ticks them all; shift-click ticks a run of rows.
 3. Press **Apply to … items**.
 
-Items that already have that value are left alone, and items it doesn't fit are skipped (couplers on an item without car details, car type on anything but rolling stock, location or condition on counted track, For sale on anything but owned single items). A message tells you how many changed. The ticks stay afterwards, so you can set something else on the same items. There's no undo, so check the ticks before you press Apply.
+Items that already have that value are left alone, and items it doesn't fit are skipped (couplers on an item without car details, car type on anything but rolling stock, a sub-type on a car of another car type, location or condition on counted track, For sale on anything but owned single items). A message tells you how many changed. The ticks stay afterwards, so you can set something else on the same items. There's no undo, so check the ticks before you press Apply.
+
+**Sub-type** lists each car type's sub-types under its name. A sub-type also goes on ticked cars that have no car type yet, giving them both; **No sub-type** takes cars back to just their car type. **Length** is typed in scale feet (or scale metres if your collection uses metric), so you can give a shelf of 40' boxcars their length in one go.
 
 ## Exporting
 
