@@ -135,6 +135,23 @@ describe('adding a preorder to an item already bought', () => {
     expect(res.balanceDueMinor).toBe(0);
   });
 
+  it('works the made-up balance out again right when the order has a refund', () => {
+    const { db, ctx, loco, caboose, billing } = bought();
+    addPreorderHistory(db, ctx, loco.id, {
+      preorder: { kind: 'new', orderNumber: '558184', orderedOn: '2025-03-02' },
+      deposit: { amountMinor: 2700 },
+    });
+    // A cost refund (something credited back): it lowers the cost, not what was owed, and
+    // mustn't be taken for an overpayment given back when the balance is worked out again.
+    addPayment(db, ctx, billing.id, { kind: 'refund', paidOn: '2026-11-25', amountMinor: 500 });
+    const res = addPreorderHistory(db, ctx, caboose.id, {
+      preorder: { kind: 'new', orderNumber: '558190', orderedOn: '2025-03-05' },
+      deposit: { amountMinor: 1000 },
+    });
+    expect(res.payments.find((p) => p.kind === 'balance')?.amountMinor).toBe(30994 - 2700 - 1000);
+    expect(res.balanceDueMinor).toBe(0);
+  });
+
   it('never changes a balance the person entered', () => {
     const { db, ctx, loco, billing } = bought();
     addPayment(db, ctx, billing.id, { kind: 'balance', paidOn: '2026-11-20', amountMinor: 30994 });

@@ -39,6 +39,7 @@ import { msg } from '../messages.ts';
 import { isoDate, parseInput, text } from '../validation.ts';
 import {
   addPayment,
+  balanceDue,
   baseCurrencyOf,
   createOrder,
   getItemPurchase,
@@ -723,7 +724,13 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
       // What is owed without the balance made up before. That payment is changed in place, so a
       // receipt or note the person put on it stays (Codex review of 44a0fc6).
       const after = getOrder(t, ctx.collectionId, billing.id);
-      const owed = after.balanceDueMinor + earlier.reduce((sum, p) => sum + p.amountMinor, 0);
+      // Worked out by balanceDue itself with those left out: refunds are sorted by what was
+      // overpaid, so adding the old amount back isn't the same (Codex review of 6b92855).
+      const gone = new Set(earlier.map((p) => p.id));
+      const owed = balanceDue(
+        after,
+        after.payments.filter((p) => !gone.has(p.id)),
+      );
       const [keep, ...extra] = owed > 0 ? earlier : [undefined, ...earlier];
       for (const p of extra) {
         if (!p) continue;
