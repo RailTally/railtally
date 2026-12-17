@@ -58,7 +58,7 @@ An administrator turns on **Settings → Admin → Online lookups → Allow send
 Turning either switch off stops new sends. Anything your install already sent stays in the catalog: it was given to everyone under CC0, which can't be taken back, and anything still waiting for review may still be published. Settings shows a note saying so before you save.
 :::
 
-Then anyone who can edit the collection can send, signed in with a browser. Viewers can't. Neither can API tokens or Claude: sending publishes outside your install.
+Sending needs a browser sign-in: API tokens and Claude can't send, because sending publishes outside your install.
 
 ### Sending one product
 

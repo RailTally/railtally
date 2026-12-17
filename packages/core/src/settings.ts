@@ -198,7 +198,7 @@ const INSTALL_DEFS = {
   /** Allow looking products up in the community catalog. Sends the typed text out, so off until an admin opts in. */
   'catalog.lookup': { schema: z.boolean(), default: false },
   /**
-   * Allow members who can edit to send products to the community catalog (docs/community-catalog.md
+   * Allow anyone who can edit a collection (not viewers) to send products to the community catalog (docs/community-catalog.md
    * §6.2). Needs `catalog.lookup` too. Publishes outside the install, so off until an admin opts in.
    */
   'catalog.submit': { schema: z.boolean(), default: false },
