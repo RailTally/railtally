@@ -121,6 +121,28 @@ describe('Add purchase from an unknown scan', () => {
     expect(screen.queryByText(/guessed from the barcode/)).toBeNull();
   });
 
+  it('keeps what Same again copied when its row gets a code (Codex review of 4f7a5c4)', async () => {
+    renderApp(
+      <QuickAddModal
+        opened
+        collectionId="c1"
+        currency="USD"
+        onClose={() => undefined}
+        initialBarcode="022899136059"
+        prefixRules={RULES}
+      />,
+    );
+    await screen.findByText(/guessed from the barcode/);
+    fireEvent.click(screen.getByRole('button', { name: 'Same again' }));
+    const second = screen.getAllByLabelText('Box barcode')[1];
+    if (!second) throw new Error('Same again added no row');
+    fireEvent.change(second, { target: { value: '012345678906' } });
+    fireEvent.blur(second);
+    const numbers = screen.getAllByLabelText('Product number') as HTMLInputElement[];
+    expect(numbers[1]?.value).toBe('13605');
+    expect((screen.getAllByLabelText('Maker')[1] as HTMLInputElement).value).toBe('Bachmann');
+  });
+
   it('leaves the row empty when no rule matches', async () => {
     renderApp(
       <QuickAddModal

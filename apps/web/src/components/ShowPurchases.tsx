@@ -250,7 +250,16 @@ export function QuickAddModal({
   const update = (key: number, patch: Partial<PurchaseRow>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const sameAgain = (r: PurchaseRow) => {
-    const copy = { ...r, key: rowKey++, roadNumber: '', barcode: '', fromBox: false, guessed: false };
+    // The copy's maker and number are its own: no guess to take back on its first scan (Codex, 4f7a5c4).
+    const copy = {
+      ...r,
+      key: rowKey++,
+      roadNumber: '',
+      barcode: '',
+      fromBox: false,
+      guessed: false,
+      guessedFill: undefined,
+    };
     setRows((rs) => {
       const i = rs.findIndex((x) => x.key === r.key);
       return [...rs.slice(0, i + 1), copy, ...rs.slice(i + 1)];
