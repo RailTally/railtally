@@ -949,7 +949,7 @@
     "deposit": "Deposit paid",
     "depositHint": "Recorded as a payment on the order it was billed on. Leave it empty if the deposit is already on the preorder order you picked.",
     "addToPrice": "The billing order shows only the balance",
-    "addToPriceHint": "Adds the deposit to the item's price, so its cost is the full price.",
+    "addToPriceHint": "Adds the deposit (typed here, or the one on the order you picked) to the item's price, so its cost is the full price.",
     "cancel": "Cancel",
     "save": "Add preorder",
     "failed": "The preorder couldn't be added. Try again."

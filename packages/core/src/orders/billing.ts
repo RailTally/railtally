@@ -36,7 +36,6 @@ import { type Context, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { linkAttachment } from '../files/service.ts';
 import { msg } from '../messages.ts';
-import { reindexItems } from '../search.ts';
 import { isoDate, parseInput, text } from '../validation.ts';
 import {
   addPayment,
@@ -46,6 +45,7 @@ import {
   getOrder,
   type OrderLineRow,
   type OrderView,
+  reindexOrderItems,
   updateOrder,
 } from './service.ts';
 
@@ -535,12 +535,20 @@ const BOUGHT = new Set(['owned', 'sold', 'traded', 'given_away', 'lost', 'dispos
 export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: unknown): OrderView {
   const data = parseInput(PreorderHistoryInput, input);
   const item = db
-    .select({ id: items.id, status: items.status, deletedAt: items.deletedAt, partOfItemId: items.partOfItemId })
+    .select({
+      id: items.id,
+      status: items.status,
+      deletedAt: items.deletedAt,
+      partOfItemId: items.partOfItemId,
+      trackingMode: items.trackingMode,
+    })
     .from(items)
     .where(and(eq(items.id, itemId), eq(items.collectionId, ctx.collectionId)))
     .get();
   if (!item || item.deletedAt !== null) throw new CoreError('not_found', msg('orders.suchItemCollection'));
   if (item.partOfItemId) throw new CoreError('validation_failed', msg('orders.itemCamePackSet'));
+  // Counted track is never preordered (§13 2026-12-11), and may be bought on several orders.
+  if (item.trackingMode === 'lot') throw new CoreError('validation_failed', msg('orders.preorderHistoryLot'));
   if (!BOUGHT.has(item.status)) throw new CoreError('validation_failed', msg('orders.preorderHistoryStatus'));
   const purchase = getItemPurchase(db, ctx.collectionId, itemId);
   if (!purchase) throw new CoreError('validation_failed', msg('orders.preorderHistoryNoOrder'));
@@ -549,6 +557,8 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
   if (billing.status === 'draft') throw new CoreError('validation_failed', msg('orders.preorderHistoryDraft'));
 
   let existing: typeof orders.$inferSelect | undefined;
+  /** The deposit an existing preorder order with no lines holds on its own: it moves over. */
+  let lone: typeof payments.$inferSelect | undefined;
   if (data.preorder.kind === 'existing') {
     const wanted = data.preorder.orderId;
     existing = db
@@ -574,7 +584,34 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
         fields: { orderId: ['currency'] },
       });
     }
+    const hasLines = db.select({ id: orderLines.id }).from(orderLines).where(eq(orderLines.orderId, existing.id)).get();
+    if (!hasLines) {
+      // Only one plain deposit is clearly this item's (Codex review of fa69cf9): other payments,
+      // refunds or several deposits on it are left for the person to sort out first.
+      const pays = db.select().from(payments).where(eq(payments.orderId, existing.id)).all();
+      if (pays.length > 1 || (pays[0] && pays[0].kind !== 'deposit')) {
+        throw new CoreError('validation_failed', msg('orders.preorderHistoryUnclearPayments'), {
+          fields: { orderId: ['payments'] },
+        });
+      }
+      lone = pays[0];
+    }
   }
+  if (lone && data.deposit) {
+    throw new CoreError('validation_failed', msg('orders.preorderHistoryDepositTwice'), {
+      fields: { deposit: ['already on the preorder order'] },
+    });
+  }
+  /** The deposit that ends up tied to the item: typed now, or moved from the preorder order. */
+  const depositMinor = data.deposit?.amountMinor ?? (lone && lone.currency === billing.currency ? lone.amountMinor : 0);
+  if (data.addDepositToPrice && depositMinor === 0) {
+    throw new CoreError('validation_failed', msg('orders.preorderHistoryNoDeposit'), {
+      fields: { deposit: ['none'] },
+    });
+  }
+  // A billing order that owed nothing (paid in full, or complete with no payments recorded) stays
+  // settled: a deposit added to it isn't money still owed (Codex review of fa69cf9).
+  const settled = billing.balanceDueMinor <= 0;
 
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
@@ -596,27 +633,33 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
     } else {
       const o = existing as typeof orders.$inferSelect;
       preorder = { id: o.id, orderNumber: o.orderNumber, orderedOn: o.orderedOn };
-      // Its status follows what is still waiting on it, as when billing moves a line out.
-      if (o.status === 'open' || o.status === 'partially_received') {
-        const view = getOrder(t, ctx.collectionId, o.id);
-        const waiting = view.lines.filter((l) => l.itemStatus === 'preordered').length;
-        const status = waiting === 0 ? 'complete' : 'partially_received';
-        if (status !== o.status) updateOrder(t, ctx, o.id, { version: view.version, status });
-      }
-      // An order with no lines left holds only payments (a deposit entered on its own): they
-      // move to the billing order, as billing moves them when the last line leaves.
-      const onIt = t.select({ id: orderLines.id }).from(orderLines).where(eq(orderLines.orderId, o.id)).all();
-      if (onIt.length === 0) {
-        for (const p of t.select().from(payments).where(eq(payments.orderId, o.id)).all()) {
+      const view = getOrder(t, ctx.collectionId, o.id);
+      if (view.lines.length === 0) {
+        // Its deposit moves to the item's line on the billing order, as billing moves a line's
+        // deposit. The order is left as billing leaves one with nothing on it: complete, and its
+        // total 0, so spending doesn't count the deposit apart from the item (Antigravity review).
+        if (lone) {
           t.update(payments)
             .set({
               orderId: billing.id,
-              reference: p.reference ?? o.orderNumber,
-              receiptLinkId: receiptOn(t, ctx, p.receiptLinkId, billing.id),
+              orderLineId: purchase.lineId,
+              reference: lone.reference ?? o.orderNumber,
+              receiptLinkId: receiptOn(t, ctx, lone.receiptLinkId, billing.id),
             })
-            .where(eq(payments.id, p.id))
+            .where(eq(payments.id, lone.id))
             .run();
         }
+        updateOrder(t, ctx, o.id, {
+          version: view.version,
+          ...(o.status === 'open' || o.status === 'partially_received' ? { status: 'complete' } : {}),
+          subtotalMinor: 0,
+          totalMinor: 0,
+        });
+      } else if (o.status === 'open' || o.status === 'partially_received') {
+        // Its status follows what is still waiting on it, as when billing moves a line out.
+        const waiting = view.lines.filter((l) => l.itemStatus === 'preordered').length;
+        const status = waiting === 0 ? 'complete' : 'partially_received';
+        if (status !== o.status) updateOrder(t, ctx, o.id, { version: view.version, status });
       }
     }
 
@@ -630,8 +673,7 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
       changes: { fromOrderId: [null, preorder.id] },
     });
 
-    const deposit = data.deposit;
-    if (deposit && data.addDepositToPrice) {
+    if (data.addDepositToPrice) {
       const before = getOrder(t, ctx.collectionId, billing.id);
       const lines = t
         .select()
@@ -639,16 +681,17 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
         .where(eq(orderLines.orderId, billing.id))
         .orderBy(asc(orderLines.lineNo))
         .all()
-        .map((l) => (l.id === purchase.lineId ? asInput(l, l.lineTotalMinor + deposit.amountMinor) : asInput(l)));
+        .map((l) => (l.id === purchase.lineId ? asInput(l, l.lineTotalMinor + depositMinor) : asInput(l)));
       updateOrder(t, ctx, billing.id, {
         version: before.version,
         lines,
-        ...(totalAdds(before) ? { totalMinor: before.totalMinor + deposit.amountMinor } : {}),
+        ...(totalAdds(before) ? { totalMinor: before.totalMinor + depositMinor } : {}),
         ...(subtotalAdds(before) && before.subtotalMinor !== 0
-          ? { subtotalMinor: before.subtotalMinor + deposit.amountMinor }
+          ? { subtotalMinor: before.subtotalMinor + depositMinor }
           : {}),
       });
     }
+    const deposit = data.deposit;
     if (deposit) {
       addPayment(t, ctx, billing.id, {
         kind: 'deposit',
@@ -659,14 +702,20 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
         orderLineId: purchase.lineId,
       });
     }
-    // Search finds items by their orders' payment references: the billing order's items.
-    const onBilling = t
-      .select({ itemId: orderLines.itemId })
-      .from(orderLines)
-      .where(eq(orderLines.orderId, billing.id))
-      .all()
-      .flatMap((l) => (l.itemId ? [l.itemId] : []));
-    reindexItems(t, onBilling);
+    // Was settled, now shows money owed: the rest was paid when it was billed (what the
+    // shop's balance order charged), recorded as the balance.
+    const after = getOrder(t, ctx.collectionId, billing.id);
+    if (settled && after.balanceDueMinor > 0) {
+      addPayment(t, ctx, billing.id, {
+        kind: 'balance',
+        paidOn: billing.orderedOn,
+        amountMinor: after.balanceDueMinor,
+        currency: billing.currency,
+        reference: billing.orderNumber,
+      });
+    }
+    // Search finds items by their orders' numbers and payment references (pack children too).
+    reindexOrderItems(t, billing.id);
     return getOrder(t, ctx.collectionId, billing.id);
   });
 }

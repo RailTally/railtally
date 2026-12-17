@@ -351,7 +351,11 @@
     "preorderHistoryAlready": "This item already shows the order it was preordered on.",
     "preorderHistorySameOrder": "Pick a different order from the one the item was billed on.",
     "preorderHistoryOrderNotUsable": "The preorder order must be a purchase order that isn't cancelled or a draft.",
-    "preorderHistoryCurrency": "The preorder order is in a different currency from the order the item was billed on."
+    "preorderHistoryCurrency": "The preorder order is in a different currency from the order the item was billed on.",
+    "preorderHistoryLot": "Counted track can't have a preorder.",
+    "preorderHistoryUnclearPayments": "That order has payments other than one deposit. Move or delete them first, or add the preorder as a new order.",
+    "preorderHistoryDepositTwice": "That order already holds the deposit. Leave the deposit empty: it moves across.",
+    "preorderHistoryNoDeposit": "There's no deposit to add to the price."
   },
   "products": {
     "trackSystemMadeDifferent": "That track system is made by a different manufacturer.",

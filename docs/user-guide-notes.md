@@ -1013,8 +1013,13 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   order ("Preordered on order …" / "Billed on other orders"); the deposit is a Deposit payment
   for the item on the billing order, dated the preorder day, with the preorder's number as
   shop order #; a new preorder order is complete with no lines and a $0 total; an existing one
-  becomes complete (or partly received while it still has preorders waiting), and if it has no
-  lines its payments move to the billing order. Limits: the item's status history isn't
+  becomes complete (or partly received while it still has preorders waiting). An existing order
+  with no lines may hold at most one payment, a deposit: it moves to the item's line on the
+  billing order and the order's total goes to 0 (anything else on it is refused, and so is typing
+  a deposit when it already holds one). "Shows only the balance" adds the typed or moved deposit
+  to the price (refused with no deposit). A billing order that owed nothing before stays settled:
+  the rest is recorded as a Balance payment on its date (since review of fa69cf9). Not offered
+  for counted track or while the order is a draft. Limits: the item's status history isn't
   changed (no preordered step, no slips); the deposit date is the preorder day (not editable
   here); there is no undo for the link yet (a wrong deposit can be deleted on the order page).
   Screenshot: preorder-history.
