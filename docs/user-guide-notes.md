@@ -727,7 +727,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Community catalog (SR6b):** with sending on (Settings → Admin), the Series page has a
   **Community catalog** card. **Send to the community catalog** shares the series' name, maker
   and places (numbers, names, kinds, notes) for review; places go with their cars only when the
-  car was copied from the catalog, and the dialog lists the cars that stay behind. Needs a maker
+  car was copied from the catalog, and the dialog lists the cars that stay behind. A car you sent
+  yourself counts once RailTally hears it was approved: opening the page, and **Send to the
+  community catalog**, ask for the answers of the series' cars still waiting (since 0.9.4, the
+  series check asks for them too); cars still waiting are listed apart from your own. Needs a maker
   on the catalog's lists and at least one place. A place's "why it's special" note goes with it
   (the dialog lists every one before sending, and so does a correction adding a place); the
   description, owned cars, prices and items' notes are never sent. The card then waits for review (**Check for an answer**), shows a rejection's

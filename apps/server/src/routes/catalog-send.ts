@@ -51,6 +51,7 @@ import {
   seriesCatalogCard,
   seriesCorrections,
   seriesSendPreview,
+  seriesWaitingCars,
   setInstallSetting,
   showDismissedAgain,
   showDismissedCorrections,
@@ -435,7 +436,7 @@ export function catalogSendRoutes(
   // --- Series (docs/community-catalog.md §6.7, SR6b) -----------------------------------------
   //
   //   GET  /api/collections/:cid/series/:sid/catalog         -> card (state, what would go, offers)
-  //   POST /api/collections/:cid/series/:sid/catalog/check   -> card, after asking for a waiting answer
+  //   POST /api/collections/:cid/series/:sid/catalog/check   -> card, after asking for waiting answers (its cars', then its own)
   //   POST /api/collections/:cid/series/:sid/catalog/send    { sendId, sourceNote?, displayName?, agreeCc0? }
   //   POST /api/collections/:cid/series/:sid/catalog/offers  { key, choice: apply | keep }
 
@@ -459,6 +460,13 @@ export function catalogSendRoutes(
     const seriesId = c.req.param('seriesId') ?? '';
     const card = seriesCatalogCard(db, c.get('collection').id, seriesId);
     const key = getInstallSetting(db, 'catalog.submitter')?.key;
+    try {
+      // First the answers for its cars that were sent and wait for review: an approved car is
+      // linked only then, and only then goes with its place.
+      await refreshStatuses(c, seriesWaitingCars(db, c.get('collection').id, seriesId));
+    } catch (err) {
+      return failed(c, err);
+    }
     if (card.submissionId && key) {
       try {
         for (const answer of await getClient().seriesStatus(key, [card.submissionId])) {

@@ -18,6 +18,7 @@ import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { type Message, msg } from '../messages.ts';
+import { waitingSubmissions } from '../products/catalog-link.ts';
 import { getReference, updateReference } from '../reference/service.ts';
 import {
   createSeriesEntry,
@@ -59,6 +60,11 @@ export interface UnlinkedCar {
   place: string;
   productId: string;
   name: string;
+  /**
+   * Sent to the catalog and waiting for its answer: once RailTally hears it was approved, the car
+   * is linked and goes with its place (`seriesWaitingCars` names the answers to ask for).
+   */
+  waiting: boolean;
 }
 
 export interface SeriesSendPreview {
@@ -101,7 +107,13 @@ export function seriesSendPreview(
   const byId = new Map(
     ids.length
       ? db
-          .select({ id: products.id, name: products.name, source: products.source, communityId: products.communityId })
+          .select({
+            id: products.id,
+            name: products.name,
+            source: products.source,
+            communityId: products.communityId,
+            sendState: products.catalogSendState,
+          })
           .from(products)
           .where(and(eq(products.collectionId, collectionId), inArray(products.id, ids), isNull(products.deletedAt)))
           .all()
@@ -125,7 +137,7 @@ export function seriesSendPreview(
       const p = byId.get(id);
       if (!p) continue;
       if (p.source === 'community' && p.communityId) linked.push(p.communityId);
-      else unlinked.push({ place: entryName(e), productId: p.id, name: p.name });
+      else unlinked.push({ place: entryName(e), productId: p.id, name: p.name, waiting: p.sendState === 'submitted' });
     }
     return {
       number: e.number,
@@ -145,6 +157,36 @@ export function seriesSendPreview(
     unlinked,
     reasons,
   };
+}
+
+/**
+ * The cars in this series' live places that were sent to the catalog and wait for its answer (with
+ * the new pieces sent with them), so checking the series can take those answers in first: a car
+ * approved in the catalog is linked only once RailTally hears so, and only then goes with its place.
+ */
+export function seriesWaitingCars(
+  db: Db,
+  collectionId: string,
+  seriesId: string,
+): { productId: string; submissionId: string }[] {
+  seriesRow(db, collectionId, seriesId);
+  const ids = [
+    ...new Set(
+      listSeriesEntries(db, collectionId, seriesId)
+        .filter((e) => e.deletedAt === null)
+        .flatMap((e) => e.productIds),
+    ),
+  ];
+  if (!ids.length) return [];
+  const live = db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.collectionId, collectionId), inArray(products.id, ids), isNull(products.deletedAt)))
+    .all()
+    .map((p) => p.id);
+  const out = new Map<string, { productId: string; submissionId: string }>();
+  for (const id of live) for (const w of waitingSubmissions(db, collectionId, id)) out.set(w.productId, w);
+  return [...out.values()];
 }
 
 /** Send state isn't the series' own facts: changing it doesn't bump its version. */

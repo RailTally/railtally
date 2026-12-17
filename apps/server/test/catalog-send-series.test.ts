@@ -13,6 +13,7 @@ import {
   restoreSeriesEntry,
   seriesCorrections,
   seriesOffers,
+  setInstallSetting,
   useCatalogProduct,
 } from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -28,6 +29,7 @@ function fakeCatalog() {
   const calls: { op: string; args: unknown[] }[] = [];
   let seriesAnswer: SeriesSubmitAnswer = { ok: true, id: 'ssub-1' };
   let statusAnswer: unknown[] = [];
+  let productStatus: unknown[] = [];
   const catalogSeries = new Map<string, unknown>();
   const never = async (): Promise<never> => {
     throw new Error('not used');
@@ -41,7 +43,10 @@ function fakeCatalog() {
       return KEY;
     },
     submit: never,
-    status: never,
+    async status(key, ids) {
+      calls.push({ op: 'status', args: [key, ids] });
+      return productStatus.filter((a) => ids.includes((a as { id: string }).id));
+    },
     keyStatus: never,
     async submitSeries(key, input) {
       calls.push({ op: 'submitSeries', args: [key, input] });
@@ -71,6 +76,9 @@ function fakeCatalog() {
     },
     answerStatus: (a: unknown[]) => {
       statusAnswer = a;
+    },
+    answerProductStatus: (a: unknown[]) => {
+      productStatus = a;
     },
     publish: (s: { id: string; [key: string]: unknown }) => {
       catalogSeries.set(s.id, s);
@@ -112,7 +120,7 @@ async function world(opts: { makerKey?: string | null } = {}) {
       body: JSON.stringify(payload),
     });
   await admin({ catalogLookup: true, catalogSubmit: true });
-  return { ...t, ...fake, ctx, states, ohio, maine, path: `/series/${states.id}/catalog` };
+  return { ...t, ...fake, ctx, states, ohio, maine, mine, path: `/series/${states.id}/catalog` };
 }
 
 const published = (w: Awaited<ReturnType<typeof world>>) => ({
@@ -169,6 +177,62 @@ describe('sending a series', () => {
       ],
     });
     expect(card.preview.unlinked).toEqual([expect.objectContaining({ place: '#20 Maine', name: 'Maine state car' })]);
+  });
+
+  it('a car sent on its own and approved since goes with its place once the series checks', async () => {
+    const w = await world();
+    // The Maine car was sent from the products page and approved in the catalog, but RailTally
+    // hasn't asked for the answer yet.
+    setInstallSetting(w.db, 'catalog.submitter', { key: KEY, displayName: 'Ada' });
+    w.db.$client
+      .prepare("update products set catalog_send_state = 'submitted', catalog_submission_id = 'sub-maine' where id = ?")
+      .run(w.mine.id);
+    const before = await body(w.send('GET', w.path));
+    expect(before.preview.unlinked).toEqual([expect.objectContaining({ name: 'Maine state car', waiting: true })]);
+    expect(before.preview.send.entries[1].productIds).toEqual([]);
+
+    w.answerProductStatus([
+      {
+        id: 'sub-maine',
+        status: 'approved',
+        reviewNote: null,
+        publishedId: 'cp-maine',
+        publishedRevision: 1,
+        published: {
+          id: 'cp-maine',
+          revision: 1,
+          category: 'rolling_stock',
+          manufacturerKey: 'mfr:test-atlas',
+          productLineKey: null,
+          catalogNumber: '101 00 200',
+          scaleKey: null,
+          name: 'Maine state car',
+          roadNameKey: null,
+          roadNumber: null,
+          reportingMark: null,
+          carTypeKey: null,
+          prototypeModelKey: null,
+          trackSystemKey: null,
+          piecesPerPack: 1,
+          isKit: false,
+          releases: [],
+          identifiers: [],
+          contents: [],
+          licence: 'CC0-1.0',
+          credit: null,
+        },
+        corrected: null,
+        waitingForListEntry: false,
+        withdrawn: false,
+      },
+    ]);
+    const after = await body(w.send('POST', `${w.path}/check`));
+    expect(w.calls).toEqual([{ op: 'status', args: [KEY, ['sub-maine']] }]);
+    expect(after.preview.unlinked).toEqual([]);
+    expect(after.preview.send.entries.map((e: { productIds: string[] }) => e.productIds)).toEqual([
+      ['cp-ohio'],
+      ['cp-maine'],
+    ]);
   });
 
   it("can't be sent without a maker the catalog knows", async () => {

@@ -86,6 +86,7 @@ If your administrator has turned on sending to the [community catalog](../lists/
 
 - The series needs a maker that's on the catalog's lists, and at least one place.
 - A place goes with its car only if that car came from the community catalog. Cars you added yourself stay behind (the dialog lists them): send them to the catalog first if you want them linked.
+- Cars you sent to the catalog yourself count once RailTally hears they were approved. Opening the series' page, and pressing **Send to the community catalog**, ask for those answers first. Cars still waiting for review are listed separately: wait for the review, then send the series.
 - A special run's "why it's special" note goes with its place and will be public: the dialog lists each one before you send. Your description, which cars you own, what you paid and your items' notes are never sent.
 - While it waits, **Check for an answer** asks for the reviewer's answer. If the reviewer didn't publish it, their note is shown and you can fix the series and **Send again**.
 - Once it's published, anything the reviewer changed (a name, a number, a note) is shown with **Apply** to take the catalog's version or **Keep mine** to leave yours.

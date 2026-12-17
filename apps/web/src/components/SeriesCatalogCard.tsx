@@ -45,7 +45,7 @@ export interface SeriesCatalogView {
   credit: string | null;
   preview: {
     send: { name: string; entries: SendPlace[] } | null;
-    unlinked: { place: string; productId: string; name: string }[];
+    unlinked: { place: string; productId: string; name: string; waiting: boolean }[];
     reasons: CoreMessage[];
   };
   offers: {
@@ -97,11 +97,14 @@ export function SeriesCatalogCard({
   const [correcting, setCorrecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
 
-  // Opening the page asks once for the answer to what was sent. Never in the background.
+  // Opening the page asks once for the answers to what was sent: the series, or cars in it sent
+  // on their own (an approved car goes with its place only once RailTally hears so). Never in the
+  // background.
   const asked = useRef(false);
   useEffect(() => {
     const now = card.data;
-    if (!now || asked.current || !canEdit || !now.lookupOn || now.state !== 'submitted') return;
+    const waiting = now?.state === 'submitted' || now?.preview.unlinked.some((u) => u.waiting);
+    if (!now || asked.current || !canEdit || !now.lookupOn || !waiting) return;
     asked.current = true;
     api<SeriesCatalogView>(`${path}/check`, { method: 'POST', body: {} })
       .then(async (next) => {
@@ -330,7 +333,16 @@ export function SeriesCatalogCard({
         {canEdit && (c.submitOn || c.lookupOn) && (
           <Group gap="xs">
             {c.submitOn && (
-              <Button size="xs" disabled={!c.preview.send} onClick={() => setSending(true)}>
+              <Button
+                size="xs"
+                disabled={!c.preview.send}
+                loading={busy === 'check'}
+                onClick={async () => {
+                  // Cars sent on their own may have been approved since: hear about them first.
+                  if (c.lookupOn && c.preview.unlinked.some((u) => u.waiting)) await act('check', 'check');
+                  setSending(true);
+                }}
+              >
                 {c.state === 'rejected' ? t('catalog.sendAgain') : t('catalog.send')}
               </Button>
             )}
@@ -434,6 +446,8 @@ function SendSeriesModal({
   const send = card.preview.send;
   if (!send && !keys) return null;
   const linked = send?.entries.filter((e) => e.productIds.length > 0).length ?? 0;
+  const waiting = card.preview.unlinked.filter((u) => u.waiting);
+  const own = card.preview.unlinked.filter((u) => !u.waiting);
   const withNotes = send?.entries.filter((e) => e.note) ?? [];
 
   const go = async () => {
@@ -490,11 +504,23 @@ function SendSeriesModal({
             )}
           </>
         )}
-        {!keys && card.preview.unlinked.length > 0 && (
+        {!keys && waiting.length > 0 && (
+          <>
+            <Text size="sm">{t('catalog.waitingIntro', { count: waiting.length })}</Text>
+            <List size="sm">
+              {waiting.map((u) => (
+                <List.Item key={`${u.place}:${u.productId}`}>
+                  {u.place}: {u.name}
+                </List.Item>
+              ))}
+            </List>
+          </>
+        )}
+        {!keys && own.length > 0 && (
           <>
             <Text size="sm">{t('catalog.unlinkedIntro')}</Text>
             <List size="sm">
-              {card.preview.unlinked.map((u) => (
+              {own.map((u) => (
                 <List.Item key={`${u.place}:${u.productId}`}>
                   {u.place}: {u.name}
                 </List.Item>

@@ -108,6 +108,8 @@
     "whatGoes_one": "“{{name}}” with {{count}} place",
     "whatGoes_other": "“{{name}}” with {{count}} places",
     "linkedCount": "{{count}} of {{total}} places go with a car from the catalog. The others go as a place only.",
+    "waitingIntro_one": "This car was sent to the catalog and is still waiting for review, so its place goes without it. Once it's approved and RailTally hears so, it goes with its place: wait for the review and send the series then.",
+    "waitingIntro_other": "These {{count}} cars were sent to the catalog and are still waiting for review, so their places go without them. Once they're approved and RailTally hears so, they go with their places: wait for the review and send the series then.",
     "unlinkedIntro": "These cars are your own (not from the catalog), so their places go without them. Send the cars to the catalog first if you want them linked:",
     "neverSent": "Never sent: which cars you own, what you paid, your items' notes or the series' description.",
     "notesGo": "Each place's “why it's special” note goes with it and will be public:",
