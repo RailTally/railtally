@@ -258,7 +258,8 @@ describe('barcode prefix guesses (the maintainer, 2026-12-16)', () => {
       'Micro-Trains Line',
     ]);
     expect(asked()).toBe(1);
-  });
+    // Loading the full seed takes about 2 s alone, past 5 s while the whole suite runs.
+  }, 20_000);
 
   it('keeps working without the catalog, and waits an hour before asking again', async () => {
     const { catalog, asked } = withRules({ fail: true });
