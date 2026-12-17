@@ -21,7 +21,7 @@ import { notifications } from '@mantine/notifications';
 import { GRAMS_PER_OZ, scaleLengthUnit } from '@railtally/core/units';
 import { type ConditionScale, conditionPickerValue } from '@railtally/shared';
 import { IconArrowLeft, IconCheck } from '@tabler/icons-react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -149,7 +149,9 @@ export function BulkEditPage() {
       // while this save was still on its way), but not this table, which has the saved values.
       void queryClient.invalidateQueries({
         queryKey: [collectionId],
-        predicate: (q) => q.queryKey[2] !== 'bulk' || q.queryKey[1] !== 'items',
+        // Only this filter's table: another Bulk edit table (other filters) didn't get the
+        // saved values and version, so it must reload too.
+        predicate: (q) => q.queryHash !== hashKey(key),
       });
     } catch (err) {
       notifications.show({

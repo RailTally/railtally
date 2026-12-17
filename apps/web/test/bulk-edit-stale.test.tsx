@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Bulk edit: a cell save invalidates the collection's other queries (lists, item pages, reports),
 // so going back shows the new value instead of the cached one (the app keeps data fresh for
-// 15 s); a page already on screen refetches; the bulk table itself isn't reloaded.
+// 15 s); a page already on screen refetches; the bulk table on screen itself isn't reloaded.
 
 import { useQuery } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
@@ -74,6 +74,9 @@ describe('bulk edit cell save', () => {
     queryClient.setQueryData(listKey, { items: [] });
     queryClient.setQueryData(itemKey, { id: 'a' });
     queryClient.setQueryData(reportKey, { rows: [] });
+    // A Bulk edit table opened earlier with other filters: it didn't get the saved values.
+    const otherBulkKey = [collectionId, 'items', 'bulk', 'view=bulk&status=wishlist'];
+    queryClient.setQueryData(otherBulkKey, []);
     await waitFor(() => expect(listFetches).toBe(1));
     const bulkFetches = () => fetch.mock.calls.filter(([url]) => String(url).includes('/items?')).length;
     const bulkBefore = bulkFetches();
@@ -83,6 +86,7 @@ describe('bulk edit cell save', () => {
     await waitFor(() => expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true));
     expect(queryClient.getQueryState(itemKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(reportKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(otherBulkKey)?.isInvalidated).toBe(true);
     await waitFor(() => expect(listFetches).toBe(2));
     expect(bulkFetches()).toBe(bulkBefore);
   });
