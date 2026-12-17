@@ -419,8 +419,8 @@
     "labelHint": "Adds a Look up button when editing a road name: it finds the official name, reporting mark, years and mergers. The name you search for is sent to Wikidata (wikidata.org); nothing else is. Needs this server to reach the internet.",
     "catalogLabel": "Look up products in the community catalog",
     "catalogHint": "Adds Find in the community catalog when adding an item: type a product number, scan a barcode or search, and pick the product to fill in its details. What you type is sent to catalog.railtally.app (an open, shared product list); nothing else is, and the catalog keeps no record of who asked. Needs this server to reach the internet.",
-    "submitLabel": "Let members send products to the community catalog",
-    "submitHint": "Adds Send to the community catalog on the item page for members who can edit. Only the product's factory facts go (never prices, values, notes, photos, locations or road names you keep private), under CC0, with this install's display name; a person reviews each one. Needs Community catalog lookups on.",
+    "submitLabel": "Allow sending products to the community catalog",
+    "submitHint": "Anyone who can edit a collection here (everyone but viewers) gets Send to the community catalog on the item page. If you use RailTally on your own, that's just you. Only the product's factory facts go (never prices, values, notes, photos, locations or road names you keep private), under CC0, with this install's display name; a person reviews each one. Needs Community catalog lookups on.",
     "submitOffNote": "Turning this off stops new sends from this install. What it already sent stays in the community catalog: it was given to everyone under CC0, which can't be taken back. Anything still waiting for review may still be published.",
     "updateLabel": "Check for new RailTally releases",
     "updateHint": "Once a day, this server asks GitHub (github.com) for the latest RailTally release, and administrators see \"0.7.1 is available\" under the version in the sidebar. Nothing about your install or collection is sent; GitHub only sees that this address asked. RailTally never updates itself."

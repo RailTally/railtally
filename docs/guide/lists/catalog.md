@@ -52,7 +52,7 @@ If you entered a product yourself and the catalog doesn't have it, you can send 
 
 ### Turning sending on
 
-An administrator turns on **Settings → Admin → Online lookups → Let members send products to the community catalog** and presses **Save settings**. It sits under **Look up products in the community catalog**, which must be on too. Both are off by default; they can also be ticked on the [first-run setup page](../start/first-run#setting-up).
+An administrator turns on **Settings → Admin → Online lookups → Allow sending products to the community catalog** and presses **Save settings**. It sits under **Look up products in the community catalog**, which must be on too. Then anyone who can edit a collection on your install can send; viewers can't. If you use RailTally on your own, that's just you. Both are off by default; they can also be ticked on the [first-run setup page](../start/first-run#setting-up).
 
 ::: info Turning sending off
 Turning either switch off stops new sends. Anything your install already sent stays in the catalog: it was given to everyone under CC0, which can't be taken back, and anything still waiting for review may still be published. Settings shows a note saying so before you save.
