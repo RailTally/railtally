@@ -34,6 +34,8 @@ export const IMPORT_FIELDS = {
   couplerType: { label: 'Couplers', type: 'ref', kind: 'coupler_type' },
   location: { label: 'Location', type: 'ref', kind: 'location' },
   serialNumber: { label: 'Serial number', type: 'text' },
+  /** The box's UPC/EAN/JAN; saved on the catalog entry, like typing it there (2026-12-17). */
+  barcode: { label: 'Barcode (UPC/EAN)', type: 'text' },
   cost: { label: 'Cost paid (incl. shipping), or a preorder’s expected price', type: 'money' },
   acquiredOn: { label: 'Date bought', type: 'date' },
   deposit: { label: 'Deposit paid (preorders)', type: 'money' },
@@ -60,6 +62,8 @@ export const ENUM_VALUES = {
 
 const HINTS: [RegExp, ImportField][] = [
   [/railtally\s*id/, 'railtallyId'],
+  // Before the product number guess, so "Barcode number" or "UPC code" isn't read as one.
+  [/^(upc|ean|jan|gtin)\b|barcode|bar\s*code/, 'barcode'],
   [/^(manufacturer|manufacture|maker|brand|mfr)$/, 'manufacturer'],
   [/^(product\s*)?line$/, 'productLine'],
   [/(catalog|product|model|part|item|stock|sku)\s*(number|no|#)|^cat\s*#?$/, 'catalogNumber'],

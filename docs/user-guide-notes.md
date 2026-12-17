@@ -1221,6 +1221,20 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   stay. Headers "Series" and "Series #", "Series No", "Series Number" are guessed. The result
   shows on the Series page (see Series checklists).
   Screenshots: none new.
+- **Barcode column (since 0.9.3):** a **Barcode (UPC/EAN)** column adds each row's code to its
+  catalog entry's barcodes, the same as typing it on the catalog entry (not a box barcode
+  waiting to be confirmed: a sheet is your own records, not a box scanned at a show). Several
+  codes in one cell are separated by commas, semicolons or line breaks; spaces and dashes inside
+  a code are ignored. A UPC that Excel stored as a number and lost its leading zero gets it back
+  when the 12-digit form has a valid check digit. 12 digits are a UPC, 13 an EAN (a JAN when it
+  starts 45 or 49), other lengths a maker's number, as with scanning. Text with no digits ("n/a")
+  is a blank. Warnings, the code still added: a wrong check digit; a code already on another
+  catalog entry (makers reuse codes). Warning, code left out: letters or fewer than 8 digits
+  (also Excel's "2.28991E+11"). A code the entry already has isn't added twice. Undo takes off
+  the codes the import added to catalog entries you already had; new entries go to the trash
+  with their codes. **Update existing items** doesn't use it (barcodes belong to the catalog
+  entry, not the item). Headers with "Barcode", "Bar code", or starting UPC, EAN, JAN or GTIN
+  are guessed. Screenshots: none new.
 - **Safe retries (since 0.6.1):** pressing Import again after a lost reply (or a double click)
   doesn't import twice: each preview has its own id and the second press gets the first
   import back. Previewing again starts a new one.

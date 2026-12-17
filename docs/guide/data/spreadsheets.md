@@ -42,6 +42,12 @@ This is the easy way to bring in a themed series that has no railroad behind it,
 
 A **Product line** column (`Master`, `Rivet Counter`) sets the catalog entry's product line. It needs a **Manufacturer** column too. When several rows are the same new catalog entry, the first row that names a line decides; a different line on a later row gets a warning in the preview. Tags and product lines are only set on new items: a catalog entry you already have keeps its line, and **Update existing items** doesn't change either.
 
+### Barcodes
+
+A **Barcode (UPC/EAN)** column adds each row's code to its catalog entry, just like typing it there, so scanning the box later finds the item. Several codes in one cell are separated by commas or semicolons. If Excel stored a UPC as a number and dropped its leading zero, RailTally puts the zero back. Cells like `n/a` are treated as blank.
+
+The preview warns about a code with a wrong check digit, or one that's already on another catalog entry (makers sometimes reuse codes); both are still added. Something that isn't a barcode at all, like letters or Excel's `2.28991E+11`, is left out with a warning: format the column as text in Excel to keep the full number. **Undo** takes off the codes the import added. **Update existing items** doesn't change barcodes, because they belong to the catalog entry rather than to each item.
+
 ### Series
 
 A **Series** column (`State Cars`) and a **Series #** column (`14`, `#14`, `DC`) put each car in a numbered series, like Micro-Trains' state cars. A series or number that doesn't exist yet is made; a new number is named after the row's **Name**. Rows with the same Series # share one place, so a rerun on its own row counts as another release of that car, not a new place.

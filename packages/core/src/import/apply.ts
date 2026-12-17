@@ -32,6 +32,7 @@ import {
   orders,
   payments,
   productContents,
+  productIdentifiers,
   products,
   seriesEntryProducts,
   setTrackLines,
@@ -41,12 +42,13 @@ import { and, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { barcodeKind } from '../items/barcodes.ts';
 import { hasEquipmentDetails } from '../items/schemas.ts';
 import { createItem, deleteItem } from '../items/service.ts';
 import { restoreJmriOpsImport } from '../jmri/ops-import.ts';
 import { restoreJmriRosterImport } from '../jmri/roster-import.ts';
 import { msg, messageText as T } from '../messages.ts';
-import { normalizeName } from '../normalize.ts';
+import { normalizeIdentifier, normalizeName } from '../normalize.ts';
 import {
   addPayment,
   appendOrderLines,
@@ -56,7 +58,7 @@ import {
   removePayment,
   type TotalsMoved,
 } from '../orders/service.ts';
-import { createProduct, deleteProduct } from '../products/service.ts';
+import { addIdentifier, createProduct, deleteProduct, removeIdentifier } from '../products/service.ts';
 import { referencingColumns } from '../reference/foreign-keys.ts';
 import { isReferenceKind, kindDef, type ReferenceKind } from '../reference/registry.ts';
 import { createReference, deleteReference, getReference } from '../reference/service.ts';
@@ -273,6 +275,28 @@ export function applyImport(
       itemByRow.set(r.row, item.id);
       productByRow.set(r.row, productId);
       record('item', item.id, r.row);
+      // The Barcode column goes straight onto the catalog entry, like typing it there: a sheet is
+      // the user's own records, not a box scanned at a show (decided 2026-12-17). A code added to
+      // an entry that was already there is recorded, so undo takes off just that code.
+      for (const code of r.barcodes) {
+        const kind = barcodeKind(code);
+        const norm = normalizeIdentifier(kind, code);
+        const had =
+          norm !== null &&
+          t
+            .select({ id: productIdentifiers.id })
+            .from(productIdentifiers)
+            .where(
+              and(
+                eq(productIdentifiers.productId, productId),
+                eq(productIdentifiers.kind, kind),
+                eq(productIdentifiers.valueNorm, norm),
+              ),
+            )
+            .get() !== undefined;
+        const { identifier } = addIdentifier(t, ctx, productId, { kind, value: code });
+        if (!had && r.existingProductId) record('product_identifier', identifier.id, r.row);
+      }
     }
 
     // 2b. Series places (the Series / Series # columns).
@@ -959,6 +983,17 @@ export function undoImport(
     for (const id of plan.trashOrders) ignoreGone(() => deleteOrder(t, ctx, id));
     for (const id of plan.trashItems) ignoreGone(() => deleteItem(t, ctx, id));
     for (const id of plan.trashProducts) ignoreGone(() => deleteProduct(t, ctx, id));
+    // Barcodes this import added to catalog entries that were already there.
+    const codeIds = rows.filter((r) => r.targetType === 'product_identifier').map((r) => r.targetId);
+    if (codeIds.length) {
+      for (const code of t
+        .select({ id: productIdentifiers.id, productId: productIdentifiers.productId })
+        .from(productIdentifiers)
+        .where(inArray(productIdentifiers.id, codeIds))
+        .all()) {
+        ignoreGone(() => removeIdentifier(t, ctx, code.productId, code.id));
+      }
+    }
     // List entries last, and only when nothing outside this import points at them.
     const refRows = rows.filter((r) => isReferenceKind(r.targetType)).reverse();
     for (const r of refRows) {

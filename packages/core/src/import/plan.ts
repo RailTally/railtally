@@ -3,13 +3,21 @@
 // applyImport (apply.ts) carries out exactly this plan.
 
 import type { Db } from '@railtally/db';
-import { collections, orders, products } from '@railtally/db/schema';
+import { collections, orders, productIdentifiers, products } from '@railtally/db/schema';
 import type { CATEGORIES } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { parseAmountMinor, parseNumberText } from '../amount.ts';
 import { EquipmentInput } from '../items/schemas.ts';
 import { messageText as T } from '../messages.ts';
-import { cleanText, normalizeCatalogNumber, normalizeCode, normalizeName } from '../normalize.ts';
+import {
+  BARCODE_KINDS,
+  cleanText,
+  isValidGtin,
+  normalizeBarcode,
+  normalizeCatalogNumber,
+  normalizeCode,
+  normalizeName,
+} from '../normalize.ts';
 import { majorToMinor, minorDigits } from '../orders/cost.ts';
 import { findPossibleDuplicates } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
@@ -73,6 +81,8 @@ export interface PlannedRow {
   couplerType: RefPick;
   location: RefPick;
   serialNumber: string | null;
+  /** The Barcode column's codes (digits only), added to the row's catalog entry. */
+  barcodes: string[];
   costMinor: number | null;
   depositMinor: number | null;
   eta: string | null;
@@ -192,6 +202,30 @@ export function splitTags(value: string | null): string[] {
     .split(/[,;\n]/)
     .map((t) => t.trim())
     .filter((t) => t.length > 0);
+}
+
+/**
+ * Reads a Barcode cell (2026-12-17): one or more codes separated by commas, semicolons or line
+ * breaks, spaces and dashes inside a code ignored. Text with no digits ("n/a", "none") is a blank. A UPC kept as a number in Excel loses
+ * its leading zero ("22899123456"), so an 11-digit code that is a valid UPC with the zero back
+ * gets it back. Letters (a maker's own code, or Excel's "2.28991E+11") or fewer than 8 digits
+ * aren't a barcode: those go in `bad`.
+ */
+export function readBarcodes(value: CellValue): { codes: string[]; bad: string[] } {
+  const codes: string[] = [];
+  const bad: string[] = [];
+  for (const part of String(value ?? '').split(/[,;\n]/)) {
+    const text = part.trim();
+    if (!/\d/.test(text)) continue;
+    let digits = text.replace(/[\s-]+/g, '');
+    if (!/^\d{8,14}$/.test(digits)) {
+      bad.push(text);
+      continue;
+    }
+    if (digits.length === 11 && isValidGtin(`0${digits}`)) digits = `0${digits}`;
+    if (!codes.includes(digits)) codes.push(digits);
+  }
+  return { codes, bad };
 }
 
 /** Reads typical DCC wording ("Built-in w/sound", "DCC ready", "DC") into a DCC status. */
@@ -451,6 +485,25 @@ export function planImport(
     return null;
   };
   let ambiguous = 0;
+  // Barcodes already on live catalog entries (key: GTIN-14 form → entries), to warn when a
+  // sheet's code is on a different one. Makers do reuse codes, so it's a warning, not a refusal.
+  const barcodeOwners = new Map<string, Set<string>>();
+  if (fieldColumn.has('barcode')) {
+    for (const b of db
+      .select({ productId: productIdentifiers.productId, valueNorm: productIdentifiers.valueNorm })
+      .from(productIdentifiers)
+      .innerJoin(products, eq(products.id, productIdentifiers.productId))
+      .where(
+        and(
+          eq(productIdentifiers.collectionId, collectionId),
+          inArray(productIdentifiers.kind, [...BARCODE_KINDS]),
+          isNull(products.deletedAt),
+        ),
+      )
+      .all()) {
+      barcodeOwners.set(b.valueNorm, (barcodeOwners.get(b.valueNorm) ?? new Set()).add(b.productId));
+    }
+  }
   const rows: PlannedRow[] = [];
   const lastRow = Math.min(mapping.lastRow ?? sheet.rows.length, sheet.rows.length);
   const skipRows = new Set(mapping.skipRows ?? []);
@@ -725,6 +778,18 @@ export function planImport(
         : null;
     if (ambiguous) warnings.push(T('import.catalogAmbiguous', { count: ambiguous, catalog: catalog ?? '' }));
 
+    const barcodeCell = readBarcodes(cell('barcode'));
+    for (const text of barcodeCell.bad) warnings.push(T('import.barcodeNotUnderstood', { text }));
+    for (const code of barcodeCell.codes) {
+      if ((code.length === 12 || code.length === 13) && !isValidGtin(code)) {
+        warnings.push(T('import.barcodeCheckDigit', { code }));
+      }
+      const owners = barcodeOwners.get(normalizeBarcode(code) ?? '');
+      if (owners && [...owners].some((id) => id !== existingProductId)) {
+        warnings.push(T('import.barcodeShared', { code }));
+      }
+    }
+
     // Nothing to identify it wins: such a row can't be imported, ticked or not.
     const unidentifiable = !makerText && !catalog && !productName;
     const skip = unidentifiable ? T('import.nothingToIdentify') : skippedByYou ? T('import.skippedByYou') : null;
@@ -769,6 +834,7 @@ export function planImport(
       couplerType,
       location,
       serialNumber: asText(cell('serialNumber')),
+      barcodes: barcodeCell.codes,
       costMinor: costMinor ?? null,
       depositMinor: depositMinor ?? null,
       eta,
