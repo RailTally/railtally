@@ -56,6 +56,7 @@ import {
 } from '../components/inputs.tsx';
 import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';
+import { PreorderHistoryModal } from '../components/PreorderHistoryModal.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { SellModal } from '../components/SellModal.tsx';
@@ -173,7 +174,9 @@ export function ItemDetailPage() {
   const wheel = useNames(collectionId, 'wheel_type');
   const carType = useNames(collectionId, 'car_type');
   const decoder = useNames(collectionId, 'decoder_model');
-  const [dialog, setDialog] = useState<'status' | 'mod' | 'delete' | 'receive' | 'sell' | 'transfer' | null>(null);
+  const [dialog, setDialog] = useState<
+    'status' | 'mod' | 'delete' | 'receive' | 'sell' | 'transfer' | 'preorder' | null
+  >(null);
   const sale = useQuery({
     queryKey: [collectionId, 'item', itemId, 'sale'],
     queryFn: async () =>
@@ -606,6 +609,18 @@ export function ItemDetailPage() {
                 </Text>
               )}
               {purchase.data && <PurchaseFacts purchase={purchase.data} />}
+              {purchase.data &&
+                !purchase.data.preorderedOn &&
+                BOUGHT.includes(i.status) &&
+                role !== 'viewer' &&
+                !i.deletedAt &&
+                !i.partOfItemId && (
+                  <div>
+                    <Anchor component="button" type="button" size="sm" mt={4} onClick={() => setDialog('preorder')}>
+                      {t('detail.addPreorder')}
+                    </Anchor>
+                  </div>
+                )}
               {cost.data.parts
                 .filter((part) => !(part.source === 'purchase' && purchase.data))
                 .map((part, n) => (
@@ -825,6 +840,15 @@ export function ItemDetailPage() {
         ]}
         onClose={() => setDialog(null)}
       />
+      {dialog === 'preorder' && purchase.data && (
+        <PreorderHistoryModal
+          collectionId={collectionId}
+          itemId={i.id}
+          purchase={purchase.data}
+          onClose={() => setDialog(null)}
+          onDone={refresh}
+        />
+      )}
       <ReceiveModal
         opened={dialog === 'receive'}
         collectionId={collectionId}
@@ -1302,6 +1326,9 @@ function ModificationDialog({
     </InputGuard>
   );
 }
+
+/** Statuses of an item that was bought: only these can get their preorder added afterwards. */
+const BOUGHT: Status[] = ['owned', 'sold', 'traded', 'given_away', 'lost', 'disposed'];
 
 function PurchaseFacts({ purchase: pu }: { purchase: ItemPurchase }) {
   const { t } = useTranslation('items');

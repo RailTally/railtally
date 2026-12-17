@@ -1001,6 +1001,23 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   it becomes complete. Same order with items from several orders just marks them arrived.
   With Add preordered items, the billing order keeps its own shipping, tax and total as
   entered; its total follows only if it added up before.
+- **A preorder added afterwards (since 0.9.3):** an item entered as bought on the order that
+  billed it can be given the preorder order it was taken on, without deleting and re-adding it.
+  Item page → Cost → **It was preordered first** (shown for owned, sold and other bought items
+  that are on an order and don't already show a preorder; not for set pieces or viewers).
+  Choose **New order** (order number, Preordered on date; the shop is the billing order's) or
+  **Order already entered** (other live purchase orders in the same currency), an optional
+  **Deposit paid**, and **The billing order shows only the balance** (adds the deposit to the
+  item's price; the order's subtotal and total follow when they added up). Result, same as
+  billing would leave: the item's line stays on the billing order and links to the preorder
+  order ("Preordered on order …" / "Billed on other orders"); the deposit is a Deposit payment
+  for the item on the billing order, dated the preorder day, with the preorder's number as
+  shop order #; a new preorder order is complete with no lines and a $0 total; an existing one
+  becomes complete (or partly received while it still has preorders waiting), and if it has no
+  lines its payments move to the billing order. Limits: the item's status history isn't
+  changed (no preordered step, no slips); the deposit date is the preorder day (not editable
+  here); there is no undo for the link yet (a wrong deposit can be deleted on the order page).
+  Screenshot: preorder-history.
 - **Dates known to a quarter (since 0.5.3):** every fuzzy date box (expected, acquired…) has
   **Known to → Quarter**; type "Q2 2027" (or "2027 Q2", or a month, which means its quarter).
 - **Typing dates (since 0.5.4):** date boxes on forms (Expected, Acquired, Arrived on, Sold,

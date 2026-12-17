@@ -35,6 +35,7 @@
 import {
   acceptEtaSuggestion,
   addModification,
+  addPreorderHistory,
   addToSet,
   addValuation,
   changeItemStatus,
@@ -266,6 +267,10 @@ export function itemRoutes(getDb: () => Db | null) {
   );
   routes.post(`${BASE}/:id/preorder-order`, write, async (c) =>
     c.json(startPreorderOrder(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
+  );
+  // A bought item's preorder, added afterwards (2026-12-17): links its line to the preorder order.
+  routes.post(`${BASE}/:id/preorder-history`, write, async (c) =>
+    c.json(addPreorderHistory(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
   );
   routes.get(`${BASE}/:id/cost`, read, (c) => c.json(itemCost(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.get(`${BASE}/:id/events`, read, (c) =>
