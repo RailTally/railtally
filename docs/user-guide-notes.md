@@ -1018,7 +1018,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   billing order and the order's total goes to 0 (anything else on it is refused, and so is typing
   a deposit when it already holds one). "Shows only the balance" adds the typed or moved deposit
   to the price (refused with no deposit). A billing order that owed nothing before stays settled:
-  the rest is recorded as a Balance payment on its date (since review of fa69cf9). Not offered
+  the rest is recorded as a Balance payment on its date (since review of fa69cf9); a second item's preorder on the same order redoes that Balance, and a balance you entered yourself is never changed. Not offered
   for counted track or while the order is a draft. Limits: the item's status history isn't
   changed (no preordered step, no slips); the deposit date is the preorder day (not editable
   here); there is no undo for the link yet (a wrong deposit can be deleted on the order page).

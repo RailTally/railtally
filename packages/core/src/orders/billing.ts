@@ -28,7 +28,7 @@
 //    items. An item on no order yet can be billed on a new or existing order with its price.
 
 import type { Db } from '@railtally/db';
-import { attachmentLinks, items, orderLines, orders, payments } from '@railtally/db/schema';
+import { attachmentLinks, auditLog, items, orderLines, orders, payments } from '@railtally/db/schema';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
@@ -529,6 +529,9 @@ export const PreorderHistoryInput = z.strictObject({
   addDepositToPrice: z.boolean().optional(),
 });
 
+/** Audit target type marking a balance payment addPreorderHistory recorded itself. */
+const MADE_UP_BALANCE = 'preorder_history_balance';
+
 const BOUGHT = new Set(['owned', 'sold', 'traded', 'given_away', 'lost', 'disposed']);
 
 /** Gives a bought item the preorder order it was taken on. Returns the order it was billed on. */
@@ -612,6 +615,18 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
   // A billing order that owed nothing (paid in full, or complete with no payments recorded) stays
   // settled: a deposit added to it isn't money still owed (Codex review of fa69cf9).
   const settled = billing.balanceDueMinor <= 0;
+  // Balance payments this made up for an earlier item on the same order (marked in the audit log,
+  // never ones the person entered): worked out again with this deposit, so money isn't counted
+  // twice when a second item's deposit comes in (Codex review of 28ba957).
+  const madeUp = new Set(
+    db
+      .select({ id: auditLog.targetId })
+      .from(auditLog)
+      .where(and(eq(auditLog.collectionId, ctx.collectionId), eq(auditLog.targetType, MADE_UP_BALANCE)))
+      .all()
+      .map((r) => r.id),
+  );
+  const earlier = billing.payments.filter((p) => p.kind === 'balance' && madeUp.has(p.id));
 
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
@@ -703,16 +718,41 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
       });
     }
     // Was settled, now shows money owed: the rest was paid when it was billed (what the
-    // shop's balance order charged), recorded as the balance.
-    const after = getOrder(t, ctx.collectionId, billing.id);
-    if (settled && after.balanceDueMinor > 0) {
-      addPayment(t, ctx, billing.id, {
-        kind: 'balance',
-        paidOn: billing.orderedOn,
-        amountMinor: after.balanceDueMinor,
-        currency: billing.currency,
-        reference: billing.orderNumber,
-      });
+    // shop's balance order charged), recorded as the balance. One made up before is replaced.
+    if (settled) {
+      for (const p of earlier) {
+        t.delete(payments).where(eq(payments.id, p.id)).run();
+        writeAudit(t, {
+          collectionId: ctx.collectionId,
+          actor: ctx.actor,
+          action: 'update',
+          targetType: 'orders',
+          targetId: billing.id,
+          changes: { 'payment.balance': [p.amountMinor, null] },
+        });
+      }
+      const after = getOrder(t, ctx.collectionId, billing.id);
+      if (after.balanceDueMinor > 0) {
+        const before = new Set(after.payments.map((p) => p.id));
+        const withBalance = addPayment(t, ctx, billing.id, {
+          kind: 'balance',
+          paidOn: billing.orderedOn,
+          amountMinor: after.balanceDueMinor,
+          currency: billing.currency,
+          reference: billing.orderNumber,
+        });
+        const made = withBalance.payments.find((p) => !before.has(p.id));
+        if (made) {
+          writeAudit(t, {
+            collectionId: ctx.collectionId,
+            actor: ctx.actor,
+            action: 'create',
+            targetType: MADE_UP_BALANCE,
+            targetId: made.id,
+            changes: { orderId: [null, billing.id] },
+          });
+        }
+      }
     }
     // Search finds items by their orders' numbers and payment references (pack children too).
     reindexOrderItems(t, billing.id);

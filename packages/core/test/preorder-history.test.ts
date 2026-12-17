@@ -93,6 +93,38 @@ describe('adding a preorder to an item already bought', () => {
     expect(res.balanceDueMinor).toBe(0);
   });
 
+  it('works the made-up balance out again for a second item on the same paid-off order', () => {
+    const { db, ctx, loco, caboose, billing } = bought();
+    addPreorderHistory(db, ctx, loco.id, {
+      preorder: { kind: 'new', orderNumber: '558184', orderedOn: '2025-03-02' },
+      deposit: { amountMinor: 2700 },
+    });
+    const res = addPreorderHistory(db, ctx, caboose.id, {
+      preorder: { kind: 'new', orderNumber: '558190', orderedOn: '2025-03-05' },
+      deposit: { amountMinor: 500 },
+    });
+    expect(res.id).toBe(billing.id);
+    expect(res.payments.map((p) => [p.kind, p.amountMinor])).toEqual([
+      ['deposit', 2700],
+      ['deposit', 500],
+      ['balance', 30994 - 2700 - 500],
+    ]);
+    expect(res.balanceDueMinor).toBe(0);
+  });
+
+  it('never changes a balance the person entered', () => {
+    const { db, ctx, loco, billing } = bought();
+    addPayment(db, ctx, billing.id, { kind: 'balance', paidOn: '2026-11-20', amountMinor: 30994 });
+    const res = addPreorderHistory(db, ctx, loco.id, {
+      preorder: { kind: 'new', orderNumber: '558184', orderedOn: '2025-03-02' },
+      deposit: { amountMinor: 2700 },
+    });
+    expect(res.payments.map((p) => [p.kind, p.amountMinor])).toEqual([
+      ['deposit', 2700],
+      ['balance', 30994],
+    ]);
+  });
+
   it('leaves an order that was still owed alone apart from the deposit', () => {
     const { db, ctx, loco, billing } = bought();
     updateOrder(db, ctx, billing.id, { version: billing.version, status: 'open' });
