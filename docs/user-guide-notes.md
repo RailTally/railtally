@@ -1229,7 +1229,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   when the 12-digit form has a valid check digit. 12 digits are a UPC, 13 an EAN (a JAN when it
   starts 45 or 49), other lengths a maker's number, as with scanning. Text with no digits ("n/a")
   is a blank. Warnings, the code still added: a wrong check digit; a code already on another
-  catalog entry (makers reuse codes). Warning, code left out: letters or fewer than 8 digits
+  catalog entry, as a barcode or a maker's code, or on another row's entry in the same sheet
+  (makers reuse codes). Warning, code left out: letters or fewer than 8 digits
   (also Excel's "2.28991E+11"). A code the entry already has isn't added twice. Undo takes off
   the codes the import added to catalog entries you already had; new entries go to the trash
   with their codes. **Update existing items** doesn't use it (barcodes belong to the catalog

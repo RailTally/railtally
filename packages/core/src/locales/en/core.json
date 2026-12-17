@@ -100,7 +100,7 @@
     "productLineNoMaker": "Product line \"{{line}}\" needs a manufacturer, left empty.",
     "barcodeNotUnderstood": "Barcode \"{{text}}\" isn't a barcode (it needs 8 to 14 digits and no letters), left out.",
     "barcodeCheckDigit": "Barcode {{code}} has a wrong check digit. It's still added; check it against the box.",
-    "barcodeShared": "Barcode {{code}} is already on another catalog entry. It's added to this one too (makers sometimes reuse codes).",
+    "barcodeShared": "Barcode {{code}} is also on another catalog entry (in your collection or on another row of this sheet). It's added to this one too (makers sometimes reuse codes).",
     "tooManyTags": "More than {{count}} tags: the rest are left off.",
     "seriesNumberNoSeries": "Series # \"{{number}}\" has no Series on this row, left out.",
     "seriesNumberTooLong": "Series #: longer than {{max}} characters, the car is left out of the series.",

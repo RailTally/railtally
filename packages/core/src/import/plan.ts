@@ -13,9 +13,9 @@ import {
   BARCODE_KINDS,
   cleanText,
   isValidGtin,
-  normalizeBarcode,
   normalizeCatalogNumber,
   normalizeCode,
+  normalizeIdentifier,
   normalizeName,
 } from '../normalize.ts';
 import { majorToMinor, minorDigits } from '../orders/cost.ts';
@@ -485,9 +485,19 @@ export function planImport(
     return null;
   };
   let ambiguous = 0;
-  // Barcodes already on live catalog entries (key: GTIN-14 form → entries), to warn when a
-  // sheet's code is on a different one. Makers do reuse codes, so it's a warning, not a refusal.
+  // Who already has each barcode: live catalog entries (by product id) and, as rows are planned,
+  // the sheet's own rows (by existing product id, else new-entry key), to warn when a code is on a
+  // different entry. Makers do reuse codes, so it's a warning, not a refusal. Matched the way a
+  // scan is (findProductsByBarcode): any UPC/EAN/JAN or maker's code with that value, so a
+  // 10-digit Micro-Trains code saved as a maker's code counts too (Codex and Antigravity reviews
+  // of d7d7335).
   const barcodeOwners = new Map<string, Set<string>>();
+  const ownBarcode = (norm: string, owner: string) =>
+    barcodeOwners.set(norm, (barcodeOwners.get(norm) ?? new Set()).add(owner));
+  const barcodeKeys = (code: string) =>
+    [...new Set([normalizeIdentifier('upc', code), normalizeIdentifier('mfr_sku', code)])].filter(
+      (n): n is string => n !== null,
+    );
   if (fieldColumn.has('barcode')) {
     for (const b of db
       .select({ productId: productIdentifiers.productId, valueNorm: productIdentifiers.valueNorm })
@@ -496,12 +506,12 @@ export function planImport(
       .where(
         and(
           eq(productIdentifiers.collectionId, collectionId),
-          inArray(productIdentifiers.kind, [...BARCODE_KINDS]),
+          inArray(productIdentifiers.kind, [...BARCODE_KINDS, 'mfr_sku']),
           isNull(products.deletedAt),
         ),
       )
       .all()) {
-      barcodeOwners.set(b.valueNorm, (barcodeOwners.get(b.valueNorm) ?? new Set()).add(b.productId));
+      ownBarcode(b.valueNorm, b.productId);
     }
   }
   const rows: PlannedRow[] = [];
@@ -778,21 +788,23 @@ export function planImport(
         : null;
     if (ambiguous) warnings.push(T('import.catalogAmbiguous', { count: ambiguous, catalog: catalog ?? '' }));
 
+    // Nothing to identify it wins: such a row can't be imported, ticked or not.
+    const unidentifiable = !makerText && !catalog && !productName;
+    const skip = unidentifiable ? T('import.nothingToIdentify') : skippedByYou ? T('import.skippedByYou') : null;
     const barcodeCell = readBarcodes(cell('barcode'));
     for (const text of barcodeCell.bad) warnings.push(T('import.barcodeNotUnderstood', { text }));
+    const barcodeOwner = existingProductId ?? productKey;
     for (const code of barcodeCell.codes) {
       if ((code.length === 12 || code.length === 13) && !isValidGtin(code)) {
         warnings.push(T('import.barcodeCheckDigit', { code }));
       }
-      const owners = barcodeOwners.get(normalizeBarcode(code) ?? '');
-      if (owners && [...owners].some((id) => id !== existingProductId)) {
+      const keys = barcodeKeys(code);
+      if (keys.some((k) => [...(barcodeOwners.get(k) ?? [])].some((o) => o !== barcodeOwner))) {
         warnings.push(T('import.barcodeShared', { code }));
       }
+      // An earlier row of this sheet counts for later ones (Codex review of d7d7335).
+      if (!skip) for (const k of keys) ownBarcode(k, barcodeOwner);
     }
-
-    // Nothing to identify it wins: such a row can't be imported, ticked or not.
-    const unidentifiable = !makerText && !catalog && !productName;
-    const skip = unidentifiable ? T('import.nothingToIdentify') : skippedByYou ? T('import.skippedByYou') : null;
     if (!skip && costMinor === null && status === 'owned') warnings.push(T('import.noCost'));
     if (!skip && costMinor === 0) warnings.push(T('import.costZero'));
     if (!skip && !existingProductId) productKeys.add(productKey);
