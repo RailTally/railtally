@@ -171,14 +171,27 @@ export function QuickAddModal({
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<PurchaseRow[]>(() => [blankRow()]);
   const [scanFor, setScanFor] = useState<number | null>(null);
+  /**
+   * The row without what the last guess filled in, field by field, where the field still holds
+   * the guess: a new scan replaces those, and the same scan again marks them afresh. A field the
+   * user changed stays (Codex reviews of f91b25d and 6e10d37).
+   */
+  const withoutGuess = (r: PurchaseRow): PurchaseRow => {
+    const was = r.guessedFill;
+    return {
+      ...r,
+      maker: was?.maker && r.maker === was.maker ? '' : r.maker,
+      catalogNumber: was?.catalogNumber && r.catalogNumber === was.catalogNumber ? '' : r.catalogNumber,
+      guessed: false,
+      guessedFill: undefined,
+    };
+  };
   /** What a code's prefix suggests for a row: fills only the empty maker and product number. */
-  const withGuess = (r: PurchaseRow, code: string): PurchaseRow => {
+  const withGuess = (row: PurchaseRow, code: string): PurchaseRow => {
     const guess = guessBarcode(code, prefixRules);
-    // The last guess's values, where nobody changed them, count as empty: a new scan replaces
-    // them, and the same scan again keeps them marked (Codex review of f91b25d).
-    const was = r.guessed ? r.guessedFill : undefined;
-    const ownMaker = was?.maker && r.maker === was.maker ? '' : r.maker;
-    const ownNumber = was?.catalogNumber && r.catalogNumber === was.catalogNumber ? '' : r.catalogNumber;
+    const r = withoutGuess(row);
+    const ownMaker = r.maker;
+    const ownNumber = r.catalogNumber;
     const fill = {
       maker: ownMaker ? '' : (guess?.manufacturerName ?? ''),
       catalogNumber: ownNumber ? '' : (guess?.productNumber ?? ''),
@@ -214,13 +227,13 @@ export function QuickAddModal({
         if (r.key !== key) return r;
         if (!known) return withGuess(r, code);
         return {
-          ...r,
+          ...withoutGuess(r),
           barcode: code,
           category: known.category,
           share: shareFor(known.category),
           name: r.name || known.name,
-          maker: r.maker || (known.manufacturer ?? ''),
-          catalogNumber: r.catalogNumber || (known.catalogNumber ?? ''),
+          maker: withoutGuess(r).maker || (known.manufacturer ?? ''),
+          catalogNumber: withoutGuess(r).catalogNumber || (known.catalogNumber ?? ''),
           fromBox: true,
         };
       }),

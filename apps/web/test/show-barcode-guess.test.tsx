@@ -7,6 +7,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QuickAddModal } from '../src/components/ShowPurchases.tsx';
 import type { CollectionPrefixRule } from '../src/lib/barcode-guess.ts';
+import type { ShowItem } from '../src/lib/offline.ts';
 import { renderApp } from './render.tsx';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -76,6 +77,48 @@ describe('Add purchase from an unknown scan', () => {
     fireEvent.blur(barcode);
     expect(value('Product number')).toBe('99');
     expect(value('Maker')).toBe('Bachmann');
+  });
+
+  it('keeps only the field you changed when another code comes in (Codex review of 6e10d37)', async () => {
+    const known = {
+      id: 'i1',
+      status: 'owned',
+      category: 'rolling_stock',
+      isSet: false,
+      partOfSetId: null,
+      name: 'Boxcar',
+      manufacturer: 'Atlas',
+      catalogNumber: '5000',
+      barcodes: ['00012345678905'],
+    } as unknown as ShowItem; // only the fields the row fill reads
+    renderApp(
+      <QuickAddModal
+        opened
+        collectionId="c1"
+        currency="USD"
+        onClose={() => undefined}
+        initialBarcode="022899136059"
+        prefixRules={RULES}
+        items={[known]}
+      />,
+    );
+    await screen.findByText(/guessed from the barcode/);
+    fireEvent.change(screen.getByLabelText('Maker'), { target: { value: 'Walthers' } });
+    const barcode = screen.getByDisplayValue('022899136059');
+    fireEvent.change(barcode, { target: { value: '012345678906' } });
+    fireEvent.blur(barcode);
+    expect(value('Maker')).toBe('Walthers');
+    expect(value('Product number')).toBe('');
+
+    // A known box replaces an untouched guess with what that box holds.
+    fireEvent.change(barcode, { target: { value: '022899136059' } });
+    fireEvent.blur(barcode);
+    expect(value('Product number')).toBe('13605');
+    fireEvent.change(barcode, { target: { value: '012345678905' } });
+    fireEvent.blur(barcode);
+    expect(value('Product number')).toBe('5000');
+    expect(value('Maker')).toBe('Walthers');
+    expect(screen.queryByText(/guessed from the barcode/)).toBeNull();
   });
 
   it('leaves the row empty when no rule matches', async () => {
