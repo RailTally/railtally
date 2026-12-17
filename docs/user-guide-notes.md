@@ -1341,6 +1341,12 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   server's clock; purchases sent before this release wait until the copy has them, or go with
   Clear synced as before). Waiting purchases are kept per address:
   the guide explains keeping a fixed address for the Windows app's computer.
+- **Send when approving (0.9.2):** a draft with a scanned box whose product is your own shows
+  **Confirm this barcode and send the product to the community catalog** on its item page, not
+  ticked, when both community catalog switches are on. Ticked, approving (as owned, preordered or
+  to the wishlist) confirms the barcode as the product's and opens the Send dialog, which shows
+  what goes; nothing is sent until Send. If confirming fails the item stays approved and the
+  page says so. Unticked, approving only approves.
 - **Since:** 0.4.0
 - **Screenshots:** the "Purchases not sent yet" box when signing out.
 
@@ -1381,6 +1387,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   changed stay). Scanning again replaces the old scan and its guess the same way. A code with
   letters (Code 128 or Code 39), or any code other than 8 to 14 digits, is kept but not looked
   up. Counted track has no Scan a box (its packs keep no box barcode).
+- **Scan a box in an order's New item window (0.9.2):** the same Scan a box, lookup and guess as
+  the full form, and the same Don't keep this barcode. There is no send switch there (the order
+  is still being entered): the barcode waits on the item to be confirmed on its page.
 - **Confirm this barcode and send the product to the community catalog (0.9.2):** shown under
   the scanned code, not ticked, when an administrator has turned on both community catalog
   switches and the item makes a new product of your own. Ticking it is how you say the code

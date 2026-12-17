@@ -150,6 +150,8 @@
       "accessory": "Unnamed accessory"
     },
     "approveFailed": "Could not approve it.",
+    "contributeOnApprove": "Tick this only if {{code}} is really this product's barcode: approving then confirms it and shows exactly what would be sent. Nothing goes until you press Send.",
+    "barcodeNotConfirmed": "Approved, but the box barcode couldn't be confirmed ({{reason}}). Confirm it below.",
     "onlyInASet": "Only sold in a set",
     "inTrash": "In the trash",
     "set": "Set",

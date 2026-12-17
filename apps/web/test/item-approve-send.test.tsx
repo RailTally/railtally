@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+// Approving a draft with a scanned box at home (Show mode purchases, the maintainer 2026-12-17):
+// with both catalog switches on, "Confirm this barcode and send..." shows (off until ticked).
+// Ticked, approving confirms the barcode and opens the Send dialog; unticked, it only approves.
+
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ItemDetailPage } from '../src/pages/ItemDetailPage.tsx';
+import { renderApp } from './render.tsx';
+
+const json = (data: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } }));
+
+afterEach(() => vi.unstubAllGlobals());
+
+const SEND = 'Confirm this barcode and send the product to the community catalog';
+
+const ITEM = {
+  id: 'i1',
+  version: 3,
+  category: 'rolling_stock',
+  productId: 'p1',
+  name: null,
+  status: 'draft',
+  draftSource: 'quick_add',
+  boxBarcode: '022899136059',
+  trackingMode: 'unit',
+  roadLocked: false,
+  slipCount: 0,
+  forSale: false,
+  tagIds: [],
+  tags: [],
+  details: {},
+};
+const PRODUCT = {
+  id: 'p1',
+  version: 1,
+  category: 'rolling_stock',
+  name: 'Covered hopper',
+  source: 'local',
+  manufacturerId: null,
+  catalogNumberRaw: '13605',
+  identifiers: [],
+  deletedAt: null,
+};
+const CARD = {
+  productId: 'p1',
+  source: 'local',
+  communityId: null,
+  state: 'none',
+  stateAt: null,
+  reviewNote: null,
+  withdrawnByCatalog: false,
+  check: { ok: true, problems: [] },
+  lookup: { productId: null, revision: null, similar: [] },
+  offers: [],
+  corrections: [],
+  dismissedCorrections: 0,
+  lookupOn: true,
+  submitOn: true,
+  submitterName: null,
+};
+
+function serve(install: { catalogLookup: boolean; catalogSubmit: boolean }, confirmOk = true) {
+  const posts: string[] = [];
+  let status = 'draft';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        posts.push(url);
+        if (url.endsWith('/status')) {
+          status = 'owned';
+          return json({ ...ITEM, status });
+        }
+        if (url.endsWith('/confirm-box-barcode'))
+          return confirmOk ? json({}) : json({ error: 'validation_failed', message: 'Not a barcode' }, 400);
+        if (url.endsWith('/catalog/check')) return json(CARD);
+        return json({});
+      }
+      if (url.includes('/settings'))
+        return json({
+          settings: {},
+          collection: { baseCurrency: 'USD', version: 1, units: 'metric', name: 'Mine' },
+          install: { onlineLookup: false, updateCheck: false, ...install },
+        });
+      if (url.endsWith('/api/collections')) return json({ collections: [{ id: 'c1', name: 'Mine', role: 'owner' }] });
+      if (url.endsWith('/items/i1')) return json({ ...ITEM, status });
+      if (url.endsWith('/products/p1')) return json(PRODUCT);
+      if (url.endsWith('/products/p1/catalog')) return json(CARD);
+      if (url.endsWith('/catalog/preview'))
+        return json({ items: [{ ref: 'p1', facts: { name: 'Covered hopper' } }], refs: { p1: 'p1' }, withheld: {} });
+      if (url.includes('/loads-going-along')) return json({ loads: [] });
+      if (url.endsWith('/mounts')) return json({ carrying: [], ridingOn: null });
+      return new Promise<Response>(() => undefined);
+    }),
+  );
+  renderApp(
+    <Routes>
+      <Route path="/c/:collectionId/items/:itemId" element={<ItemDetailPage />} />
+    </Routes>,
+    '/c/c1/items/i1',
+  );
+  return posts;
+}
+
+describe('Approving a draft with a scanned box', () => {
+  it('ticked: approves, confirms the barcode and opens the Send dialog', async () => {
+    const posts = serve({ catalogLookup: true, catalogSubmit: true });
+    const send = (await screen.findByLabelText(SEND)) as HTMLInputElement;
+    expect(send.checked).toBe(false);
+    fireEvent.click(send);
+    fireEvent.click(screen.getByRole('button', { name: 'Approve as owned' }));
+    await waitFor(() => expect(posts.some((u) => u.endsWith('/confirm-box-barcode'))).toBe(true));
+    expect(posts.findIndex((u) => u.endsWith('/status'))).toBeLessThan(
+      posts.findIndex((u) => u.endsWith('/confirm-box-barcode')),
+    );
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeTruthy();
+  }, 30_000);
+
+  it('unticked: only approves', async () => {
+    const posts = serve({ catalogLookup: true, catalogSubmit: true });
+    await screen.findByLabelText(SEND);
+    fireEvent.click(screen.getByRole('button', { name: 'Approve as owned' }));
+    await waitFor(() => expect(posts.some((u) => u.endsWith('/status'))).toBe(true));
+    await screen.findByText('Owned');
+    expect(posts.some((u) => u.endsWith('/confirm-box-barcode'))).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  }, 30_000);
+
+  it('a failed confirm says so and opens no Send dialog', async () => {
+    serve({ catalogLookup: true, catalogSubmit: true }, false);
+    fireEvent.click(await screen.findByLabelText(SEND));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve as owned' }));
+    expect(await screen.findByText(/couldn't be confirmed \(Not a barcode\)/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  }, 30_000);
+
+  it('is not offered unless both catalog switches are on', async () => {
+    serve({ catalogLookup: true, catalogSubmit: false });
+    await screen.findByRole('button', { name: 'Approve as owned' });
+    expect(screen.queryByLabelText(SEND)).toBeNull();
+  });
+});

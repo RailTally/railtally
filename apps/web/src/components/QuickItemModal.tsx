@@ -14,6 +14,11 @@
 // of pieces or a variety pack) becomes the catalog entry's lot on the Track page, the one
 // already there or a new one; the order line then says how many packs. The community catalog
 // search fills it from a published entry.
+//
+// Scan a box (2026-12-17, as on the full form, BoxScan.tsx): the code is kept on the new item as
+// its unconfirmed box barcode, the catalog's product for it is offered, or else its prefix fills
+// the empty maker, scale and number. Counted track keeps no box barcode, so it has no scan. There
+// is no send switch here: the order stays open, and the item page confirms the barcode later.
 
 import { Alert, Button, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { IconWorldSearch } from '@tabler/icons-react';
@@ -24,6 +29,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ItemView, ProductView } from '../lib/items.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
+import { BoxScanButton, BoxScanNote, useBoxScan } from './BoxScan.tsx';
 import { CatalogSearch } from './CatalogSearch.tsx';
 import { type FuzzyDate, FuzzyDateInput, InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
@@ -109,6 +115,27 @@ export function QuickItemModal({
   /** A save is writing: the dialog stays open until it settles, so the order hears of the result. */
   const [writing, setWriting] = useState(false);
   const lot = category === 'track' && shape.kind !== 'single';
+  const lookupOn = !!settings.data?.install?.catalogLookup;
+  /** The catalog search opened for a scanned code (searched straight away). */
+  const [catalogSearchFor, setCatalogSearchFor] = useState<string | null>(null);
+  const scan = useBoxScan({
+    collectionId,
+    lookupOn,
+    fields: { manufacturerId, scaleId, catalogNumber },
+    setFields: (patch) => {
+      if (patch.manufacturerId !== undefined) {
+        setManufacturerId(patch.manufacturerId);
+        setProductLineId(null);
+      }
+      if (patch.scaleId !== undefined) setScaleId(patch.scaleId);
+      if (patch.catalogNumber !== undefined) setCatalogNumber(patch.catalogNumber);
+    },
+    defaultScale,
+    onCatalogHit: (code) => {
+      setCatalogSearchFor(code);
+      setCatalogOpen(true);
+    },
+  });
 
   // Settings may arrive after the dialog first renders; start at the default scale then.
   useEffect(() => {
@@ -144,6 +171,7 @@ export function QuickItemModal({
     setShape(trackShapeOf(null, 'lot'));
     setShapeErrors({});
     setPicked(null);
+    scan.forget();
   };
 
   const pick = (prod: ProductView) => {
@@ -256,6 +284,7 @@ export function QuickItemModal({
         body: {
           ...(productId ? { productId } : { category, name: name.trim() }),
           status,
+          ...(scan.boxBarcode ? { boxBarcode: scan.boxBarcode } : {}),
           acquired: status === 'owned' ? { on: acquiredOn, precision: 'day' } : null,
           ...(status === 'preordered' && eta ? { eta } : {}),
         },
@@ -284,22 +313,30 @@ export function QuickItemModal({
         title={t('quick.title')}
       >
         <Stack>
-          {!picked && settings.data?.install?.catalogLookup && (
-            <Group justify="flex-end">
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconWorldSearch size={14} />}
-                onClick={() => setCatalogOpen(true)}
-              >
-                {t('catalog.find')}
-              </Button>
+          {!picked && (lookupOn || !lot) && (
+            <Group justify="flex-end" gap="xs">
+              {!lot && <BoxScanButton scan={scan} />}
+              {lookupOn && (
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconWorldSearch size={14} />}
+                  onClick={() => {
+                    setCatalogSearchFor(null);
+                    setCatalogOpen(true);
+                  }}
+                >
+                  {t('catalog.find')}
+                </Button>
+              )}
             </Group>
           )}
+          {!lot && <BoxScanNote scan={scan} />}
           {catalogOpen && (
             <CatalogSearch
               collectionId={collectionId}
-              initial={catalogNumber}
+              initial={catalogSearchFor ?? catalogNumber}
+              searchNow={catalogSearchFor !== null}
               onClose={() => setCatalogOpen(false)}
               onPick={pick}
             />

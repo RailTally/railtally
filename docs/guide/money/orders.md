@@ -16,6 +16,8 @@ The **Orders** page has Purchases and Sales tabs, and a switch for **Only orders
 
 A new order starts with no lines: add them with **+ Existing item**, **+ New item**, **+ New set** or **+ Parts**. In the item picker, type part of the name, move with the arrow keys, then press Enter or Tab to take the highlighted item.
 
+The **New item** window has **Scan a box**, as on the full new item form: the barcode is kept on the new item, to confirm on its page later. With the [community catalog](../lists/catalog) on, the catalog's product for that barcode is offered; if the catalog doesn't have it, the maker and product number the barcode suggests are filled in for you to check. Counted track has no Scan a box.
+
 Items and sets you make with **+ New item** or **+ New set** are saved straight away. If you then press **Cancel**, RailTally lists them: untick any you want to keep and choose **Trash and leave** (a set goes with its pieces, and Settings → Trash can bring them back), or **Keep all** to leave them in your collection without an order. Leaving another way, such as the sidebar, keeps them without asking. Track added with **+ New item** that joins a row already on the Track page is never offered for the trash. If that track is already on the order, its line gets the extra packs instead of a second line.
 
 - Shipping and tax are split across the lines evenly or by price.

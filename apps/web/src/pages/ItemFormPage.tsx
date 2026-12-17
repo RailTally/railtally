@@ -24,12 +24,12 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconBarcode, IconWorldSearch } from '@tabler/icons-react';
+import { IconWorldSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { BarcodeScanner } from '../components/BarcodeScanner.tsx';
+import { BoxScanButton, BoxScanNote, useBoxScan } from '../components/BoxScan.tsx';
 import { CarTypePicker } from '../components/CarTypePicker.tsx';
 import { CatalogSearch } from '../components/CatalogSearch.tsx';
 import { OwnerSelect, useItemOwners } from '../components/ItemOwners.tsx';
@@ -139,13 +139,6 @@ const money = (minor: number | null, currency: string | null): Money | null =>
 const fuzzy = (on: string | null, precision: FuzzyDate['precision'] | null): FuzzyDate | null =>
   on && precision ? { on, precision } : null;
 const blankToNull = (s: string) => (s.trim() === '' ? null : s.trim());
-
-/** GET …/catalog/barcode-guess: a maker (and scale, number) a code's prefix suggests. */
-interface BarcodeGuessAnswer {
-  manufacturerId: string;
-  scaleId: string | null;
-  productNumber: string | null;
-}
 
 function productFieldsFrom(p: ProductView | null, item: ItemView | null, defaultScale: string | null): ProductFields {
   return {
@@ -315,25 +308,12 @@ function ItemForm(props: {
   const guard = useInputGuard();
   const settings = useSettings(collectionId);
   const [catalogOpen, setCatalogOpen] = useState(false);
-  // A new item started from a box scan (2026-12-16): the code waits on the item as its box barcode
-  // (a hint, CLAUDE.md 3.5); the catalog is searched for it, and failing that its prefix suggests
-  // a maker. `contribute`: send the new product to the community catalog after saving.
-  const [scanning, setScanning] = useState(false);
-  const [boxBarcode, setBoxBarcode] = useState<string | null>(null);
+  // A new item started from a box scan (2026-12-16): see BoxScan.tsx. `contribute`: send the new
+  // product to the community catalog after saving.
   const [catalogSearchFor, setCatalogSearchFor] = useState<string | null>(null);
-  const [guessed, setGuessed] = useState(false);
   // Off until ticked: ticking it is the user saying the scanned code belongs to this product
   // (CLAUDE.md 3.5: a scan never becomes a product barcode without that; Codex review of c1da3fc).
   const [contribute, setContribute] = useState(false);
-  // Which scan is current: a lookup for an earlier scan (or one forgotten) must not fill the form.
-  const scanSeq = useRef(0);
-  // What the prefix guess put in the form, so a new scan or Forget takes back what nobody changed.
-  const applied = useRef<{
-    manufacturerId: string | null;
-    scaleId: string | null;
-    scaleWas: string | null;
-    catalogNumber: string;
-  } | null>(null);
   const units = useUnits(collectionId);
   const { t } = useTranslation(['items', 'common']);
   const owners = useItemOwners(collectionId);
@@ -704,76 +684,20 @@ function ItemForm(props: {
   };
 
   const lookupOn = !!settings.data?.install.catalogLookup;
-  // The form as it is now, for a guess that arrives after an await.
-  const pNow = useRef(p);
-  pNow.current = p;
-  /** Takes back what the last prefix guess filled in, where the field still holds the guess. */
-  const takeBackGuess = () => {
-    const was = applied.current;
-    applied.current = null;
-    setGuessed(false);
-    if (!was) return;
-    setP((s) => ({
-      ...s,
-      manufacturerId: was.manufacturerId && s.manufacturerId === was.manufacturerId ? null : s.manufacturerId,
-      scaleId: was.scaleId && s.scaleId === was.scaleId ? was.scaleWas : s.scaleId,
-      catalogNumber: was.catalogNumber && s.catalogNumber === was.catalogNumber ? '' : s.catalogNumber,
-    }));
-  };
-  const forgetScan = () => {
-    scanSeq.current += 1;
+  const scan = useBoxScan({
+    collectionId,
+    lookupOn,
+    fields: { manufacturerId: p.manufacturerId, scaleId: p.scaleId, catalogNumber: p.catalogNumber },
+    setFields: (patch) => setP((s) => ({ ...s, ...patch })),
+    defaultScale: props.defaultScale,
+    onCatalogHit: (code) => {
+      setCatalogSearchFor(code);
+      setCatalogOpen(true);
+    },
     // A tick confirmed that code only: the next one is confirmed afresh (Codex review of f91b25d).
-    setContribute(false);
-    takeBackGuess();
-    setBoxBarcode(null);
-  };
-  /** A box scanned on a new item: the catalog's product for it, or else a maker its prefix suggests. */
-  const scanned = async (code: string) => {
-    const seq = ++scanSeq.current;
-    const current = () => seq === scanSeq.current;
-    setScanning(false);
-    takeBackGuess();
-    setContribute(false);
-    setBoxBarcode(code);
-    // Only a plain 8-14 digit barcode is looked up: a Code 128/39 code with letters is a maker's
-    // code, and the catalog search box would read anything else as a product number.
-    if (!lookupOn || !/^\d{8,14}$/.test(code)) return;
-    const q = encodeURIComponent(code);
-    try {
-      const found = await api<{ items: unknown[] }>(inCollection(collectionId, `/catalog/search?barcode=${q}`));
-      if (!current()) return;
-      if (found.items.length > 0) {
-        setCatalogSearchFor(code);
-        setCatalogOpen(true);
-        return;
-      }
-      const { guess } = await api<{ guess: BarcodeGuessAnswer | null }>(
-        inCollection(collectionId, `/catalog/barcode-guess?code=${q}`),
-      );
-      if (!guess || !current()) return;
-      // Only empty fields (and the collection's default scale, which nobody picked).
-      const s = pNow.current;
-      const next = {
-        ...s,
-        manufacturerId: s.manufacturerId ?? guess.manufacturerId,
-        scaleId: guess.scaleId && (!s.scaleId || s.scaleId === props.defaultScale) ? guess.scaleId : s.scaleId,
-        catalogNumber: s.catalogNumber.trim() ? s.catalogNumber : (guess.productNumber ?? ''),
-      };
-      const filled = {
-        manufacturerId: next.manufacturerId !== s.manufacturerId ? next.manufacturerId : null,
-        scaleId: next.scaleId !== s.scaleId ? next.scaleId : null,
-        scaleWas: s.scaleId,
-        catalogNumber: next.catalogNumber !== s.catalogNumber ? next.catalogNumber : '',
-      };
-      // Nothing filled in (every field already had a value): no "guessed" note either.
-      if (!filled.manufacturerId && !filled.scaleId && !filled.catalogNumber) return;
-      applied.current = filled;
-      setP(next);
-      setGuessed(true);
-    } catch {
-      // The catalog didn't answer: the scan is still kept as the box barcode.
-    }
-  };
+    onNewScan: () => setContribute(false),
+  });
+  const boxBarcode = scan.boxBarcode;
   // Sending needs both catalog switches (an administrator's), a product this item makes, and the
   // scanned code to send with it.
   // Counted track keeps no box barcode (the Track page holds its packs), so it never scans.
@@ -993,16 +917,7 @@ function ItemForm(props: {
           )}
           {canPickProduct && !linked && (!item || settings.data?.install.catalogLookup) && (
             <Group justify="flex-end" gap="xs">
-              {!item && !lot && (
-                <Button
-                  size="xs"
-                  variant="light"
-                  leftSection={<IconBarcode size={14} />}
-                  onClick={() => setScanning(true)}
-                >
-                  {t('form.scanBox')}
-                </Button>
-              )}
+              {!item && !lot && <BoxScanButton scan={scan} />}
               {settings.data?.install.catalogLookup && (
                 <Button
                   size="xs"
@@ -1018,33 +933,18 @@ function ItemForm(props: {
               )}
             </Group>
           )}
-          {!item && !lot && boxBarcode && (
-            <Alert color="brass" variant="light" icon={<IconBarcode size={18} />}>
-              <Stack gap={6}>
-                <Text size="sm">{t('form.boxScanned', { code: boxBarcode })}</Text>
-                {guessed && <Text size="sm">{t('form.fromPrefix')}</Text>}
-                {canContribute && (
-                  <Checkbox
-                    label={t('form.contribute')}
-                    description={t('form.contributeHint')}
-                    checked={contribute}
-                    onChange={(e) => setContribute(e.currentTarget.checked)}
-                  />
-                )}
-                <Group>
-                  <Button size="xs" variant="subtle" onClick={forgetScan}>
-                    {t('form.forgetScan')}
-                  </Button>
-                </Group>
-              </Stack>
-            </Alert>
+          {!item && !lot && (
+            <BoxScanNote scan={scan}>
+              {canContribute && (
+                <Checkbox
+                  label={t('form.contribute')}
+                  description={t('form.contributeHint')}
+                  checked={contribute}
+                  onChange={(e) => setContribute(e.currentTarget.checked)}
+                />
+              )}
+            </BoxScanNote>
           )}
-          <BarcodeScanner
-            opened={scanning}
-            title={t('form.scanBox')}
-            onClose={() => setScanning(false)}
-            onDetected={(code) => void scanned(code)}
-          />
           {catalogOpen && (
             <CatalogSearch
               collectionId={collectionId}

@@ -201,6 +201,11 @@ export function ItemDetailPage() {
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const mounts = useItemMounts(collectionId, itemId);
   const [mountPick, setMountPick] = useState<'cars' | 'loads' | null>(null);
+  // A draft with a scanned box (Show mode purchases, 2026-12-17): ticked, approving also confirms
+  // the barcode as the product's and opens the Send dialog. Off until ticked: the tick is the
+  // user's confirmation (CLAUDE.md 3.5). `sendNow`: approved that way, open the dialog once.
+  const [sendOnApprove, setSendOnApprove] = useState(false);
+  const [sendNow, setSendNow] = useState(false);
 
   // The item's own name, or its product's once that has loaded. A product that failed to load
   // doesn't hold the title back: the page shows the item without it.
@@ -223,16 +228,42 @@ export function ItemDetailPage() {
   const title = i.name ?? p?.name ?? t(`detail.unnamed.${i.category}`);
   const refresh = () => queryClient.invalidateQueries({ queryKey: [collectionId] });
   // A draft (from a show, Claude or an import) becomes part of the collection.
+  const install = settings.data.install;
+  // Only for a product of your own (the catalog's are already there), with both catalog switches on.
+  const canSendOnApprove =
+    i.status === 'draft' &&
+    role !== 'viewer' &&
+    !i.deletedAt &&
+    !!i.boxBarcode &&
+    !!p &&
+    p.source !== 'community' &&
+    !!install.catalogLookup &&
+    !!install.catalogSubmit;
   const approveDraft = async (to: 'owned' | 'preordered' | 'wishlist') => {
     try {
       await api(inCollection(collectionId, `/items/${i.id}/status`), {
         method: 'POST',
         body: { to, version: i.version, ...(i.role === 'pack' ? { cascade: true } : {}) },
       });
-      await refresh();
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('detail.approveFailed') });
+      return;
     }
+    if (canSendOnApprove && sendOnApprove) {
+      try {
+        await api(inCollection(collectionId, `/items/${i.id}/confirm-box-barcode`), { method: 'POST' });
+        setSendNow(true);
+      } catch (err) {
+        // Approved; the barcode still waits on the item, so there's nothing to send yet.
+        notifications.show({
+          color: 'red',
+          message: t('detail.barcodeNotConfirmed', {
+            reason: err instanceof ApiError ? err.message : t('detail.approveFailed'),
+          }),
+        });
+      }
+    }
+    await refresh();
   };
   const isSet = i.role === 'pack';
   const isRolling = !isSet && (i.category === 'locomotive' || i.category === 'rolling_stock');
@@ -384,6 +415,17 @@ export function ItemDetailPage() {
           </Group>
         )}
       </Group>
+
+      {canSendOnApprove && (
+        <Alert color="brass" variant="light">
+          <Checkbox
+            label={t('form.contribute')}
+            description={t('detail.contributeOnApprove', { code: i.boxBarcode })}
+            checked={sendOnApprove}
+            onChange={(e) => setSendOnApprove(e.currentTarget.checked)}
+          />
+        </Alert>
+      )}
 
       {isRolling && (
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -613,8 +655,11 @@ export function ItemDetailPage() {
           product={p}
           canEdit={role !== 'viewer' && !i.deletedAt}
           roadName={road}
-          offerSend={offerSend}
-          onOfferShown={() => navigate(routeLocation.pathname, { replace: true, state: null })}
+          offerSend={offerSend || sendNow}
+          onOfferShown={() => {
+            setSendNow(false);
+            if (offerSend) navigate(routeLocation.pathname, { replace: true, state: null });
+          }}
         />
       )}
 
