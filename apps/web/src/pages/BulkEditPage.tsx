@@ -144,10 +144,13 @@ export function BulkEditPage() {
         ),
       );
       setSaved((s) => ({ ...s, [row.id]: Date.now() }));
-      // The Items list and item pages show these fields too: mark them stale (refetched when
-      // shown) without refetching this table, which already has the saved values.
-      void queryClient.invalidateQueries({ queryKey: [collectionId, 'items'], refetchType: 'none' });
-      void queryClient.invalidateQueries({ queryKey: [collectionId, 'item', row.id], refetchType: 'none' });
+      // Lists, item pages, reports, insurance and show mode read these fields too: invalidate the
+      // collection like the item page does (a page already showing refetches, e.g. after Back
+      // while this save was still on its way), but not this table, which has the saved values.
+      void queryClient.invalidateQueries({
+        queryKey: [collectionId],
+        predicate: (q) => q.queryKey[2] !== 'bulk' || q.queryKey[1] !== 'items',
+      });
     } catch (err) {
       notifications.show({
         color: 'red',
@@ -237,12 +240,8 @@ export function BulkEditPage() {
         carTypes={carTypes.data ?? null}
         condition={condition}
         onClearSelection={pickNone}
-        // The whole items cache, not just this table: the Items list and item pages show these
-        // fields too (item pages are only marked stale, refetched when opened).
-        onApplied={async () => {
-          void queryClient.invalidateQueries({ queryKey: [collectionId, 'item'], refetchType: 'none' });
-          await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
-        }}
+        // The whole collection, not just this table: lists, item pages and reports show these too.
+        onApplied={() => queryClient.invalidateQueries({ queryKey: [collectionId] })}
       />
       {list.isLoading ? (
         <Loading />
