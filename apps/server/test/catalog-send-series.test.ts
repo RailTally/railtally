@@ -28,7 +28,7 @@ const KEY = 'rtk_abcdefghijklmnopqrstuvwxyz012345';
 function fakeCatalog() {
   const calls: { op: string; args: unknown[] }[] = [];
   let seriesAnswer: SeriesSubmitAnswer = { ok: true, id: 'ssub-1' };
-  let statusAnswer: unknown[] = [];
+  let statusAnswer: unknown[] | Error = [];
   let productStatus: unknown[] | Error = [];
   const catalogSeries = new Map<string, unknown>();
   const never = async (): Promise<never> => {
@@ -66,6 +66,7 @@ function fakeCatalog() {
     },
     async seriesStatus(key, ids) {
       calls.push({ op: 'seriesStatus', args: [key, ids] });
+      if (statusAnswer instanceof Error) throw statusAnswer;
       return statusAnswer;
     },
   };
@@ -75,7 +76,7 @@ function fakeCatalog() {
     answerSeries: (a: SeriesSubmitAnswer) => {
       seriesAnswer = a;
     },
-    answerStatus: (a: unknown[]) => {
+    answerStatus: (a: unknown[] | Error) => {
       statusAnswer = a;
     },
     answerProductStatus: (a: unknown[] | Error) => {
@@ -264,6 +265,40 @@ describe('sending a series', () => {
     expect(w.calls.map((c) => c.op).slice(-2)).toEqual(['seriesStatus', 'status']);
     const card = await body(w.send('GET', w.path));
     expect(card.state).toBe('rejected');
+  });
+
+  it("links its approved cars even when asking for the series' own answer fails", async () => {
+    const w = await world();
+    const sent = await w.send('POST', `${w.path}/send`, {
+      sendId: 'send-00000001',
+      displayName: 'Ada',
+      agreeCc0: true,
+    });
+    expect(sent.status).toBe(200);
+    w.db.$client
+      .prepare("update products set catalog_send_state = 'submitted', catalog_submission_id = 'sub-maine' where id = ?")
+      .run(w.mine.id);
+    w.answerStatus(new Error('catalog down'));
+    w.answerProductStatus([
+      {
+        id: 'sub-maine',
+        status: 'rejected',
+        reviewNote: 'Needs a product number',
+        publishedId: null,
+        publishedRevision: null,
+        published: null,
+        corrected: null,
+        waitingForListEntry: false,
+        withdrawn: false,
+      },
+    ]);
+    const res = await w.send('POST', `${w.path}/check`);
+    expect(res.status).not.toBe(200);
+    expect(w.calls.map((c) => c.op).slice(-2)).toEqual(['seriesStatus', 'status']);
+    const card = await body(w.send('GET', w.path));
+    expect(card.state).toBe('submitted');
+    // The car's answer was still taken in: it no longer waits.
+    expect(card.preview.unlinked).toEqual([expect.objectContaining({ name: 'Maine state car', waiting: false })]);
   });
 
   it("can't be sent without a maker the catalog knows", async () => {

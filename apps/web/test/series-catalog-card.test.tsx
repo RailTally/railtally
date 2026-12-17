@@ -86,6 +86,7 @@ describe('series catalog card', () => {
 describe('series catalog card: Send when the check fails (Codex and Antigravity reviews of 5325494)', () => {
   it("doesn't open the send window when asking about waiting cars fails", async () => {
     let checks = 0;
+    let reads = 0;
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string, init?: RequestInit) => {
@@ -98,7 +99,10 @@ describe('series catalog card: Send when the check fails (Codex and Antigravity 
             }),
           );
         }
-        if (url.endsWith('/series/s1/catalog')) return json(card(false));
+        if (url.endsWith('/series/s1/catalog')) {
+          reads += 1;
+          return json(card(false));
+        }
         return new Promise(() => undefined);
       }),
     );
@@ -108,6 +112,8 @@ describe('series catalog card: Send when the check fails (Codex and Antigravity 
     await waitFor(() => expect(checks).toBe(2));
     expect(await screen.findByText('The catalog did not answer.')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
+    // Part of a failed check may have been taken in: the card is read again after each failure.
+    await waitFor(() => expect(reads).toBeGreaterThanOrEqual(3));
   });
 
   it("doesn't open it when the check finds the series can't be sent now", async () => {

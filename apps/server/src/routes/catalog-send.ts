@@ -460,6 +460,9 @@ export function catalogSendRoutes(
     const seriesId = c.req.param('seriesId') ?? '';
     const card = seriesCatalogCard(db, c.get('collection').id, seriesId);
     const key = getInstallSetting(db, 'catalog.submitter')?.key;
+    // Both answers are asked for, each on its own: one failing never keeps the other from being
+    // taken in (Codex reviews of 5325494 and 39d6929). The first failure is reported afterwards.
+    let failure: { err: unknown } | null = null;
     if (card.submissionId && key) {
       try {
         for (const answer of await getClient().seriesStatus(key, [card.submissionId])) {
@@ -468,17 +471,17 @@ export function catalogSendRoutes(
           if (parsed.success) recordSeriesStatus(db, ctx(c), seriesId, parsed.data);
         }
       } catch (err) {
-        return failed(c, err);
+        failure = { err };
       }
     }
     try {
-      // Then the answers for its cars that were sent and wait for review: an approved car is
-      // linked only then, and only then goes with its place. Asked after the series' own answer,
-      // so a failure here can't keep that one from being taken in (Codex review of 5325494).
+      // The answers for its cars that were sent and wait for review: an approved car is linked
+      // only then, and only then goes with its place.
       await refreshStatuses(c, seriesWaitingCars(db, c.get('collection').id, seriesId));
     } catch (err) {
-      return failed(c, err);
+      failure ??= { err };
     }
+    if (failure) return failed(c, failure.err);
     return c.json(seriesCard(c));
   });
 

@@ -111,8 +111,9 @@ export function SeriesCatalogCard({
         queryClient.setQueryData([collectionId, 'series', seriesId, 'catalog'], next);
         if (next.state !== now.state) await queryClient.invalidateQueries({ queryKey: [collectionId, 'series'] });
       })
-      // Quietly: the card still offers Check for an answer.
-      .catch(() => undefined);
+      // Quietly: the card still offers Check for an answer. Part of the check may have been taken
+      // in before it failed, so the card is read again (Codex review of 39d6929).
+      .catch(() => queryClient.invalidateQueries({ queryKey: [collectionId, 'series'] }));
   }, [card.data, canEdit, path, collectionId, seriesId, queryClient]);
 
   // A send window whose series can't be sent any more (the card changed under it) closes, rather
@@ -150,6 +151,9 @@ export function SeriesCatalogCard({
       return next;
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('catalog.failed') });
+      // Part of it may have been taken in before it failed (a check's series answer, say): read the
+      // card again so it doesn't show a state that's gone (Codex review of 39d6929).
+      await queryClient.invalidateQueries({ queryKey: [collectionId, 'series'], exact: false });
       return null;
     } finally {
       setBusy(null);
