@@ -344,7 +344,8 @@
     "modPhotos": "Modification photos",
     "modPhotosHint": "Before and after photos of repaints, renumbering, weathering and other work, kept with each modification.",
     "fromCatalog": "From the community catalog",
-    "fromCatalogCredit": "From the community catalog · {{credit}}"
+    "fromCatalogCredit": "From the community catalog · {{credit}}",
+    "addPreorder": "It was preordered first"
   },
   "form": {
     "saveFailed": "Could not save. Check your connection.",
@@ -934,5 +935,23 @@
     "photos": "Photos",
     "failed": "The PDF couldn't be made. Try again in a moment.",
     "download": "Download PDF"
+  },
+  "preorderHistory": {
+    "title": "Add the preorder",
+    "intro": "For an item you preordered on one order and paid off on another. It stays on the order it was billed on and links to the preorder order, as if you had tracked it as a preorder from the start.",
+    "newOrder": "New order",
+    "existingOrder": "Order already entered",
+    "orderNumber": "Preorder's order number",
+    "orderedOn": "Preordered on",
+    "pickOrder": "Preorder order",
+    "pickOrderHint": "Pick the order",
+    "noOrders": "No other orders in this currency",
+    "deposit": "Deposit paid",
+    "depositHint": "Recorded as a payment on the order it was billed on. Leave it empty if the deposit is already on the preorder order you picked.",
+    "addToPrice": "The billing order shows only the balance",
+    "addToPriceHint": "Adds the deposit to the item's price, so its cost is the full price.",
+    "cancel": "Cancel",
+    "save": "Add preorder",
+    "failed": "The preorder couldn't be added. Try again."
   }
 }

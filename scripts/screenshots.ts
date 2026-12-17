@@ -423,6 +423,22 @@ async function main() {
     if (orders.items[0]) {
       await page.goto(c(`/orders/${orders.items[0].id}`));
       await shoot(page, 'order', { fullPage: true });
+
+      // "It was preordered first" on an item bought on that order (shown, not saved).
+      const view = await api<{ lines: { itemId: string | null; itemStatus: string | null; fromOrder: unknown }[] }>(
+        `/collections/${cid}/orders/${orders.items[0].id}`,
+      );
+      const bought = view.lines.find((l) => l.itemId && l.itemStatus === 'owned' && !l.fromOrder);
+      if (bought?.itemId) {
+        await page.goto(c(`/items/${bought.itemId}`));
+        await page.getByRole('button', { name: 'It was preordered first' }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByLabel("Preorder's order number").fill('558184');
+        await dialog.getByLabel(/Preordered on/).fill('2025-03-02');
+        await dialog.getByLabel('Deposit paid').fill('27.00');
+        await shoot(page, 'preorder-history');
+        await page.keyboard.press('Escape');
+      }
     }
 
     // Preorders (0.5.4): the demo's open preorder order, billing on a new order, Add preordered

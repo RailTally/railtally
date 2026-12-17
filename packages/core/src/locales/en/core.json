@@ -344,7 +344,14 @@
     "billItemNotPreorder": "Only preordered or owned items can be billed on another order.",
     "billSameOneOrder": "\"Same order\" works only when all the items are on one order.",
     "billCurrency": "The items' orders are in different currencies from the order they're billed on.",
-    "billTargetNotOpen": "Items can only be billed on a purchase order that isn't cancelled or a draft."
+    "billTargetNotOpen": "Items can only be billed on a purchase order that isn't cancelled or a draft.",
+    "preorderHistoryStatus": "Only an item you have (or had) can get its preorder added afterwards. A preorder still waiting is billed from its order instead.",
+    "preorderHistoryNoOrder": "Put this item on the order it was billed on first, then add its preorder.",
+    "preorderHistoryDraft": "The order this item was billed on is still a draft. Approve it first.",
+    "preorderHistoryAlready": "This item already shows the order it was preordered on.",
+    "preorderHistorySameOrder": "Pick a different order from the one the item was billed on.",
+    "preorderHistoryOrderNotUsable": "The preorder order must be a purchase order that isn't cancelled or a draft.",
+    "preorderHistoryCurrency": "The preorder order is in a different currency from the order the item was billed on."
   },
   "products": {
     "trackSystemMadeDifferent": "That track system is made by a different manufacturer.",

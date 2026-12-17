@@ -36,8 +36,18 @@ import { type Context, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { linkAttachment } from '../files/service.ts';
 import { msg } from '../messages.ts';
+import { reindexItems } from '../search.ts';
 import { isoDate, parseInput, text } from '../validation.ts';
-import { baseCurrencyOf, createOrder, getOrder, type OrderLineRow, type OrderView, updateOrder } from './service.ts';
+import {
+  addPayment,
+  baseCurrencyOf,
+  createOrder,
+  getItemPurchase,
+  getOrder,
+  type OrderLineRow,
+  type OrderView,
+  updateOrder,
+} from './service.ts';
 
 const amount = z.number().int().min(0).max(1_000_000_000_000);
 
@@ -478,5 +488,185 @@ function billOnSameOrder(
     ...(subtotalAdds(order) && order.subtotalMinor !== 0
       ? { subtotalMinor: Math.max(0, order.subtotalMinor + delta) }
       : {}),
+  });
+}
+
+// --- A preorder added afterwards (2026-12-17, maintainer request) ----------------------------
+//
+// An item entered as bought, on the order that billed it, can be given the preorder order it
+// was taken on, without deleting and re-adding it. The result is what billing would have left:
+//  - the item's purchase line stays where it is and remembers the preorder order
+//    (`order_lines.from_order_id`), so the item and both orders link to each other;
+//  - the deposit, if given, is a `deposit` payment for that line on the billing order, with the
+//    preorder's number as its shop order number (billing moves a line's deposit the same way);
+//  - the preorder order is a new one (complete, no lines, nothing owed: what billing leaves
+//    once its last line has moved) or one already entered, whose status follows what is still
+//    waiting on it, as billing does; if it has no lines, its payments (a deposit entered on
+//    its own) move to the billing order, as billing moves them when the last line leaves;
+//  - when the billing order was entered at the balance only, `addDepositToPrice` raises the
+//    line by the deposit; the order's subtotal and total follow when they added up before.
+// The item's status history is not changed: it never shows as having been preordered.
+
+export const PreorderHistoryInput = z.strictObject({
+  preorder: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('existing'), orderId: id }),
+    z.strictObject({
+      kind: z.literal('new'),
+      orderNumber: text(80).nullable().optional(),
+      orderedOn: isoDate,
+      /** Defaults to the billing order's shop. */
+      retailerId: id.nullable().optional(),
+    }),
+  ]),
+  deposit: z
+    .strictObject({
+      amountMinor: amount.min(1),
+      /** Defaults to the preorder order's date. */
+      paidOn: isoDate.optional(),
+    })
+    .optional(),
+  /** The billing order holds only the balance: raise the item's price by the deposit. */
+  addDepositToPrice: z.boolean().optional(),
+});
+
+const BOUGHT = new Set(['owned', 'sold', 'traded', 'given_away', 'lost', 'disposed']);
+
+/** Gives a bought item the preorder order it was taken on. Returns the order it was billed on. */
+export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: unknown): OrderView {
+  const data = parseInput(PreorderHistoryInput, input);
+  const item = db
+    .select({ id: items.id, status: items.status, deletedAt: items.deletedAt, partOfItemId: items.partOfItemId })
+    .from(items)
+    .where(and(eq(items.id, itemId), eq(items.collectionId, ctx.collectionId)))
+    .get();
+  if (!item || item.deletedAt !== null) throw new CoreError('not_found', msg('orders.suchItemCollection'));
+  if (item.partOfItemId) throw new CoreError('validation_failed', msg('orders.itemCamePackSet'));
+  if (!BOUGHT.has(item.status)) throw new CoreError('validation_failed', msg('orders.preorderHistoryStatus'));
+  const purchase = getItemPurchase(db, ctx.collectionId, itemId);
+  if (!purchase) throw new CoreError('validation_failed', msg('orders.preorderHistoryNoOrder'));
+  if (purchase.preorderedOn) throw new CoreError('validation_failed', msg('orders.preorderHistoryAlready'));
+  const billing = getOrder(db, ctx.collectionId, purchase.orderId);
+  if (billing.status === 'draft') throw new CoreError('validation_failed', msg('orders.preorderHistoryDraft'));
+
+  let existing: typeof orders.$inferSelect | undefined;
+  if (data.preorder.kind === 'existing') {
+    const wanted = data.preorder.orderId;
+    existing = db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, wanted), eq(orders.collectionId, ctx.collectionId)))
+      .get();
+    if (!existing || existing.deletedAt !== null) {
+      throw new CoreError('not_found', msg('orders.suchOrderCollection'), { orderId: wanted });
+    }
+    if (existing.id === billing.id) {
+      throw new CoreError('validation_failed', msg('orders.preorderHistorySameOrder'), {
+        fields: { orderId: ['same order'] },
+      });
+    }
+    if (existing.direction !== 'purchase' || existing.status === 'cancelled' || existing.status === 'draft') {
+      throw new CoreError('validation_failed', msg('orders.preorderHistoryOrderNotUsable'), {
+        fields: { orderId: ['not usable'] },
+      });
+    }
+    if (existing.currency !== billing.currency) {
+      throw new CoreError('validation_failed', msg('orders.preorderHistoryCurrency'), {
+        fields: { orderId: ['currency'] },
+      });
+    }
+  }
+
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    let preorder: { id: string; orderNumber: string | null; orderedOn: string };
+    if (data.preorder.kind === 'new') {
+      const made = createOrder(t, ctx, {
+        orderedOn: data.preorder.orderedOn,
+        currency: billing.currency,
+        ...(billing.fxRateToBase != null ? { fxRateToBase: billing.fxRateToBase } : {}),
+        // What billing leaves once the last line has moved: nothing waiting, nothing owed.
+        status: 'complete',
+        retailerId: data.preorder.retailerId !== undefined ? data.preorder.retailerId : billing.retailerId,
+        orderNumber: data.preorder.orderNumber ?? null,
+        subtotalMinor: 0,
+        totalMinor: 0,
+        lines: [],
+      });
+      preorder = { id: made.id, orderNumber: made.orderNumber, orderedOn: made.orderedOn };
+    } else {
+      const o = existing as typeof orders.$inferSelect;
+      preorder = { id: o.id, orderNumber: o.orderNumber, orderedOn: o.orderedOn };
+      // Its status follows what is still waiting on it, as when billing moves a line out.
+      if (o.status === 'open' || o.status === 'partially_received') {
+        const view = getOrder(t, ctx.collectionId, o.id);
+        const waiting = view.lines.filter((l) => l.itemStatus === 'preordered').length;
+        const status = waiting === 0 ? 'complete' : 'partially_received';
+        if (status !== o.status) updateOrder(t, ctx, o.id, { version: view.version, status });
+      }
+      // An order with no lines left holds only payments (a deposit entered on its own): they
+      // move to the billing order, as billing moves them when the last line leaves.
+      const onIt = t.select({ id: orderLines.id }).from(orderLines).where(eq(orderLines.orderId, o.id)).all();
+      if (onIt.length === 0) {
+        for (const p of t.select().from(payments).where(eq(payments.orderId, o.id)).all()) {
+          t.update(payments)
+            .set({
+              orderId: billing.id,
+              reference: p.reference ?? o.orderNumber,
+              receiptLinkId: receiptOn(t, ctx, p.receiptLinkId, billing.id),
+            })
+            .where(eq(payments.id, p.id))
+            .run();
+        }
+      }
+    }
+
+    t.update(orderLines).set({ fromOrderId: preorder.id }).where(eq(orderLines.id, purchase.lineId)).run();
+    writeAudit(t, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'order_lines',
+      targetId: purchase.lineId,
+      changes: { fromOrderId: [null, preorder.id] },
+    });
+
+    const deposit = data.deposit;
+    if (deposit && data.addDepositToPrice) {
+      const before = getOrder(t, ctx.collectionId, billing.id);
+      const lines = t
+        .select()
+        .from(orderLines)
+        .where(eq(orderLines.orderId, billing.id))
+        .orderBy(asc(orderLines.lineNo))
+        .all()
+        .map((l) => (l.id === purchase.lineId ? asInput(l, l.lineTotalMinor + deposit.amountMinor) : asInput(l)));
+      updateOrder(t, ctx, billing.id, {
+        version: before.version,
+        lines,
+        ...(totalAdds(before) ? { totalMinor: before.totalMinor + deposit.amountMinor } : {}),
+        ...(subtotalAdds(before) && before.subtotalMinor !== 0
+          ? { subtotalMinor: before.subtotalMinor + deposit.amountMinor }
+          : {}),
+      });
+    }
+    if (deposit) {
+      addPayment(t, ctx, billing.id, {
+        kind: 'deposit',
+        paidOn: deposit.paidOn ?? preorder.orderedOn,
+        amountMinor: deposit.amountMinor,
+        currency: billing.currency,
+        reference: preorder.orderNumber,
+        orderLineId: purchase.lineId,
+      });
+    }
+    // Search finds items by their orders' payment references: the billing order's items.
+    const onBilling = t
+      .select({ itemId: orderLines.itemId })
+      .from(orderLines)
+      .where(eq(orderLines.orderId, billing.id))
+      .all()
+      .flatMap((l) => (l.itemId ? [l.itemId] : []));
+    reindexItems(t, onBilling);
+    return getOrder(t, ctx.collectionId, billing.id);
   });
 }
