@@ -720,7 +720,14 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
     // Was settled, now shows money owed: the rest was paid when it was billed (what the
     // shop's balance order charged), recorded as the balance. One made up before is replaced.
     if (settled) {
-      for (const p of earlier) {
+      // What is owed without the balance made up before. That payment is changed in place, so a
+      // receipt or note the person put on it stays (Codex review of 44a0fc6).
+      const after = getOrder(t, ctx.collectionId, billing.id);
+      const owed = after.balanceDueMinor + earlier.reduce((sum, p) => sum + p.amountMinor, 0);
+      const [keep, ...extra] = owed > 0 ? earlier : [undefined, ...earlier];
+      for (const p of extra) {
+        if (!p) continue;
+        // Nothing left to make up (the deposits now cover it): the made-up payment goes.
         t.delete(payments).where(eq(payments.id, p.id)).run();
         writeAudit(t, {
           collectionId: ctx.collectionId,
@@ -731,13 +738,22 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
           changes: { 'payment.balance': [p.amountMinor, null] },
         });
       }
-      const after = getOrder(t, ctx.collectionId, billing.id);
-      if (after.balanceDueMinor > 0) {
+      if (keep && keep.amountMinor !== owed) {
+        t.update(payments).set({ amountMinor: owed }).where(eq(payments.id, keep.id)).run();
+        writeAudit(t, {
+          collectionId: ctx.collectionId,
+          actor: ctx.actor,
+          action: 'update',
+          targetType: 'orders',
+          targetId: billing.id,
+          changes: { 'payment.balance': [keep.amountMinor, owed] },
+        });
+      } else if (!keep && owed > 0) {
         const before = new Set(after.payments.map((p) => p.id));
         const withBalance = addPayment(t, ctx, billing.id, {
           kind: 'balance',
           paidOn: billing.orderedOn,
-          amountMinor: after.balanceDueMinor,
+          amountMinor: owed,
           currency: billing.currency,
           reference: billing.orderNumber,
         });

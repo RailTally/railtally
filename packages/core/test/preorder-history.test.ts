@@ -9,6 +9,7 @@ import {
   getOrder,
   itemCost,
   updateOrder,
+  updatePayment,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -109,6 +110,28 @@ describe('adding a preorder to an item already bought', () => {
       ['deposit', 500],
       ['balance', 30994 - 2700 - 500],
     ]);
+    expect(res.balanceDueMinor).toBe(0);
+  });
+
+  it('keeps what the person put on the made-up balance when it is worked out again', () => {
+    const { db, ctx, loco, caboose, billing } = bought();
+    const first = addPreorderHistory(db, ctx, loco.id, {
+      preorder: { kind: 'new', orderNumber: '558184', orderedOn: '2025-03-02' },
+      deposit: { amountMinor: 2700 },
+    });
+    const made = first.payments.find((p) => p.kind === 'balance');
+    updatePayment(db, ctx, billing.id, made?.id ?? '', { note: 'Card ending 1234', method: 'card' });
+    const res = addPreorderHistory(db, ctx, caboose.id, {
+      preorder: { kind: 'new', orderNumber: '558190', orderedOn: '2025-03-05' },
+      deposit: { amountMinor: 500 },
+    });
+    const balance = res.payments.find((p) => p.kind === 'balance');
+    expect(balance).toMatchObject({
+      id: made?.id,
+      amountMinor: 30994 - 2700 - 500,
+      note: 'Card ending 1234',
+      method: 'card',
+    });
     expect(res.balanceDueMinor).toBe(0);
   });
 
