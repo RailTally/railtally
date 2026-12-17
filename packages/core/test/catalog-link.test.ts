@@ -36,7 +36,12 @@ import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
 
-const TABLE = { manufacturer: 'manufacturers', road_name: 'road_names', paint_scheme: 'reference_values' } as const;
+const TABLE = {
+  manufacturer: 'manufacturers',
+  road_name: 'road_names',
+  paint_scheme: 'reference_values',
+  car_type: 'reference_values',
+} as const;
 
 function world() {
   const s = setup();
@@ -134,6 +139,23 @@ describe('Link to the catalog’s copy', () => {
     const p = product({ factoryRoadNameId: null });
     linkToCatalogProduct(db, ctx, p.id, catalogHopper({ roadNameKey: 'road:gtw' }));
     expect(() => answerCatalogOffer(db, ctx, p.id, 'roadNameKey', 'apply')).toThrow(/no entry for road:gtw/);
+  });
+
+  it('reads a retired car type key as the one that replaced it (Antigravity review of cc8fc76)', () => {
+    const { db, ctx, collectionId, keyed, product } = world();
+    const boxcar = keyed('car_type', { name: 'Boxcar' }, 'car_type:boxcar');
+    // Already a Boxcar: a catalog product still saying "40' boxcar" is the same car type.
+    const same = product({ carTypeId: boxcar.id });
+    linkToCatalogProduct(db, ctx, same.id, catalogHopper({ carTypeKey: 'car_type:boxcar-40' }));
+    expect(getProduct(db, collectionId, same.id).localOverrides).toEqual([]);
+    // No car type yet: Apply takes Boxcar.
+    const p = product({ catalogNumber: '50005841' });
+    linkToCatalogProduct(db, ctx, p.id, catalogHopper({ catalogNumber: '50005841', carTypeKey: 'car_type:boxcar-40' }));
+    expect(catalogCard(db, collectionId, p.id).offers).toEqual([
+      { field: 'carTypeKey', mine: null, catalog: 'car_type:boxcar' },
+    ]);
+    answerCatalogOffer(db, ctx, p.id, 'carTypeKey', 'apply');
+    expect(getProduct(db, collectionId, p.id).carTypeId).toBe(boxcar.id);
   });
 
   it('takes the catalog’s paint scheme by the name of the collection’s entry', () => {

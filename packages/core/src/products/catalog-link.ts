@@ -23,6 +23,7 @@ import { msg } from '../messages.ts';
 import { sqlTableName } from '../reference/foreign-keys.ts';
 import { kindDef, type ReferenceKind } from '../reference/registry.ts';
 import { listReference } from '../reference/service.ts';
+import { currentSeedKey } from '../seed/retired.ts';
 import { placeInLinkedSeries } from '../series/copy.ts';
 import { parseInput } from '../validation.ts';
 import { correctionsOffered } from './catalog-correct.ts';
@@ -377,7 +378,8 @@ function entryToLink(
   const entryId = p[column];
   if (!entryId) return null;
   const all = listReference(db, collectionId, kind, { includeHidden: true });
-  if (all.some((r) => r.globalKey === key)) return null;
+  // A retired seed key (seed/retired.ts) is listed under the key that replaced it.
+  if (all.some((r) => r.globalKey === currentSeedKey(key))) return null;
   const entry = all.find((r) => r.id === entryId);
   if (!entry || entry.globalKey || entry.name.trim().toLowerCase() !== text.trim().toLowerCase()) return null;
   return { id: entry.id, name: entry.name, version: entry.version, kind };
@@ -464,7 +466,7 @@ function factPatch(
 
   if (isKeyField(field)) {
     const [column, kind] = KEY_TARGETS[field];
-    const key = value as string | null;
+    const key = currentSeedKey(value as string | null);
     const found = key ? entryId(kind, (r) => r.globalKey === key) : null;
     if (key && !found) {
       const own = entryToLink(db, ctx.collectionId, p, field);
@@ -601,7 +603,9 @@ export function catalogCard(db: Db, collectionId: string, productId: string, now
         field,
         mine: factValue(mine, field),
         catalog: factValue(catalog, field),
-        ...(own ? { linksEntry: { id: own.id, name: own.name, key: catalog[field as KeyField] as string } } : {}),
+        ...(own
+          ? { linksEntry: { id: own.id, name: own.name, key: currentSeedKey(catalog[field as KeyField] as string) } }
+          : {}),
       });
     }
   }

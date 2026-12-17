@@ -167,6 +167,16 @@ describe('a batch from RailTally', () => {
     ]);
   });
 
+  it('stores a retired list key as its replacement (Antigravity review of cc8fc76)', () => {
+    const { db } = catalog();
+    const { id } = keyFor(db);
+    const ok = submitBatch(db, refs, id, { sendId: sid(), items: [create('a', { carTypeKey: 'car_type:boxcar-40' })] });
+    expect(problemsOf(ok)).toEqual([]);
+    const row = db.prepare('SELECT * FROM submissions').get() as Record<string, string>;
+    expect(JSON.parse(row.data as string).carTypeKey).toBe('car_type:boxcar');
+    expect(JSON.parse(row.unlisted as string)).toEqual([]);
+  });
+
   it('checks marks, barcodes, prices, product lines of another maker and repeated refs', () => {
     const { db } = catalog();
     const { id } = keyFor(db);

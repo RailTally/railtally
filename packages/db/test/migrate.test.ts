@@ -225,6 +225,9 @@ describe('runMigrations', () => {
     type.run('tmill', "52' mill gondola", '52 mill gondola', 'car_type:gondola-52-mill');
     type.run('tplug', 'Plug door boxcar', 'plug door boxcar', 'car_type:boxcar-plug-door');
     type.run('tmine', "50' reefer", '50 reefer', null);
+    // A seed entry you edited is yours (Codex review of cc8fc76): no length from its old name.
+    type.run('t60', '60ft auto parts boxcar', '60ft auto parts boxcar', 'car_type:boxcar-60');
+    sql.prepare("update reference_values set user_modified = 1 where id = 't60'").run();
     const item = sql.prepare(
       "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, tracking_mode, custom_fields) values (?, 'c1', 0, 0, 'rolling_stock', 'owned', 0, 'unit', '{}')",
     );
@@ -235,6 +238,7 @@ describe('runMigrations', () => {
       ['mill', 'tmill', null],
       ['plug', 'tplug', null],
       ['mine', 'tmine', null],
+      ['edited', 't60', null],
     ] as const) {
       item.run(id);
       eq.run(id, typeId, length);
@@ -242,6 +246,7 @@ describe('runMigrations', () => {
     runMigrations(db, { backupDir: join(dir, 'backups') });
     expect(sql.prepare('select item_id as i, length_scale_ft as l from item_equipment order by item_id').all()).toEqual(
       [
+        { i: 'edited', l: null },
         { i: 'empty40', l: 40 },
         { i: 'mill', l: 52 },
         { i: 'mine', l: null },

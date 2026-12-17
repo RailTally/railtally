@@ -562,7 +562,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   flatcar and 65' mill gondola sub-types are gone; "86' high-cube boxcar" is now "High-cube
   boxcar" and "52' mill gondola" is "Mill gondola". Cars that had one were moved to the main
   type (or the renamed one) and given that length, only where Length was empty. The old names
-  still find the new entries (import, search). Sub-types you made yourself are untouched.
+  still find the new entries (import, search). Sub-types you made yourself, or starter ones you
+  edited, are untouched.
 - **Since:** 0.4.1
 - **Screenshots:** item form with both dropdowns; Lists page with sub-types.
 

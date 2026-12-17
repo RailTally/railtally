@@ -276,7 +276,7 @@ function rowByKey(db: Db, collectionId: string, def: KindDef, key: string): RefR
 }
 
 /**
- * Folds each retired seed entry this collection still has into its replacement, the same merge
+ * Folds each retired seed entry this collection still has, untouched, into its replacement, the same merge
  * a person does on the Lists page: items and catalog entries move to the replacement and the old
  * names become its other names. Done once: the merged-away entry is skipped from then on.
  */
@@ -286,7 +286,8 @@ function retireEntries(db: Db, ctx: { collectionId: string; actor: Actor }, repo
     if (!kind) continue;
     const def = kindDef(kind);
     const loser = rowByKey(db, ctx.collectionId, def, key);
-    if (!loser || loser.deletedAt !== null || loser.mergedIntoId !== null) continue;
+    // An entry you edited or adopted is yours: it stays as it is (Codex review of cc8fc76).
+    if (!loser || loser.deletedAt !== null || loser.mergedIntoId !== null || loser.userModified) continue;
     const winner = liveByKey(db, ctx.collectionId, kind, into);
     if (!winner || winner.id === loser.id) continue;
     try {

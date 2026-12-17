@@ -3,16 +3,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { roadNameSuccessions } from '@railtally/db/schema';
+import { itemEquipment, roadNameSuccessions } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   applySeed,
+  createItem,
   getReference,
   listReference,
   resolveReference,
   SEED_FILE_ORDER,
   type SeedSet,
   SUCCESSIONS_FILE,
+  updateReference,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -127,5 +130,54 @@ describe('bundled seed data', { timeout: 60_000 }, () => {
     applySeed(db, collectionId, bundledSeed());
     const again = applySeed(db, collectionId, { ...bundledSeed(), version: 'bundled-2' });
     expect(again).toMatchObject({ created: 0, updated: 0, adopted: 0, problems: [] });
+  });
+
+  // Car sub-types became styles on 2026-12-17 (seed/retired.ts; Codex review of cc8fc76).
+  const OLD_NAMES: Record<string, string[]> = {
+    Boxcar: ["40' boxcar", '40 ft boxcar', "40' box car", "50' boxcar", '50 ft boxcar', "60' box car"],
+    Flatcar: ["40' flatcar", "40' flat car", "89' flatcar", "89' flat car"],
+    'Mill gondola': ["52' mill gondola", "52' gondola", "65' mill gondola", "65' gondola", 'Mill gondola'],
+    'High-cube boxcar': ["86' high-cube boxcar", "86' boxcar", 'Hi-cube boxcar'],
+  };
+  const expectOldNamesFound = (db: ReturnType<typeof setup>['db'], collectionId: string) => {
+    for (const [now, names] of Object.entries(OLD_NAMES))
+      for (const name of names)
+        expect([name, resolveReference(db, collectionId, 'car_type', name)?.name]).toEqual([name, now]);
+  };
+
+  it('finds the retired car sub-types by their old names on a new install', () => {
+    const { db, collectionId } = setup();
+    applySeed(db, collectionId, bundledSeed());
+    expectOldNamesFound(db, collectionId);
+  });
+
+  it('upgrades a 0.9.3 car type list: old entries folded in, edited ones kept, old names still found', () => {
+    const { db, ctx, collectionId } = setup();
+    const old = readFileSync(
+      fileURLToPath(new URL('../../../test-fixtures/seed/car_type-0.9.3.csv', import.meta.url)),
+      'utf8',
+    );
+    const seed = bundledSeed();
+    applySeed(db, collectionId, { version: '0.9.3', files: { ...seed.files, 'lists/car_type.csv': old } });
+    const ref = (name: string) => {
+      const r = resolveReference(db, collectionId, 'car_type', name);
+      if (!r) throw new Error(`no ${name}`);
+      return r;
+    };
+    const fifty = createItem(db, ctx, { category: 'rolling_stock', equipment: { carTypeId: ref("50' boxcar").id } });
+    // Your own edit to a seed sub-type makes it yours: never folded away.
+    const sixty = ref("60' boxcar");
+    updateReference(db, ctx, 'car_type', sixty.id, { version: sixty.version, name: '60ft auto parts boxcar' });
+    const mine = createItem(db, ctx, { category: 'rolling_stock', equipment: { carTypeId: sixty.id } });
+
+    const report = applySeed(db, collectionId, seed);
+    expect(report.problems).toEqual([]);
+    expect(report.retired).toBe(5);
+    const typeOf = (id: string) => db.select().from(itemEquipment).where(eq(itemEquipment.itemId, id)).get()?.carTypeId;
+    expect(typeOf(fifty.id)).toBe(ref('Boxcar').id);
+    expect(typeOf(mine.id)).toBe(sixty.id);
+    expect(ref('60ft auto parts boxcar').parentId).toBe(ref('Boxcar').id);
+    expect(ref('Boxcar').userModified).toBe(false);
+    expectOldNamesFound(db, collectionId);
   });
 });

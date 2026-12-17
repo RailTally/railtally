@@ -1,5 +1,5 @@
 global_key,name,aliases,code,aar_code,jmri_type,parent
-car_type:boxcar,Boxcar,Box car|40' boxcar|50' boxcar|60' boxcar,XM,XM,Boxcar,
+car_type:boxcar,Boxcar,Box car|40' boxcar|40 ft boxcar|40' box car|50' boxcar|50 ft boxcar|50' box car|60' boxcar|60 ft boxcar|60' box car,XM,XM,Boxcar,
 car_type:insulated-boxcar,Insulated boxcar,RBL,RB,RB,,
 car_type:reefer-ice,Refrigerator car (ice bunker),ReeferIce|Ice reefer|Reefer,RS,RS,ReeferIce,
 car_type:reefer-mechanical,Refrigerator car (mechanical),ReefMech|Mechanical reefer,RP,RP,ReefMech,
@@ -7,7 +7,7 @@ car_type:covered-hopper,Covered hopper,HopChem|HopCmnt|HopGrain|HopSand,LO,LO,,
 car_type:open-hopper,Open hopper,Hopper|Coal hopper|HopCoal|HopCoal-Ety,HT,HT,Hopper,
 car_type:ore-car,Ore car,Ore jenny,,,,
 car_type:gondola,Gondola,Gon-scrap,GB,GB,Gondola,
-car_type:flatcar,Flatcar,Flat car|Flat|40' flatcar|89' flatcar,FM,FM,Flatcar,
+car_type:flatcar,Flatcar,Flat car|Flat|40' flatcar|40' flat car|89' flatcar|89' flat car,FM,FM,Flatcar,
 car_type:bulkhead-flat,Bulkhead flatcar,FlatBulkHead|Bulkhead flat|FlatBHPaper|FlatBHWood,,,FlatBulkHead,
 car_type:centerbeam-flat,Centerbeam flatcar,Centerbeam,,,,
 car_type:autorack,Autorack,Auto rack|Auto carrier,,,,
@@ -43,7 +43,7 @@ car_type:covered-hopper-pd,Pressure differential covered hopper,PD hopper|Pressu
 car_type:open-hopper-2-bay,2-bay open hopper,Twin hopper|Two-bay hopper,,,,car_type:open-hopper
 car_type:open-hopper-3-bay,3-bay open hopper,Three-bay hopper,,,,car_type:open-hopper
 car_type:open-hopper-4-bay,4-bay open hopper,Quad hopper|Four-bay hopper,,,,car_type:open-hopper
-car_type:gondola-52-mill,Mill gondola,52' mill gondola|65' mill gondola|52' gondola|65' gondola,,,,car_type:gondola
+car_type:gondola-52-mill,Mill gondola,52' mill gondola|52' gondola|65' mill gondola|65' gondola,,,,car_type:gondola
 car_type:gondola-bathtub,Bathtub coal gondola,Bathtub gondola|Rotary coal gondola,,,,car_type:gondola
 car_type:flatcar-depressed-center,Depressed-center flatcar,Depressed center flat,,,,car_type:flatcar
 car_type:tank-car-single-dome,Single-dome tank car,Single dome tank car,,,,car_type:tank-car

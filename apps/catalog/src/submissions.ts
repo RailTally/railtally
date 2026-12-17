@@ -293,6 +293,8 @@ export function checkFacts(
       unlisted.push({ field, text: key });
       continue;
     }
+    // Stored by the entry's own key: a retired key (core seed/retired.ts) becomes its replacement.
+    facts[field] = entry.key;
     // A maker suggested by name is checked against its lines once the reviewer picks it.
     if (entry.manufacturer && facts.manufacturerKey && entry.manufacturer !== facts.manufacturerKey)
       problems.push(`${field} "${key}" belongs to another manufacturer`);
