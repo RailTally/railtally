@@ -35,6 +35,11 @@ export interface BoxScan {
   setScanning: (on: boolean) => void;
   scanned: (code: string) => Promise<void>;
   forget: () => void;
+  /**
+   * The form's fields now come from elsewhere (a catalog entry was picked): the guess is no longer
+   * taken back by a new scan or Don't keep (Antigravity review of 2911f93).
+   */
+  keepFields: () => void;
 }
 
 export function useBoxScan({
@@ -141,7 +146,12 @@ export function useBoxScan({
     }
   };
 
-  return { boxBarcode, guessed, scanning, setScanning, scanned, forget };
+  const keepFields = () => {
+    applied.current = null;
+    setGuessed(false);
+  };
+
+  return { boxBarcode, guessed, scanning, setScanning, scanned, forget, keepFields };
 }
 
 /** The Scan a box button. */

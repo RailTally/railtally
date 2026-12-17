@@ -508,6 +508,8 @@ function ItemForm(props: {
   const picking = useRef<string | null>(null);
   const pickProduct = (prod: ProductView) => {
     setLinked(prod);
+    // The picked entry's fields replace any barcode guess: Don't keep must not clear them.
+    scan.keepFields();
     // It moves to "your name" (clear it there to use the product's). Picking another while one
     // is picked keeps the item's own name, not the dropped product's (Codex reviews).
     if (item && !item.productId) {

@@ -42,7 +42,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Attachments } from '../components/Attachments.tsx';
 import { BoxBarcode } from '../components/BoxBarcode.tsx';
-import { CatalogCard } from '../components/CatalogCard.tsx';
+import { CatalogCard, type CatalogCardView } from '../components/CatalogCard.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
 import { ItemMounts, mountActions, useItemMounts } from '../components/ItemMounts.tsx';
 import { useItemOwners } from '../components/ItemOwners.tsx';
@@ -203,9 +203,25 @@ export function ItemDetailPage() {
   const [mountPick, setMountPick] = useState<'cars' | 'loads' | null>(null);
   // A draft with a scanned box (Show mode purchases, 2026-12-17): ticked, approving also confirms
   // the barcode as the product's and opens the Send dialog. Off until ticked: the tick is the
-  // user's confirmation (CLAUDE.md 3.5). `sendNow`: approved that way, open the dialog once.
-  const [sendOnApprove, setSendOnApprove] = useState(false);
-  const [sendNow, setSendNow] = useState(false);
+  // user's confirmation (CLAUDE.md 3.5), so it holds the exact item, product and code it was given
+  // for: another item's page never inherits it (Codex adversarial review of 2911f93). `sendNow`:
+  // the item approved that way, whose Send dialog opens once.
+  const [sendOnApprove, setSendOnApprove] = useState<string | null>(null);
+  const [sendNow, setSendNow] = useState<string | null>(null);
+  const [approving, setApproving] = useState(false);
+  const draftData = item.data;
+  const approveSendKey = draftData ? `${draftData.id}|${draftData.productId}|${draftData.boxBarcode}` : null;
+  // Whether the product could be sent now (the item page's catalog card says the same).
+  const sendCard = useQuery({
+    queryKey: [collectionId, 'product', draftData?.productId, 'catalog'],
+    queryFn: () => api<CatalogCardView>(inCollection(collectionId, `/products/${draftData?.productId}/catalog`)),
+    enabled:
+      draftData?.status === 'draft' &&
+      !!draftData.boxBarcode &&
+      !!draftData.productId &&
+      !!settings.data?.install.catalogLookup &&
+      !!settings.data?.install.catalogSubmit,
+  });
 
   // The item's own name, or its product's once that has loaded. A product that failed to load
   // doesn't hold the title back: the page shows the item without it.
@@ -230,7 +246,18 @@ export function ItemDetailPage() {
   // A draft (from a show, Claude or an import) becomes part of the collection.
   const install = settings.data.install;
   // Only for a product of your own (the catalog's are already there), with both catalog switches on.
+  const sendable = sendCard.data;
+  // Not for a set or counted track, whose page has no box barcode panel to confirm it on later
+  // (Antigravity review of 2911f93), nor a product the catalog already has (Link instead).
   const canSendOnApprove =
+    !!sendable &&
+    sendable.source === 'local' &&
+    sendable.state === 'none' &&
+    sendable.submitOn &&
+    !!sendable.check?.ok &&
+    !sendable.lookup?.productId &&
+    i.role !== 'pack' &&
+    i.trackingMode !== 'lot' &&
     i.status === 'draft' &&
     role !== 'viewer' &&
     !i.deletedAt &&
@@ -240,6 +267,9 @@ export function ItemDetailPage() {
     !!install.catalogLookup &&
     !!install.catalogSubmit;
   const approveDraft = async (to: 'owned' | 'preordered' | 'wishlist') => {
+    // One approval at a time: a second click would send the old version and fail (Antigravity).
+    if (approving) return;
+    setApproving(true);
     try {
       await api(inCollection(collectionId, `/items/${i.id}/status`), {
         method: 'POST',
@@ -247,12 +277,13 @@ export function ItemDetailPage() {
       });
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('detail.approveFailed') });
+      setApproving(false);
       return;
     }
-    if (canSendOnApprove && sendOnApprove) {
+    if (canSendOnApprove && sendOnApprove !== null && sendOnApprove === approveSendKey) {
       try {
         await api(inCollection(collectionId, `/items/${i.id}/confirm-box-barcode`), { method: 'POST' });
-        setSendNow(true);
+        setSendNow(i.id);
       } catch (err) {
         // Approved; the barcode still waits on the item, so there's nothing to send yet.
         notifications.show({
@@ -263,7 +294,11 @@ export function ItemDetailPage() {
         });
       }
     }
-    await refresh();
+    try {
+      await refresh();
+    } finally {
+      setApproving(false);
+    }
   };
   const isSet = i.role === 'pack';
   const isRolling = !isSet && (i.category === 'locomotive' || i.category === 'rolling_stock');
@@ -341,7 +376,7 @@ export function ItemDetailPage() {
           <Group gap="xs">
             {i.status === 'draft' && role !== 'viewer' && (
               <Button.Group>
-                <Button leftSection={<IconCheck size={16} />} onClick={() => approveDraft('owned')}>
+                <Button leftSection={<IconCheck size={16} />} loading={approving} onClick={() => approveDraft('owned')}>
                   {t('detail.approveOwned')}
                 </Button>
                 <Menu position="bottom-end">
@@ -421,8 +456,8 @@ export function ItemDetailPage() {
           <Checkbox
             label={t('form.contribute')}
             description={t('detail.contributeOnApprove', { code: i.boxBarcode })}
-            checked={sendOnApprove}
-            onChange={(e) => setSendOnApprove(e.currentTarget.checked)}
+            checked={sendOnApprove !== null && sendOnApprove === approveSendKey}
+            onChange={(e) => setSendOnApprove(e.currentTarget.checked ? approveSendKey : null)}
           />
         </Alert>
       )}
@@ -655,9 +690,9 @@ export function ItemDetailPage() {
           product={p}
           canEdit={role !== 'viewer' && !i.deletedAt}
           roadName={road}
-          offerSend={offerSend || sendNow}
+          offerSend={offerSend || sendNow === i.id}
           onOfferShown={() => {
-            setSendNow(false);
+            setSendNow(null);
             if (offerSend) navigate(routeLocation.pathname, { replace: true, state: null });
           }}
         />

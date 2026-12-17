@@ -126,6 +126,9 @@ export function QuickItemModal({
       if (patch.manufacturerId !== undefined) {
         setManufacturerId(patch.manufacturerId);
         setProductLineId(null);
+        // As when the maker is picked by hand: a track system from another maker no longer fits.
+        if (trackSystems.data?.find((ts) => ts.id === trackSystemId)?.manufacturerId !== patch.manufacturerId)
+          setTrackSystemId(null);
       }
       if (patch.scaleId !== undefined) setScaleId(patch.scaleId);
       if (patch.catalogNumber !== undefined) setCatalogNumber(patch.catalogNumber);
@@ -176,6 +179,7 @@ export function QuickItemModal({
 
   const pick = (prod: ProductView) => {
     setPicked(prod);
+    scan.keepFields();
     setCategory(prod.category as Category);
     setName(prod.name);
     setManufacturerId(prod.manufacturerId);

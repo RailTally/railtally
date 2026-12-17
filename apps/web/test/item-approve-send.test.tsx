@@ -4,7 +4,7 @@
 // Ticked, approving confirms the barcode and opens the Send dialog; unticked, it only approves.
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { Route, Routes } from 'react-router';
+import { Link, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ItemDetailPage } from '../src/pages/ItemDetailPage.tsx';
 import { renderApp } from './render.tsx';
@@ -62,7 +62,12 @@ const CARD = {
   submitterName: null,
 };
 
-function serve(install: { catalogLookup: boolean; catalogSubmit: boolean }, confirmOk = true) {
+function serve(
+  install: { catalogLookup: boolean; catalogSubmit: boolean },
+  confirmOk = true,
+  card: object = CARD,
+  itemExtra: object = {},
+) {
   const posts: string[] = [];
   let status = 'draft';
   vi.stubGlobal(
@@ -76,7 +81,7 @@ function serve(install: { catalogLookup: boolean; catalogSubmit: boolean }, conf
         }
         if (url.endsWith('/confirm-box-barcode'))
           return confirmOk ? json({}) : json({ error: 'validation_failed', message: 'Not a barcode' }, 400);
-        if (url.endsWith('/catalog/check')) return json(CARD);
+        if (url.endsWith('/catalog/check')) return json(card);
         return json({});
       }
       if (url.includes('/settings'))
@@ -86,9 +91,10 @@ function serve(install: { catalogLookup: boolean; catalogSubmit: boolean }, conf
           install: { onlineLookup: false, updateCheck: false, ...install },
         });
       if (url.endsWith('/api/collections')) return json({ collections: [{ id: 'c1', name: 'Mine', role: 'owner' }] });
-      if (url.endsWith('/items/i1')) return json({ ...ITEM, status });
-      if (url.endsWith('/products/p1')) return json(PRODUCT);
-      if (url.endsWith('/products/p1/catalog')) return json(CARD);
+      if (url.endsWith('/items/i1')) return json({ ...ITEM, ...itemExtra, status });
+      if (url.endsWith('/items/i2')) return json({ ...ITEM, id: 'i2', productId: 'p2', boxBarcode: '022899000001' });
+      if (url.endsWith('/products/p1') || url.endsWith('/products/p2')) return json(PRODUCT);
+      if (url.endsWith('/products/p1/catalog') || url.endsWith('/products/p2/catalog')) return json(card);
       if (url.endsWith('/catalog/preview'))
         return json({ items: [{ ref: 'p1', facts: { name: 'Covered hopper' } }], refs: { p1: 'p1' }, withheld: {} });
       if (url.includes('/loads-going-along')) return json({ loads: [] });
@@ -97,9 +103,12 @@ function serve(install: { catalogLookup: boolean; catalogSubmit: boolean }, conf
     }),
   );
   renderApp(
-    <Routes>
-      <Route path="/c/:collectionId/items/:itemId" element={<ItemDetailPage />} />
-    </Routes>,
+    <>
+      <Link to="/c/c1/items/i2">Next draft</Link>
+      <Routes>
+        <Route path="/c/:collectionId/items/:itemId" element={<ItemDetailPage />} />
+      </Routes>
+    </>,
     '/c/c1/items/i1',
   );
   return posts;
@@ -135,6 +144,52 @@ describe('Approving a draft with a scanned box', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approve as owned' }));
     expect(await screen.findByText(/couldn't be confirmed \(Not a barcode\)/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  }, 30_000);
+
+  it("another draft's page doesn't inherit the tick (Codex adversarial review of 2911f93)", async () => {
+    const posts = serve({ catalogLookup: true, catalogSubmit: true });
+    fireEvent.click(await screen.findByLabelText(SEND));
+    fireEvent.click(screen.getByRole('link', { name: 'Next draft' }));
+    await screen.findByText(/022899000001/);
+    const send = (await screen.findByLabelText(SEND)) as HTMLInputElement;
+    expect(send.checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Approve as owned' }));
+    await waitFor(() => expect(posts.some((u) => u.endsWith('/items/i2/status'))).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(posts.some((u) => u.endsWith('/confirm-box-barcode'))).toBe(false);
+  }, 30_000);
+
+  it('is not offered for a product already sent to the catalog', async () => {
+    serve({ catalogLookup: true, catalogSubmit: true }, true, { ...CARD, state: 'submitted' });
+    await screen.findByRole('button', { name: 'Approve as owned' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByLabelText(SEND)).toBeNull();
+  });
+
+  it('is not offered for a set or counted track, nor a product the catalog has (Antigravity, 2911f93)', async () => {
+    serve({ catalogLookup: true, catalogSubmit: true }, true, CARD, { trackingMode: 'lot' });
+    await screen.findByRole('button', { name: 'Approve as owned' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByLabelText(SEND)).toBeNull();
+  });
+
+  it('is not offered when the catalog already has the product', async () => {
+    serve({ catalogLookup: true, catalogSubmit: true }, true, {
+      ...CARD,
+      lookup: { productId: 'cat-1', revision: 1, similar: [] },
+    });
+    await screen.findByRole('button', { name: 'Approve as owned' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByLabelText(SEND)).toBeNull();
+  });
+
+  it('approves once on a double click', async () => {
+    const posts = serve({ catalogLookup: true, catalogSubmit: true });
+    const approve = await screen.findByRole('button', { name: 'Approve as owned' });
+    fireEvent.click(approve);
+    fireEvent.click(approve);
+    await screen.findByText('Owned');
+    expect(posts.filter((u) => u.endsWith('/status'))).toHaveLength(1);
   }, 30_000);
 
   it('is not offered unless both catalog switches are on', async () => {
