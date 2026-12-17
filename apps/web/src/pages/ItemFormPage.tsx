@@ -322,7 +322,18 @@ function ItemForm(props: {
   const [boxBarcode, setBoxBarcode] = useState<string | null>(null);
   const [catalogSearchFor, setCatalogSearchFor] = useState<string | null>(null);
   const [guessed, setGuessed] = useState(false);
-  const [contribute, setContribute] = useState(true);
+  // Off until ticked: ticking it is the user saying the scanned code belongs to this product
+  // (CLAUDE.md 3.5: a scan never becomes a product barcode without that; Codex review of c1da3fc).
+  const [contribute, setContribute] = useState(false);
+  // Which scan is current: a lookup for an earlier scan (or one forgotten) must not fill the form.
+  const scanSeq = useRef(0);
+  // What the prefix guess put in the form, so a new scan or Forget takes back what nobody changed.
+  const applied = useRef<{
+    manufacturerId: string | null;
+    scaleId: string | null;
+    scaleWas: string | null;
+    catalogNumber: string;
+  } | null>(null);
   const units = useUnits(collectionId);
   const { t } = useTranslation(['items', 'common']);
   const owners = useItemOwners(collectionId);
@@ -693,15 +704,41 @@ function ItemForm(props: {
   };
 
   const lookupOn = !!settings.data?.install.catalogLookup;
+  // The form as it is now, for a guess that arrives after an await.
+  const pNow = useRef(p);
+  pNow.current = p;
+  /** Takes back what the last prefix guess filled in, where the field still holds the guess. */
+  const takeBackGuess = () => {
+    const was = applied.current;
+    applied.current = null;
+    setGuessed(false);
+    if (!was) return;
+    setP((s) => ({
+      ...s,
+      manufacturerId: was.manufacturerId && s.manufacturerId === was.manufacturerId ? null : s.manufacturerId,
+      scaleId: was.scaleId && s.scaleId === was.scaleId ? was.scaleWas : s.scaleId,
+      catalogNumber: was.catalogNumber && s.catalogNumber === was.catalogNumber ? '' : s.catalogNumber,
+    }));
+  };
+  const forgetScan = () => {
+    scanSeq.current += 1;
+    takeBackGuess();
+    setBoxBarcode(null);
+  };
   /** A box scanned on a new item: the catalog's product for it, or else a maker its prefix suggests. */
   const scanned = async (code: string) => {
+    const seq = ++scanSeq.current;
+    const current = () => seq === scanSeq.current;
     setScanning(false);
+    takeBackGuess();
     setBoxBarcode(code);
-    setGuessed(false);
-    if (!lookupOn) return;
+    // Only a plain 8-14 digit barcode is looked up: a Code 128/39 code with letters is a maker's
+    // code, and the catalog search box would read anything else as a product number.
+    if (!lookupOn || !/^\d{8,14}$/.test(code)) return;
     const q = encodeURIComponent(code);
     try {
       const found = await api<{ items: unknown[] }>(inCollection(collectionId, `/catalog/search?barcode=${q}`));
+      if (!current()) return;
       if (found.items.length > 0) {
         setCatalogSearchFor(code);
         setCatalogOpen(true);
@@ -710,14 +747,25 @@ function ItemForm(props: {
       const { guess } = await api<{ guess: BarcodeGuessAnswer | null }>(
         inCollection(collectionId, `/catalog/barcode-guess?code=${q}`),
       );
-      if (!guess) return;
+      if (!guess || !current()) return;
       // Only empty fields (and the collection's default scale, which nobody picked).
-      setP((s) => ({
+      const s = pNow.current;
+      const next = {
         ...s,
         manufacturerId: s.manufacturerId ?? guess.manufacturerId,
         scaleId: guess.scaleId && (!s.scaleId || s.scaleId === props.defaultScale) ? guess.scaleId : s.scaleId,
         catalogNumber: s.catalogNumber.trim() ? s.catalogNumber : (guess.productNumber ?? ''),
-      }));
+      };
+      const filled = {
+        manufacturerId: next.manufacturerId !== s.manufacturerId ? next.manufacturerId : null,
+        scaleId: next.scaleId !== s.scaleId ? next.scaleId : null,
+        scaleWas: s.scaleId,
+        catalogNumber: next.catalogNumber !== s.catalogNumber ? next.catalogNumber : '',
+      };
+      // Nothing filled in (every field already had a value): no "guessed" note either.
+      if (!filled.manufacturerId && !filled.scaleId && !filled.catalogNumber) return;
+      applied.current = filled;
+      setP(next);
       setGuessed(true);
     } catch {
       // The catalog didn't answer: the scan is still kept as the box barcode.
@@ -725,7 +773,8 @@ function ItemForm(props: {
   };
   // Sending needs both catalog switches (an administrator's), a product this item makes, and the
   // scanned code to send with it.
-  const canContribute = !item && !!boxBarcode && lookupOn && !!settings.data?.install.catalogSubmit && !linked;
+  // Counted track keeps no box barcode (the Track page holds its packs), so it never scans.
+  const canContribute = !item && !lot && !!boxBarcode && lookupOn && !!settings.data?.install.catalogSubmit && !linked;
 
   const save = async () => {
     // A box holding a value that isn't valid yet: go to it, as for any other error (P1).
@@ -777,7 +826,7 @@ function ItemForm(props: {
             ...(productId ? { productId } : { category, name: blankToNull(f.name) ?? blankToNull(p.productName) }),
             status: lot ? 'owned' : f.status,
             trackingMode,
-            ...(boxBarcode ? { boxBarcode } : {}),
+            ...(boxBarcode && !lot ? { boxBarcode } : {}),
             ...detailBody(false),
           },
         });
@@ -796,13 +845,23 @@ function ItemForm(props: {
           // "Send to the community catalog": the scan becomes the new product's barcode (you're
           // holding the box), then the item page opens the Send dialog, which shows what goes.
           const offerSend = canContribute && contribute && !!productId && !linked && created.status !== 'draft';
+          let sendNow = offerSend;
           if (offerSend) {
-            await api(inCollection(collectionId, `/items/${created.id}/confirm-box-barcode`), { method: 'POST' }).catch(
-              () => undefined,
-            );
+            try {
+              await api(inCollection(collectionId, `/items/${created.id}/confirm-box-barcode`), { method: 'POST' });
+            } catch (err) {
+              // The item is saved; its barcode still waits on it, so there's nothing to send yet.
+              sendNow = false;
+              notifications.show({
+                color: 'red',
+                message: t('form.barcodeNotConfirmed', {
+                  reason: err instanceof ApiError ? err.message : t('form.saveFailed'),
+                }),
+              });
+            }
           }
           unsaved.allowLeave();
-          navigate(`${itemsPath}/${created.id}`, offerSend ? { state: { offerSend: true } } : undefined);
+          navigate(`${itemsPath}/${created.id}`, sendNow ? { state: { offerSend: true } } : undefined);
         }
         return;
       }
@@ -931,7 +990,7 @@ function ItemForm(props: {
           )}
           {canPickProduct && !linked && (!item || settings.data?.install.catalogLookup) && (
             <Group justify="flex-end" gap="xs">
-              {!item && (
+              {!item && !lot && (
                 <Button
                   size="xs"
                   variant="light"
@@ -956,7 +1015,7 @@ function ItemForm(props: {
               )}
             </Group>
           )}
-          {!item && boxBarcode && (
+          {!item && !lot && boxBarcode && (
             <Alert color="brass" variant="light" icon={<IconBarcode size={18} />}>
               <Stack gap={6}>
                 <Text size="sm">{t('form.boxScanned', { code: boxBarcode })}</Text>
@@ -970,14 +1029,7 @@ function ItemForm(props: {
                   />
                 )}
                 <Group>
-                  <Button
-                    size="xs"
-                    variant="subtle"
-                    onClick={() => {
-                      setBoxBarcode(null);
-                      setGuessed(false);
-                    }}
-                  >
+                  <Button size="xs" variant="subtle" onClick={forgetScan}>
                     {t('form.forgetScan')}
                   </Button>
                 </Group>

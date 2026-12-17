@@ -313,7 +313,7 @@ export function BarcodeScanner({
             onChange={(e) => setTyped(e.currentTarget.value)}
             style={{ flex: 1 }}
           />
-          <Button disabled={digits.length < 8} onClick={() => onDetected(digits)}>
+          <Button disabled={digits.length < 8} onClick={() => onDetected(digits.slice(0, 40))}>
             {t('scanner.use')}
           </Button>
         </Group>

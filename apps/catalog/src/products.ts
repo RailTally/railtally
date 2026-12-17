@@ -275,6 +275,9 @@ export function searchProducts(db: CatalogDb, input: SearchInput): CatalogProduc
       'CASE WHEN p.catalog_number_norm = ? THEN 0 ELSE 1 END, length(p.catalog_number_norm), p.catalog_number_norm';
     orderParams.push(catalog);
   }
+  // A barcode with letters or no digits matches nothing, rather than an unrelated code's digits
+  // or (with the filter left out) every product (Codex review of c1da3fc).
+  if (input.barcode?.trim() && (/\p{L}/u.test(input.barcode) || !normalizeBarcode(input.barcode))) return [];
   const barcode = normalizeBarcode(input.barcode);
   if (barcode) {
     where.push('p.id IN (SELECT product_id FROM product_identifiers WHERE value_norm = ?)');

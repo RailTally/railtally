@@ -166,6 +166,9 @@ describe('manufacturer upload', () => {
       },
     ]);
     expect(searchProducts(db, { barcode: '036000291452' }).map((p) => p.id)).toEqual([hopper?.id]);
+    // A Code 128/39 scan: letters or no digits match no barcode, not every product (Codex, c1da3fc).
+    expect(searchProducts(db, { barcode: 'AB-036000291452' })).toEqual([]);
+    expect(searchProducts(db, { barcode: 'ABC' })).toEqual([]);
     expect(searchProducts(db, { q: 'cn hopper 378219' }).map((p) => p.roadNumber)).toEqual(['378219']);
     expect(searchProducts(db, { catalog: '20 000' })[0]).toMatchObject({ category: 'track', piecesPerPack: 4 });
   });

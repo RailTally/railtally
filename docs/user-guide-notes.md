@@ -1377,11 +1377,14 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   the community catalog**. The scanned code is saved on the item as its box barcode (to confirm on
   the item page, as any scan). If the catalog has the barcode, its search opens with the results;
   otherwise the guess fills the maker, scale (when the maker makes only one) and product number.
-  **Don't keep this barcode** drops it.
-- **Send to the community catalog after saving (0.9.2):** shown under the scanned code, ticked
-  by default, when an administrator has turned on both community catalog switches and the item
-  makes a new product of your own. Saving then confirms the scanned code as the product's barcode
-  (you're holding the box) and opens the item page with the Send dialog, which shows exactly what
+  **Don't keep this barcode** drops it, and takes back what its guess filled in (fields you
+  changed stay). Scanning again replaces the old scan and its guess the same way. A code with
+  letters (Code 128 or Code 39), or any code other than 8 to 14 digits, is kept but not looked
+  up. Counted track has no Scan a box (its packs keep no box barcode).
+- **Confirm this barcode and send the product to the community catalog (0.9.2):** shown under
+  the scanned code, not ticked, when an administrator has turned on both community catalog
+  switches and the item makes a new product of your own. Ticking it is how you say the code
+  belongs to this product: saving then confirms it as the product's barcode and opens the item page with the Send dialog, which shows exactly what
   goes; nothing is sent until you press **Send**, and closing it sends nothing. It doesn't open
   when the catalog already has the product (the card offers **Link** instead), when the product
   can't be sent yet (the card says why), or for drafts.

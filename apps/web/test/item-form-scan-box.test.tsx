@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // Scan a box on a new item (the maintainer, 2026-12-16): a code nobody knows fills the maker and
 // product number its prefix suggests, the code is saved on the item as its box barcode, and with
-// both catalog switches on, "Send this product to the community catalog" (on by default) confirms
-// the barcode and opens the item page ready to send.
+// both catalog switches on, ticking "Confirm this barcode and send..." (off by default: ticking it
+// is the user's confirmation, Codex review of c1da3fc) confirms the barcode and opens the item page
+// ready to send.
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
@@ -15,7 +16,13 @@ const json = (data: unknown, status = 200) =>
 
 afterEach(() => vi.unstubAllGlobals());
 
-function stub(install: { catalogLookup: boolean; catalogSubmit: boolean }, catalogHits: unknown[] = []) {
+const SEND = 'Confirm this barcode and send the product to the community catalog';
+
+function stub(
+  install: { catalogLookup: boolean; catalogSubmit: boolean },
+  catalogHits: unknown[] = [],
+  opts: { numbers?: Record<string, string | null>; hold?: Record<string, Promise<void>> } = {},
+) {
   const posts: { url: string; body: Record<string, unknown> | null }[] = [];
   const asked: string[] = [];
   vi.stubGlobal(
@@ -27,12 +34,16 @@ function stub(install: { catalogLookup: boolean; catalogSubmit: boolean }, catal
         if (url.endsWith('/items')) return json({ id: 'i1', version: 1, status: 'owned' });
         return json({});
       }
+      const code =
+        new URL(url, 'http://x').searchParams.get('barcode') ?? new URL(url, 'http://x').searchParams.get('code');
+      const held = code ? opts.hold?.[code] : undefined;
       if (url.includes('/catalog/search')) {
         asked.push(url);
-        return json({ items: catalogHits });
+        return (held ?? Promise.resolve()).then(() => json({ items: catalogHits }));
       }
       if (url.includes('/catalog/barcode-guess')) {
         asked.push(url);
+        const productNumber = code && opts.numbers && code in opts.numbers ? opts.numbers[code] : '13605';
         return json({
           guess: {
             prefix: '0022899',
@@ -40,7 +51,7 @@ function stub(install: { catalogLookup: boolean; catalogSubmit: boolean }, catal
             manufacturerName: 'Bachmann',
             scaleId: null,
             scaleName: null,
-            productNumber: '13605',
+            productNumber,
           },
         });
       }
@@ -78,8 +89,9 @@ describe('Scan a box on a new item', () => {
     await screen.findByText(/guessed from the barcode/);
     expect((screen.getByLabelText(/Product number/) as HTMLInputElement).value).toBe('13605');
     expect(asked[0]).toContain('/catalog/search?barcode=022899136059');
-    const send = screen.getByLabelText('Send this product to the community catalog after saving') as HTMLInputElement;
-    expect(send.checked).toBe(true);
+    const send = screen.getByLabelText(SEND) as HTMLInputElement;
+    expect(send.checked).toBe(false);
+    fireEvent.click(send);
     fireEvent.click(screen.getByRole('button', { name: /Save|Add item/ }));
     await screen.findByText('Item page');
     expect(posts.find((p) => p.url.endsWith('/products'))?.body).toMatchObject({
@@ -94,12 +106,64 @@ describe('Scan a box on a new item', () => {
     const { posts } = stub({ catalogLookup: true, catalogSubmit: false });
     await scan('022899136059');
     await screen.findByText(/guessed from the barcode/);
-    expect(screen.queryByLabelText('Send this product to the community catalog after saving')).toBeNull();
+    expect(screen.queryByLabelText(SEND)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Save|Add item/ }));
     await screen.findByText('Item page');
     expect(posts.find((p) => p.url.endsWith('/items'))?.body).toMatchObject({ boxBarcode: '022899136059' });
     expect(posts.some((p) => p.url.includes('confirm-box-barcode'))).toBe(false);
   });
+
+  it('leaves the barcode unconfirmed unless the box is ticked', async () => {
+    const { posts } = stub({ catalogLookup: true, catalogSubmit: true });
+    await scan('022899136059');
+    await screen.findByText(/guessed from the barcode/);
+    fireEvent.click(screen.getByRole('button', { name: /Save|Add item/ }));
+    await screen.findByText('Item page');
+    expect(posts.find((p) => p.url.endsWith('/items'))?.body).toMatchObject({ boxBarcode: '022899136059' });
+    expect(posts.some((p) => p.url.includes('confirm-box-barcode'))).toBe(false);
+  });
+
+  it("takes back a guess on Don't keep and on a new scan, keeping what you typed", async () => {
+    stub({ catalogLookup: true, catalogSubmit: false }, [], {
+      numbers: { '022899136059': '13605', '022899000001': null },
+    });
+    const number = async () => (screen.getByLabelText(/Product number/) as HTMLInputElement).value;
+    await scan('022899136059');
+    await screen.findByText(/guessed from the barcode/);
+    expect(await number()).toBe('13605');
+    fireEvent.click(screen.getByRole('button', { name: "Don't keep this barcode" }));
+    await waitFor(async () => expect(await number()).toBe(''));
+
+    await scan('022899136059');
+    await waitFor(async () => expect(await number()).toBe('13605'));
+    await scan('022899000001');
+    await screen.findByText(/Box barcode 022899000001/);
+    await waitFor(async () => expect(await number()).toBe(''));
+
+    fireEvent.change(screen.getByLabelText(/Product number/), { target: { value: '99' } });
+    await scan('022899136059');
+    await screen.findByText(/Box barcode 022899136059/);
+    fireEvent.click(screen.getByRole('button', { name: "Don't keep this barcode" }));
+    expect(await number()).toBe('99');
+  }, 30_000);
+
+  it('ignores the answer for an earlier scan', async () => {
+    let release = () => {};
+    const slow = new Promise<void>((r) => {
+      release = r;
+    });
+    stub({ catalogLookup: true, catalogSubmit: false }, [], {
+      numbers: { '022899136059': '13605', '022899000001': '777' },
+      hold: { '022899136059': slow },
+    });
+    await scan('022899136059');
+    await scan('022899000001');
+    await waitFor(() => expect((screen.getByLabelText(/Product number/) as HTMLInputElement).value).toBe('777'));
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect((screen.getByLabelText(/Product number/) as HTMLInputElement).value).toBe('777');
+    expect(screen.getByText(/Box barcode 022899000001/)).toBeTruthy();
+  }, 30_000);
 
   it('opens the catalog search when the catalog knows the barcode', async () => {
     const hit = {

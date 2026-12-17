@@ -59,6 +59,11 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
     if (!input.catalog?.trim() && !input.barcode?.trim() && !(input.q && input.q.trim().length >= 2)) {
       return c.json({ error: 'validation_failed', ...say('server.catalog.typeSomething') }, 400);
     }
+    // A barcode with letters (a Code 128/39 scan) or no digits matches no barcode: the catalog
+    // keys barcodes on their digits, so asking would match an unrelated one or every product
+    // (Codex review of c1da3fc).
+    const barcode = input.barcode?.trim();
+    if (barcode && (/\p{L}/u.test(barcode) || !/\d/.test(barcode))) return c.json({ items: [] });
     try {
       // The catalog filters by category before its limit; an older catalog ignores it, so the
       // answers are filtered here too (Codex review of 96327cd).

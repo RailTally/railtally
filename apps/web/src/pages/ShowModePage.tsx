@@ -340,7 +340,8 @@ function ScanResult({
       api<{ items: CatalogBarcodeHit[] }>(
         inCollection(collectionId, `/catalog/search?barcode=${encodeURIComponent(code)}`),
       ),
-    enabled: results.length === 0 && online && !!settings.data?.install.catalogLookup,
+    // A code with letters is a maker's code, not a barcode: the catalog has nothing keyed on it.
+    enabled: results.length === 0 && online && !!settings.data?.install.catalogLookup && !/\p{L}/u.test(code),
     retry: false,
     staleTime: 5 * 60_000,
   });

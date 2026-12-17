@@ -172,14 +172,11 @@ export function QuickAddModal({
   /** What a code's prefix suggests for a row: fills only the empty maker and product number. */
   const withGuess = (r: PurchaseRow, code: string): PurchaseRow => {
     const guess = guessBarcode(code, prefixRules);
-    if (!guess || (r.maker && r.catalogNumber)) return { ...r, barcode: code };
-    return {
-      ...r,
-      barcode: code,
-      maker: r.maker || guess.manufacturerName,
-      catalogNumber: r.catalogNumber || (guess.productNumber ?? ''),
-      guessed: true,
-    };
+    const maker = r.maker || (guess?.manufacturerName ?? '');
+    const catalogNumber = r.catalogNumber || (guess?.productNumber ?? '');
+    // "Guessed" only when the guess filled something in (Antigravity review of c1da3fc).
+    if (maker === r.maker && catalogNumber === r.catalogNumber) return { ...r, barcode: code, guessed: false };
+    return { ...r, barcode: code, maker, catalogNumber, guessed: true };
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the modal opens with a scan, not as the rules or row change
   useEffect(() => {

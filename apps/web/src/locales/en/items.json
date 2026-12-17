@@ -467,8 +467,9 @@
     "scanBox": "Scan a box",
     "boxScanned": "Box barcode {{code}} will be saved on this item, waiting for you to confirm it.",
     "fromPrefix": "Maker and product number were guessed from the barcode. Check them against the box.",
-    "contribute": "Send this product to the community catalog after saving",
-    "contributeHint": "After saving, the item page shows exactly what would be sent. Nothing goes until you press Send.",
+    "contribute": "Confirm this barcode and send the product to the community catalog",
+    "contributeHint": "Ticking this confirms the barcode. After saving, the item page shows exactly what would be sent. Nothing goes until you press Send.",
+    "barcodeNotConfirmed": "The item is saved, but its box barcode couldn't be confirmed ({{reason}}). Confirm it on the item page.",
     "forgetScan": "Don't keep this barcode"
   },
   "carType": {

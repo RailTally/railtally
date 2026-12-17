@@ -131,6 +131,19 @@ describe('community catalog lookups', () => {
     expect((await t.send('GET', '/catalog/search')).status).toBe(400);
   });
 
+  it('asks the catalog nothing for a barcode with letters (Codex review of c1da3fc)', async () => {
+    const catalog = fakeCatalog();
+    const t = await ownerApp({ catalog });
+    await t.app.request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ catalogLookup: true }),
+    });
+    expect(await body(t.send('GET', '/catalog/search?barcode=AB-5840'))).toEqual({ items: [] });
+    expect(await body(t.send('GET', '/catalog/search?barcode=--'))).toEqual({ items: [] });
+    expect(catalog.searches).toEqual([]);
+  });
+
   it('keeps to one category when asked, and refuses another before copying (Codex review)', async () => {
     const catalog = fakeCatalog();
     const t = await ownerApp({ catalog });

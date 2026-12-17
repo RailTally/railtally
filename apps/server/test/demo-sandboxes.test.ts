@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { countCollectionRows, setInstallSetting } from '@railtally/core';
+import { countCollectionRows, getInstallSetting, setInstallSetting } from '@railtally/core';
 import { demoSandboxes, demoVisits, sessions, users } from '@railtally/db/schema';
 import { eq, isNull } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -336,8 +336,12 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     const card = await body(app.request(`/api/collections/${id}/series/${series.id}/catalog`, { headers: { cookie } }));
     expect(card.submitOn).toBe(false);
     // Nor searching it, with lookups on (Codex Y4).
-    for (const path of ['series-catalog?q=state', 'catalog/search?q=hopper'])
+    for (const path of ['series-catalog?q=state', 'catalog/search?q=hopper', 'catalog/barcode-guess?code=022899136059'])
       expect((await app.request(`/api/collections/${id}/${path}`, { headers: { cookie } })).status).toBe(403);
+    // Nor fetching the prefix rules for a show snapshot (Antigravity review of c1da3fc).
+    const snap = await body(app.request(`/api/collections/${id}/show-snapshot`, { headers: { cookie } }));
+    expect(snap.barcodePrefixes).toEqual([]);
+    expect(getInstallSetting(db, 'catalog.barcode_prefixes')).toBeNull();
   });
 
   it('is off on a normal install', async () => {

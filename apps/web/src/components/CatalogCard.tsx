@@ -129,6 +129,9 @@ export function CatalogCard({
   // Opening the page asks the catalog once (§6.2): the answer to what was sent, or whether it
   // has this product (kept 7 days, so most visits ask nothing). Never in the background.
   const asked = useRef(false);
+  // The check above has answered: a product the catalog can't look up (a maker it
+  // doesn't list) still has no lookup afterwards, and may still be sent (Antigravity, c1da3fc).
+  const [checked, setChecked] = useState(false);
   useEffect(() => {
     const now = card.data;
     if (!now || asked.current || !canEdit || !now.lookupOn || product.deletedAt) return;
@@ -140,6 +143,7 @@ export function CatalogCard({
     api<CatalogCardView>(`${path}/check`, { method: 'POST', body: {} })
       .then(async (next) => {
         queryClient.setQueryData([collectionId, 'product', product.id, 'catalog'], next);
+        setChecked(true);
         // A new answer can change the product too: linking makes it community, and an approved
         // correction moves it to the catalog's new revision. Refetch it, or Edit sends an old version.
         if (next.source !== now.source || next.state !== now.state)
@@ -154,11 +158,12 @@ export function CatalogCard({
   useEffect(() => {
     const now = card.data;
     if (!offerSend || offered.current || !now || !canEdit) return;
-    if (now.source !== 'local' || now.state !== 'none' || !now.submitOn || !now.lookup) return;
+    if (now.source !== 'local' || now.state !== 'none' || !now.submitOn) return;
+    if (!now.lookup && !checked) return;
     offered.current = true;
     onOfferShown?.();
-    if (!now.lookup.productId && now.check?.ok) setSending(true);
-  }, [offerSend, card.data, canEdit, onOfferShown]);
+    if (!now.lookup?.productId && now.check?.ok) setSending(true);
+  }, [offerSend, card.data, canEdit, onOfferShown, checked]);
 
   const c = card.data;
   if (!c) return null;

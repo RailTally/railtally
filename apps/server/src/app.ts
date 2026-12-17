@@ -260,7 +260,8 @@ export function createApp(deps: AppDeps) {
   );
   app.route(
     '/',
-    reportRoutes(deps.getDb ?? (() => null), () => catalog),
+    // A demo install never asks the catalog for its prefix rules (Antigravity review of c1da3fc).
+    reportRoutes(deps.getDb ?? (() => null), deps.demo ? undefined : () => catalog),
   );
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));

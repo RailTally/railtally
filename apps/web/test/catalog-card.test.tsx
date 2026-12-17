@@ -94,6 +94,17 @@ describe('the card after adding from a box scan (2026-12-16)', () => {
     await screen.findByRole('button', { name: /Link/ });
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
   });
+
+  it('opens it for a maker the catalog does not list, once the check has answered (Antigravity, c1da3fc)', async () => {
+    render({ ...CARD, lookup: null }, () => json({ ...CARD, lookup: null }), true, true);
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeTruthy();
+  });
+
+  it('does not open it while the check fails', async () => {
+    render({ ...CARD, lookup: null }, () => json({ error: 'catalog_failed', message: 'No answer.' }, 502), true, true);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
 });
 
 describe('the community catalog card', () => {
