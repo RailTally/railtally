@@ -139,4 +139,14 @@ describe('order form lines', () => {
     fireEvent.click(save);
     await waitFor(() => expect(document.activeElement).toBe(shipping));
   });
+
+  it('spreads shipping evenly on a new order and says tax goes by price (data-model §13 2026-12-18)', async () => {
+    stubFetch(() => new Promise(() => undefined));
+    renderApp(<OrderFormPage />);
+    const split = (await screen.findAllByLabelText('Spread shipping')).find(
+      (el): el is HTMLInputElement => el instanceof HTMLInputElement,
+    );
+    expect(split?.value).toBe('Evenly across lines');
+    expect(screen.getByText('Tax, fees and discounts are always split by price.')).toBeTruthy();
+  });
 });

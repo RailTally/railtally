@@ -56,7 +56,12 @@ describe('item cost', () => {
     });
     addModification(db, ctx, [a.id], { kind: 'weathering', cost: { amountMinor: 1500, currency: 'USD' } });
     const cost = itemCost(db, collectionId, a.id);
-    expect(cost).toMatchObject({ currency: 'USD', totalMinor: 3000 + 500 + 100 - 50 + 1500, estimated: false });
+    // Shipping evenly (500); tax (150) and discount (75) by price (§13 2026-12-18).
+    expect(cost).toMatchObject({
+      currency: 'USD',
+      totalMinor: 3000 + 500 + 150 - 75 + 1500,
+      estimated: false,
+    });
     expect(cost.parts.map((p) => p.source)).toEqual(['purchase', 'modification']);
   });
 

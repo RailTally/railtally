@@ -942,9 +942,14 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   that line (since 0.6.0): edit the payment's **For** first (another item or the whole order), or
   delete it. So is removing a paid line and adding another item in the same save: save the
   removal on its own first. When the order is paid, no item owes anything.
-- **Rules and limits:** Shipping and tax are split across lines evenly or by price. The
-  receipt's own total is kept as entered; a mismatch gives a warning. An item is on at most
-  one live purchase.
+- **How shipping, tax, fees and discounts split (from 0.9.5):** tax, fees and discounts are
+  split across lines by price (they're usually a percentage). Shipping is split evenly (it pays
+  for the parcel); **Spread shipping → By price** on the order form is for shipping that
+  includes duty or tariffs. A sale's postage follows the same choice. Before 0.9.5 one choice
+  (evenly or by price, by price by default) covered every extra; updating sets every existing
+  order to spread shipping evenly and re-splits it once at startup, after the automatic backup.
+- **Rules and limits:** The receipt's own total is kept as entered; a mismatch gives a
+  warning. An item is on at most one live purchase.
 - **Shops in another currency:** a shop can have a usual currency (Lists → Retailers; the
   starter Plaza Japan is set to yen). Picking it on a new order switches the order to that
   currency, so you type the prices from the receipt, then give the amount your card charged
@@ -1014,8 +1019,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   billing order's Discount (or Shipping), where it was spread over that order's other items too.
   Limits: a share bigger than the line's price stops the line at zero. Changing that item's price
   on the billing order later replaces the line total, so the share is lost (type the price after
-  the share). On a billing order that spreads its own shipping by price, the share nudges how
-  that shipping splits between its items (a few cents for a typical coupon).
+  the share). The billing order splits its own tax, fees and discount by price (and shipping,
+  when set to), so the share nudges how those split between its items (a few cents for a
+  typical coupon).
   - Entering the final order yourself: in a new (or existing) order's form, **Existing item**
     can pick an item that's preordered on another order. A note under it says it will move:
     "Preordered on Trainworld #001313548: saving moves it to this order with its deposit, and

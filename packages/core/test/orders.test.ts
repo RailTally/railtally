@@ -50,11 +50,11 @@ function world() {
 }
 
 describe('allocation', () => {
-  it('splits extras evenly or by price, always adding up exactly', () => {
+  it('spreads shipping evenly (or by price) and tax, fees and discount by price, adding up exactly', () => {
     const order = {
       shippingMinor: 1000,
       taxMinor: 101,
-      feesMinor: 0,
+      feesMinor: 40,
       discountMinor: 300,
       shippingCostMinor: 0,
       allocationMethod: 'even' as const,
@@ -62,17 +62,23 @@ describe('allocation', () => {
     const lines = [{ lineTotalMinor: 3000 }, { lineTotalMinor: 1000 }, { lineTotalMinor: 0 }];
     const even = allocateExtras(order, lines);
     expect(even.map((x) => x.allocShippingMinor)).toEqual([334, 333, 333]);
-    expect(even.map((x) => x.allocTaxMinor)).toEqual([34, 34, 33]);
+    // Tax, fees and discount follow the price whatever the shipping choice (§13 2026-12-18).
+    expect(even.map((x) => x.allocTaxMinor)).toEqual([76, 25, 0]);
+    expect(even.map((x) => x.allocFeesMinor)).toEqual([30, 10, 0]);
+    expect(even.map((x) => x.allocDiscountMinor)).toEqual([225, 75, 0]);
     const byPrice = allocateExtras({ ...order, allocationMethod: 'by_price' }, lines);
     expect(byPrice.map((x) => x.allocShippingMinor)).toEqual([750, 250, 0]);
-    expect(byPrice.map((x) => x.allocDiscountMinor)).toEqual([225, 75, 0]);
-    expect(byPrice.reduce((sum, x) => sum + x.allocTaxMinor, 0)).toBe(101);
-    // All lines free: by_price falls back to even.
-    expect(
-      allocateExtras({ ...order, allocationMethod: 'by_price' }, [{ lineTotalMinor: 0 }, { lineTotalMinor: 0 }]).map(
-        (x) => x.allocShippingMinor,
-      ),
-    ).toEqual([500, 500]);
+    expect(byPrice.map((x) => x.allocTaxMinor)).toEqual([76, 25, 0]);
+    // A sale's postage follows the shipping choice too.
+    const sale = allocateExtras({ ...order, shippingCostMinor: 900 }, lines);
+    expect(sale.map((x) => x.allocShippingCostMinor)).toEqual([300, 300, 300]);
+    // All lines free: everything falls back to even.
+    const free = allocateExtras({ ...order, allocationMethod: 'by_price' }, [
+      { lineTotalMinor: 0 },
+      { lineTotalMinor: 0 },
+    ]);
+    expect(free.map((x) => x.allocShippingMinor)).toEqual([500, 500]);
+    expect(free.map((x) => x.allocTaxMinor)).toEqual([51, 50]);
   });
 });
 

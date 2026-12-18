@@ -1,7 +1,8 @@
 // Orders (roadmap 1.9): purchases and sales, their lines, and payments.
 //
 //  - Shipping, tax, fees, discount (and, on sales, your shipping cost) are split across the
-//    lines with largest-remainder rounding, evenly or by line price. The split is stored on
+//    lines with largest-remainder rounding: shipping evenly (or by price when the order says
+//    so), tax, fees and discount by line price (allocateExtras). The split is stored on
 //    each line (alloc_* columns) and rewritten whenever the order changes, so it always adds
 //    up to the order exactly.
 //  - The receipt's own numbers are kept as entered. When lines + extras don't add up to the
@@ -244,21 +245,34 @@ type LineIn = z.infer<typeof LineInput>;
 
 // --- Calculations -------------------------------------------------------------------
 
+/**
+ * Each extra, its alloc_* column, and whether it follows the order's shipping choice
+ * (decided 2026-12-18, maintainer): shipping is a cost of the whole parcel, so it is spread
+ * evenly unless the order says by price (shipping that includes duty, which tracks value).
+ * Tax, fees and discount are almost always a percentage of the price, so they are always split
+ * by price.
+ */
 const EXTRAS = [
-  ['shippingMinor', 'allocShippingMinor'],
-  ['taxMinor', 'allocTaxMinor'],
-  ['feesMinor', 'allocFeesMinor'],
-  ['discountMinor', 'allocDiscountMinor'],
-  ['shippingCostMinor', 'allocShippingCostMinor'],
+  ['shippingMinor', 'allocShippingMinor', 'shipping'],
+  ['taxMinor', 'allocTaxMinor', 'price'],
+  ['feesMinor', 'allocFeesMinor', 'price'],
+  ['discountMinor', 'allocDiscountMinor', 'price'],
+  ['shippingCostMinor', 'allocShippingCostMinor', 'shipping'],
 ] as const;
 
-/** The alloc_* values for each line (same order as `lines`). */
+/**
+ * The alloc_* values for each line (same order as `lines`). `allocationMethod` is how shipping
+ * (and a sale's shipping cost) is spread; tax, fees and discount always go by price. When no
+ * line has a price, everything is spread evenly.
+ */
 export function allocateExtras(
   order: Pick<OrderRow, (typeof EXTRAS)[number][0] | 'allocationMethod'>,
   lines: Pick<OrderLineRow, 'lineTotalMinor'>[],
 ): Record<(typeof EXTRAS)[number][1], number>[] {
   const totals = lines.map((l) => l.lineTotalMinor);
-  const weights = order.allocationMethod === 'by_price' && totals.some((t) => t > 0) ? totals : lines.map(() => 1);
+  const even = lines.map(() => 1);
+  const byPrice = totals.some((t) => t > 0) ? totals : even;
+  const shippingWeights = order.allocationMethod === 'by_price' ? byPrice : even;
   const out = lines.map(() => ({
     allocShippingMinor: 0,
     allocTaxMinor: 0,
@@ -266,8 +280,8 @@ export function allocateExtras(
     allocDiscountMinor: 0,
     allocShippingCostMinor: 0,
   }));
-  for (const [field, alloc] of EXTRAS) {
-    splitByWeights(order[field], weights).forEach((share, i) => {
+  for (const [field, alloc, rule] of EXTRAS) {
+    splitByWeights(order[field], rule === 'shipping' ? shippingWeights : byPrice).forEach((share, i) => {
       (out[i] as Record<string, number>)[alloc] = share;
     });
   }
@@ -1820,7 +1834,7 @@ export function recordSale(db: Db, ctx: Context, input: unknown): OrderView {
         orderedOn: data.orderedOn,
         currency: data.currency ?? baseCurrencyOf(t, ctx.collectionId),
         status: 'complete',
-        allocationMethod: 'by_price',
+        allocationMethod: 'even',
         subtotalMinor: linesTotal,
         shippingMinor: data.shippingMinor,
         taxMinor: data.taxMinor,
@@ -1932,7 +1946,7 @@ export function sellTrackPieces(db: Db, ctx: Context, lotId: string, input: unkn
         orderedOn: data.occurredOn,
         currency: data.currency ?? baseCurrencyOf(t, ctx.collectionId),
         status: 'complete',
-        allocationMethod: 'by_price',
+        allocationMethod: 'even',
         subtotalMinor: data.priceMinor,
         shippingMinor: data.shippingMinor,
         feesMinor: data.feesMinor,
