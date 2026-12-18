@@ -224,9 +224,10 @@ describe('runMigrations', () => {
     order.run('o1', 'by_price');
     order.run('o2', 'even');
     runMigrations(db, { backupDir: join(dir, 'backups') });
-    expect(sql.prepare('select id, allocation_method as m from orders order by id').all()).toEqual([
-      { id: 'o1', m: 'even' },
-      { id: 'o2', m: 'even' },
+    // A changed order gets a new version, so a form opened before the upgrade can't save it back.
+    expect(sql.prepare('select id, allocation_method as m, version as v from orders order by id').all()).toEqual([
+      { id: 'o1', m: 'even', v: 2 },
+      { id: 'o2', m: 'even', v: 1 },
     ]);
   });
 

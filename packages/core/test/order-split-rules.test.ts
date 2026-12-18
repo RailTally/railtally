@@ -44,7 +44,12 @@ describe('applyOrderSplitRules (data-model §13 2026-12-18)', () => {
     ]);
     expect(getInstallSetting(db, 'orders.split_rules')).toBe(ORDER_SPLIT_RULES);
     const audit = db.select().from(auditLog).where(eq(auditLog.targetId, order.id)).all();
-    expect(audit.at(-1)).toMatchObject({ actorKind: 'system', action: 'update', changes: { splitRules: [1, 2] } });
+    expect(audit.at(-1)).toMatchObject({
+      actorKind: 'system',
+      action: 'update',
+      targetType: 'orders',
+      changes: { splitRules: [1, 2] },
+    });
     // The order itself is untouched: no new version, so an open edit form still saves.
     expect(db.select({ v: orders.version }).from(orders).where(eq(orders.id, order.id)).get()?.v).toBe(order.version);
 

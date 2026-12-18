@@ -945,7 +945,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **How shipping, tax, fees and discounts split (from 0.9.5):** tax, fees and discounts are
   split across lines by price (they're usually a percentage). Shipping is split evenly (it pays
   for the parcel); **Spread shipping → By price** on the order form is for shipping that
-  includes duty or tariffs. A sale's postage follows the same choice. Before 0.9.5 one choice
+  includes duty or tariffs. On a sale, the shipping the buyer paid and your own postage follow the
+  same choice. Before 0.9.5 one choice
   (evenly or by price, by price by default) covered every extra; updating sets every existing
   order to spread shipping evenly and re-splits it once at startup, after the automatic backup.
 - **Rules and limits:** The receipt's own total is kept as entered; a mismatch gives a

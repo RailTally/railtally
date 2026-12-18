@@ -53,7 +53,7 @@ export function applyOrderSplitRules(db: Db): number | null {
         collectionId: order.collectionId,
         actor: SYSTEM_ACTOR,
         action: 'update',
-        targetType: 'order',
+        targetType: 'orders', // as every other order entry (Antigravity review of 161aa58)
         targetId: order.id,
         changes: { splitRules: [1, ORDER_SPLIT_RULES] },
       });
