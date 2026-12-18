@@ -30,6 +30,11 @@ export interface ProductFacts {
   withheld: FactField[];
   /** The private road name's words, to check the product's name for them. */
   privateRoad: { name: string; reportingMark: string | null } | null;
+  /**
+   * The road name's own mark when the product's mark is blank and the catalog fills it in from its
+   * own road list, so the mark isn't sent. Only for showing what the catalog will read.
+   */
+  roadMark: string | null;
 }
 
 const KEY_LINKS: [KeyField, keyof ProductRow, ReferenceKind][] = [
@@ -69,8 +74,9 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
   const withheld: FactField[] = [];
   let privateRoad: ProductFacts['privateRoad'] = null;
   let roadNameKey: string | null = null;
+  let road: ReturnType<typeof getReference> | null = null;
   if (p.factoryRoadNameId) {
-    const road = getReference(db, collectionId, 'road_name', p.factoryRoadNameId);
+    road = getReference(db, collectionId, 'road_name', p.factoryRoadNameId);
     if (road.shareWithCommunity === false) {
       // Nothing about a private road leaves the install: not its key, not its name.
       withheld.push('roadNameKey');
@@ -86,6 +92,16 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
   if (privateRoad && reportingMark) {
     withheld.push('reportingMark');
     reportingMark = null;
+  }
+  // A blank mark means the road name's own. The catalog reads it that way and fills it in from
+  // its road list, which has the same marks as the built-in list. When the catalog can't know the
+  // mark (a road name it doesn't have yet, or one edited here) the road's own mark is sent instead
+  // (the maintainer, 2026-12-18).
+  let roadMark: string | null = null;
+  const ownMark = road && !privateRoad ? ((road.reportingMark as string | null) ?? null) : null;
+  if (reportingMark === null && ownMark) {
+    if (road?.globalKey && !road.userModified) roadMark = ownMark;
+    else reportingMark = ownMark;
   }
   let paintScheme: string | null = null;
   if (p.factoryPaintSchemeId) {
@@ -128,7 +144,7 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
     identifiers: sortIdentifiers(identifiers),
     unlisted,
   };
-  return { facts, withheld, privateRoad };
+  return { facts, withheld, privateRoad, roadMark };
 }
 
 /**

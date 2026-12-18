@@ -325,6 +325,36 @@ describe('what is sent (the privacy filter)', () => {
     expect(second?.facts.paintScheme).toBe('Willow Valley stripes');
   });
 
+  it('leaves a blank mark for the catalog to fill from its road list, and sends it when the catalog can’t know it (the maintainer, 2026-12-18)', () => {
+    const { db, ctx, collectionId, product, cn } = world();
+    // A road the catalog has, as the built-in list has it: blank means the road's own mark.
+    const listed = product({ factoryRoadNameId: cn.id });
+    const first = buildCatalogSubmission(db, collectionId, { productIds: [listed.id] });
+    expect(first.batch.items[0]?.facts.reportingMark).toBeNull();
+    expect(first.roadMarks).toEqual({ [listed.id]: 'CN' });
+    expect(productFacts(db, collectionId, listed.id).roadMark).toBe('CN');
+
+    // A road the catalog doesn't have yet: its mark goes with the product.
+    const ic = createReference(db, ctx, 'road_name', { name: 'Gulf Coast Line', reportingMark: 'GCL', kind: 'class1' });
+    const unlisted = product({ factoryRoadNameId: ic.id });
+    const second = buildCatalogSubmission(db, collectionId, { productIds: [unlisted.id] });
+    expect(second.batch.items[0]?.facts.reportingMark).toBe('GCL');
+    expect(second.batch.items[0]?.unlisted).toEqual([{ field: 'roadNameKey', text: 'Gulf Coast Line' }]);
+    expect(second.roadMarks).toEqual({});
+
+    // A mark typed on the product always goes as typed.
+    const lettered = product({ factoryRoadNameId: cn.id, factoryReportingMark: 'GATX' });
+    expect(
+      buildCatalogSubmission(db, collectionId, { productIds: [lettered.id] }).batch.items[0]?.facts.reportingMark,
+    ).toBe('GATX');
+
+    // A listed road edited here may carry a mark the catalog's list lacks: sent too.
+    db.$client.prepare('update road_names set user_modified = 1 where id = ?').run(cn.id);
+    const edited = buildCatalogSubmission(db, collectionId, { productIds: [listed.id] });
+    expect(edited.batch.items[0]?.facts.reportingMark).toBe('CN');
+    expect(edited.roadMarks).toEqual({});
+  });
+
   it('sends a release by quarter as its year, which the catalog takes (never claiming more)', () => {
     const { db, ctx, collectionId, product } = world();
     const p = product({ release: { on: '2025-04-01', precision: 'quarter' } });

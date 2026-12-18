@@ -141,7 +141,7 @@ export function catalogSendRoutes(
   routes.get(`${BASE}/preview`, read, (c) => {
     const id = productId(c);
     const built = buildCatalogSubmission(c.get('db'), c.get('collection').id, { productIds: [id] });
-    return c.json({ items: built.batch.items, refs: built.refs, withheld: built.withheld });
+    return c.json({ items: built.batch.items, refs: built.refs, withheld: built.withheld, roadMarks: built.roadMarks });
   });
 
   /** Asks for the answers to these waiting submissions, 100 ids a request, and takes them in. */

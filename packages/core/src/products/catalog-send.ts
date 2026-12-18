@@ -345,6 +345,8 @@ export interface BuiltSubmission {
   sent: Record<string, SentRecord>;
   /** For the send screen: fields left blank on purpose, per product id. */
   withheld: Record<string, FactField[]>;
+  /** For the send screen: a blank mark the catalog fills in with the road name's own, per product id. */
+  roadMarks: Record<string, string>;
 }
 
 const SubmissionInput = z.strictObject({
@@ -431,10 +433,11 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
   });
   const sent: Record<string, SentRecord> = {};
   const withheld: Record<string, FactField[]> = {};
+  const roadMarks: Record<string, string> = {};
   const out: SubmissionItem[] = [];
   for (const id of order) {
     const p = rows.get(id) as ProductRow;
-    const { facts, withheld: left } = productFacts(db, collectionId, p);
+    const { facts, withheld: left, roadMark } = productFacts(db, collectionId, p);
     const contents: SubmissionData['contents'] = piecesOf(db, id).map((c) => {
       const catalogId = linkedPiece(productRow(db, collectionId, c.childProductId));
       return catalogId
@@ -444,6 +447,7 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
     if (!cache.has(id)) cache.set(id, sentProduct(db, collectionId, p, facts)); // facts read once
     sent[id] = sentRecord(db, collectionId, p, cache);
     if (left.length > 0) withheld[id] = left;
+    if (roadMark) roadMarks[id] = roadMark;
     out.push({
       kind: 'create',
       ref: refOf.get(id) as string,
@@ -464,7 +468,7 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
       },
     );
   }
-  return { batch: { items: out }, refs, sent, withheld };
+  return { batch: { items: out }, refs, sent, withheld, roadMarks };
 }
 
 /**
