@@ -33,7 +33,7 @@ import {
   type KeyField,
   sameFact,
 } from './catalog-facts.ts';
-import { marksAsRoads, type ProductFacts, productFacts, productRow } from './product-facts.ts';
+import { type ProductFacts, productFacts, productRow, withRoadMark } from './product-facts.ts';
 
 type ProductRow = typeof products.$inferSelect;
 
@@ -184,13 +184,12 @@ function sentProduct(db: Db, collectionId: string, p: ProductRow, facts: Catalog
 }
 
 /**
- * The facts as they go: a blank mark the catalog can't fill in from its road list goes as the
- * road's own (the maintainer, 2026-12-18). Only what goes and the record of it take the mark; the
- * product's own facts keep the blank, so a road's edits never touch a copy's local overrides
- * (reviews of f734df0).
+ * The facts as they go: the road's own mark goes blank when the catalog has it in its road list
+ * (an untouched entry of the built-in list), and is sent as the product's mark when it can't know
+ * it (the maintainer, 2026-12-18). What goes is also what is recorded as sent.
  */
 function outgoingFacts({ facts, roadOwnMark }: ProductFacts): CatalogFacts {
-  return roadOwnMark && !roadOwnMark.catalogHasIt ? { ...facts, reportingMark: roadOwnMark.mark } : facts;
+  return roadOwnMark?.catalogHasIt ? { ...facts, reportingMark: null } : facts;
 }
 
 /** One product as it would go now, read once per build (nested packs share their pieces). */
@@ -600,8 +599,8 @@ export function suggestedCorrections(
 ): SuggestedCorrection[] {
   const p = productRow(db, collectionId, productId);
   if (p.source !== 'community' || p.deletedAt !== null || !p.communityFacts) return [];
-  // A mark equal to its road's own reads as blank, as the product's own facts do (W41).
-  const catalog = marksAsRoads(db, collectionId, p, p.communityFacts as unknown as CatalogFacts);
+  // A blank mark reads as its road's own, as the product's own facts do (W41).
+  const catalog = withRoadMark(db, collectionId, p, p.communityFacts as unknown as CatalogFacts);
   const { facts, withheld, privateRoad } = productFacts(db, collectionId, p);
   // A private road's mark and paint stay here even when the product has none (Codex review F3).
   if (privateRoad) withheld.push('roadNameKey', 'reportingMark', 'paintScheme');

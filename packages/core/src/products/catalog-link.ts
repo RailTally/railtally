@@ -49,7 +49,7 @@ import {
   setSendState,
 } from './catalog-send.ts';
 import { CatalogProductInput } from './community.ts';
-import { marksAsRoads, productFacts, productRow, trackOverridesOf } from './product-facts.ts';
+import { productFacts, productRow, trackOverridesOf, withRoadMark } from './product-facts.ts';
 import { addIdentifier, updateProduct } from './service.ts';
 
 type ProductRow = typeof products.$inferSelect;
@@ -117,15 +117,16 @@ function takeCatalogCopy(
     if (!allowed) throw new CoreError('validation_failed', msg('catalogLink.alreadyLinked'));
     const published = factsFromCatalogProduct(c);
     const { facts: mine, keep: withheld } = privateRoadFields(t, ctx.collectionId, before);
-    // A mark equal to its road's own reads as blank on every side (W41); what is kept is as published.
-    const asRoads = (f: CatalogFacts) => marksAsRoads(t, ctx.collectionId, before, f);
-    const differs = FACT_FIELDS.filter((f) => !sameFact(mine, asRoads(published), f));
+    // A blank mark reads as its road's own on every side (W41); what is kept is as published.
+    const asRoads = (f: CatalogFacts) => withRoadMark(t, ctx.collectionId, before, f);
+    const publishedMarked = asRoads(published);
+    const differs = FACT_FIELDS.filter((f) => !sameFact(mine, publishedMarked, f));
     // A private road's name, mark and paint read as empty here and were never sent: the catalog's
     // values are never offered for them (Apply would swap the private road out; review D2).
     const offers = (
       approval
         ? approval.sent
-          ? compareAfterApproval(asRoads(approval.sent), mine, asRoads(published), approval.corrected)
+          ? compareAfterApproval(asRoads(approval.sent), mine, publishedMarked, approval.corrected)
               .filter((x) => x.outcome === 'reviewer_changed' || x.outcome === 'both_changed')
               .map((x) => x.field)
           : differs
@@ -398,6 +399,8 @@ const PARTNERS: Partial<Record<FactField, Exclude<FactField, 'identifiers'>[]>> 
   manufacturerKey: ['productLineKey', 'trackSystemKey'],
   productLineKey: ['manufacturerKey', 'trackSystemKey'],
   trackSystemKey: ['manufacturerKey', 'productLineKey'],
+  // The catalog's road brings the mark that goes with it (a blank one is the road's own: W41).
+  roadNameKey: ['reportingMark'],
 };
 
 /**
@@ -411,8 +414,10 @@ function applyCatalogFact(
   field: FactField,
   link?: { entryId: string; key: string },
 ): FactField[] {
-  const catalog = p.communityFacts as CatalogFacts | null;
-  if (!catalog) throw new CoreError('validation_failed', msg('catalogLink.notOffered'));
+  const kept = p.communityFacts as CatalogFacts | null;
+  if (!kept) throw new CoreError('validation_failed', msg('catalogLink.notOffered'));
+  // A blank mark is the road's own: Apply writes the mark it stands for (W41).
+  const catalog = withRoadMark(db, ctx.collectionId, p, kept);
   if (field === 'identifiers') {
     // The catalog's barcodes the product doesn't have yet are added; none are taken away.
     const mine = productFacts(db, ctx.collectionId, p).facts.identifiers;

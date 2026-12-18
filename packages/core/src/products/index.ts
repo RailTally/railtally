@@ -68,7 +68,7 @@ export {
   suggestedCorrections,
 } from './catalog-send.ts';
 export { type CatalogProduct, CatalogProductInput, findCommunityProduct, useCatalogProduct } from './community.ts';
-export { type ProductFacts, productFacts } from './product-facts.ts';
+export { type ProductFacts, productFacts, withRoadMark } from './product-facts.ts';
 export {
   addIdentifier,
   createProduct,

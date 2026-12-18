@@ -4,15 +4,15 @@
 // members, serial numbers, shops or unconfirmed box scans (those wait on the item, items.box_barcode).
 
 import type { Db } from '@railtally/db';
-import { productIdentifiers, products } from '@railtally/db/schema';
-import { and, eq } from 'drizzle-orm';
+import { productIdentifiers, products, roadNames } from '@railtally/db/schema';
+import { and, eq, isNull } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
 import { cleanText, normalizeIdentifier } from '../normalize.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
-import { getReference, listReference } from '../reference/service.ts';
+import { getReference } from '../reference/service.ts';
 import { currentSeedKey } from '../seed/retired.ts';
 import {
   type CatalogFacts,
@@ -32,11 +32,10 @@ export interface ProductFacts {
   /** The private road name's words, to check the product's name for them. */
   privateRoad: { name: string; reportingMark: string | null } | null;
   /**
-   * The road name's own mark, when the product's mark is blank (blank means the road's own).
-   * `catalogHasIt`: the road is an untouched entry of the built-in list, whose marks the catalog
-   * has, so the mark stays blank in what is sent. Otherwise a send puts it in (catalog-send.ts).
-   * Never part of `facts`: those are the product's own and are compared with the catalog's to
-   * keep local_overrides in step, which a road's mark or edits must not change (reviews of f734df0).
+   * Set when the product's mark is its road name's own (left blank, which means the road's own,
+   * or typed in). `facts.reportingMark` then carries that mark, so it compares with the catalog's
+   * whatever the catalog wrote (W41). `catalogHasIt`: the road is an untouched entry of the
+   * built-in list, whose marks the catalog has, so a send leaves the mark blank (catalog-send.ts).
    */
   roadOwnMark: { mark: string; catalogHasIt: boolean } | null;
 }
@@ -92,21 +91,20 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
   }
   // The mark as lettered goes with the road: a private road's own mark, or any mark it carries,
   // stays here (Codex adversarial review of b801c93).
-  let reportingMark = p.factoryReportingMark ?? null;
+  let reportingMark = cleanText(p.factoryReportingMark);
   if (privateRoad && reportingMark) {
     withheld.push('reportingMark');
     reportingMark = null;
   }
-  // A blank mark means the road name's own. The catalog reads it that way and fills it in from
-  // its road list, which has the same marks as the built-in list. When the catalog can't know the
-  // mark (a road name it doesn't have yet, one made here and linked later, or one edited here) a
-  // send puts the road's own mark in (the maintainer, 2026-12-18).
+  // A blank mark means the road name's own, so the facts carry the mark it stands for: compared
+  // with the catalog's, a blank and the road's own read the same (the maintainer, 2026-12-18,
+  // W41). A private road's mark never counts. The catalog reads a blank the same way and fills it
+  // in from its road list, which has the built-in list's marks, so a send leaves the road's own
+  // mark blank when the catalog has it (catalog-send.ts `outgoingFacts`).
   let roadOwnMark: ProductFacts['roadOwnMark'] = null;
   const ownMark = road && !privateRoad ? cleanText(road.reportingMark as string | null) : null;
-  // The road's own mark typed in on the product says the same as a blank: kept blank here, so it
-  // reads the same as the catalog's either way (the maintainer, 2026-12-18, W41).
-  if (sameMark(reportingMark, ownMark)) reportingMark = null;
-  if (!cleanText(reportingMark) && ownMark && road) {
+  if (!reportingMark && ownMark) reportingMark = ownMark;
+  if (road && ownMark && sameMark(reportingMark, ownMark)) {
     const catalogHasIt = !!road.globalKey && road.origin !== 'user' && road.userModified === false;
     roadOwnMark = { mark: ownMark, catalogHasIt };
   }
@@ -162,28 +160,41 @@ function sameMark(a: string | null | undefined, b: string | null | undefined): b
 
 /**
  * The catalog's facts (or what was sent) as they compare with the product's: a blank reporting
- * mark means the road name's own, so a mark equal to its road's own reads as blank, as the
- * product's own facts do (the maintainer, 2026-12-18, W41: after an approval, a copy showed the
- * mark as changed though both meant the same). The road is the one the facts name by key, from
- * this collection's lists; when they name none, or one this collection doesn't have yet, it is
- * the product's own road (one made here, which the reviewer may have added to the list).
+ * mark means the road name's own, so it reads as that road's mark, as the product's own facts do
+ * (the maintainer, 2026-12-18, W41: after an approval, a copy showed the mark as changed though
+ * both meant the same). The road is the one the facts name by key, in this collection's lists;
+ * when they name none, or one the collection doesn't have yet, it is the product's own road if
+ * that has no key either (one made here, which the reviewer may have added to the list). A road
+ * kept private is never read: its mark stays here (catalog-send.ts).
  */
-export function marksAsRoads(db: Db, collectionId: string, p: ProductRow, facts: CatalogFacts): CatalogFacts {
-  if (!facts.reportingMark) return facts;
+export function withRoadMark(db: Db, collectionId: string, p: ProductRow, facts: CatalogFacts): CatalogFacts {
+  if (cleanText(facts.reportingMark)) return facts;
   const key = currentSeedKey(facts.roadNameKey ?? null);
-  let roadMark: string | null | undefined;
-  if (key) {
-    const entry = listReference(db, collectionId, 'road_name', { includeHidden: true }).find(
-      (r) => r.globalKey === key,
-    );
-    if (entry) roadMark = (entry.reportingMark as string | null) ?? null;
-  }
-  if (roadMark === undefined && p.factoryRoadNameId) {
+  let road: { reportingMark: string | null; shareWithCommunity: boolean | null } | undefined = key
+    ? db
+        .select({ reportingMark: roadNames.reportingMark, shareWithCommunity: roadNames.shareWithCommunity })
+        .from(roadNames)
+        .where(
+          and(
+            eq(roadNames.collectionId, collectionId),
+            eq(roadNames.globalKey, key),
+            isNull(roadNames.deletedAt),
+            isNull(roadNames.mergedIntoId),
+          ),
+        )
+        .get()
+    : undefined;
+  if (!road && p.factoryRoadNameId) {
     const own = getReference(db, collectionId, 'road_name', p.factoryRoadNameId);
-    // A private road's mark is never compared: its facts stay here (catalog-send.ts).
-    if (own.shareWithCommunity !== false) roadMark = (own.reportingMark as string | null) ?? null;
+    if (!own.globalKey) {
+      road = {
+        reportingMark: (own.reportingMark as string | null) ?? null,
+        shareWithCommunity: (own.shareWithCommunity as boolean | null) ?? null,
+      };
+    }
   }
-  return sameMark(facts.reportingMark, roadMark) ? { ...facts, reportingMark: null } : facts;
+  const mark = road && road.shareWithCommunity !== false ? cleanText(road.reportingMark) : null;
+  return mark ? { ...facts, reportingMark: mark } : facts;
 }
 
 /**
@@ -216,7 +227,7 @@ export function trackOverridesOf<T>(db: Db, ctx: Context, productIds: string[], 
         current,
         factsBefore,
         productFacts(t, ctx.collectionId, after).facts,
-        catalog && marksAsRoads(t, ctx.collectionId, after, catalog),
+        catalog && withRoadMark(t, ctx.collectionId, after, catalog),
       );
       if (JSON.stringify(next) === JSON.stringify(current)) continue;
       t.update(products).set({ localOverrides: next }).where(eq(products.id, id)).run();

@@ -6,6 +6,7 @@ import {
   answerCatalogOffer,
   buildCatalogSubmission,
   buildCorrection,
+  type CatalogFacts,
   type CatalogProduct,
   canSendToCatalog,
   catalogCandidates,
@@ -31,6 +32,7 @@ import {
   updateProduct,
   updateReference,
   waitingSubmissions,
+  withRoadMark,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -216,7 +218,8 @@ describe('offers for a road made private after they were saved (Codex review F3)
     const { db, ctx, collectionId, keyed, product } = world();
     const p = product({ factoryRoadNameId: null });
     linkToCatalogProduct(db, ctx, p.id, catalogHopper());
-    expect(catalogCard(db, collectionId, p.id).offers.map((o) => o.field)).toEqual(['roadNameKey']);
+    // The catalog's blank mark is its road's own (W41), which this product doesn't have.
+    expect(catalogCard(db, collectionId, p.id).offers.map((o) => o.field)).toEqual(['roadNameKey', 'reportingMark']);
     const valley = keyed('road_name', { name: 'Valley Lines', kind: 'class1' }, null);
     const v = getReference(db, collectionId, 'road_name', valley.id);
     updateReference(db, ctx, 'road_name', valley.id, { version: v.version, shareWithCommunity: false });
@@ -403,6 +406,60 @@ describe('after review', () => {
     ).toBe('linked');
     expect(getProduct(w.db, w.collectionId, q.id).localOverrides).not.toContain('reportingMark');
     expect(catalogCard(w.db, w.collectionId, q.id).offers.map((o) => o.field)).not.toContain('reportingMark');
+  });
+
+  it('compares the mark a blank stands for, never a private road’s, and keeps overrides in step when a road’s mark changes (reviews of 0cba301)', () => {
+    const w = world();
+    // A copy on CN with a blank mark, linked to a catalog copy that writes CN out.
+    const p = w.product();
+    linkToCatalogProduct(w.db, w.ctx, p.id, catalogHopper({ reportingMark: 'CN' }));
+    const overrides = () => getProduct(w.db, w.collectionId, p.id).localOverrides;
+    const editMark = (mark: string) => {
+      const road = getReference(w.db, w.collectionId, 'road_name', w.cn.id);
+      updateReference(w.db, w.ctx, 'road_name', w.cn.id, { version: road.version, reportingMark: mark });
+    };
+    expect(overrides()).toEqual([]);
+    // The road's mark changes here: the product now means CNA, the catalog still says CN.
+    editMark('CNA');
+    expect(overrides()).toEqual(['reportingMark']);
+    // A correction sends the mark the product means, never a blank.
+    expect(buildCorrection(w.db, w.collectionId, p.id, { fields: ['reportingMark'] }).batch.items[0]?.changes).toEqual({
+      reportingMark: 'CNA',
+    });
+    editMark('CN');
+    expect(overrides()).toEqual([]);
+
+    // A blank on another road is that road's mark, not this one's.
+    const bnsf = w.keyed('road_name', { name: 'BNSF Railway', reportingMark: 'BNSF', kind: 'class1' }, 'road:bnsf');
+    const other = withRoadMark(w.db, w.collectionId, getProduct(w.db, w.collectionId, p.id), {
+      ...(getProduct(w.db, w.collectionId, p.id).communityFacts as unknown as CatalogFacts),
+      roadNameKey: 'road:bnsf',
+      reportingMark: null,
+    });
+    expect(other.reportingMark).toBe('BNSF');
+    // A road kept private is never read for its mark.
+    const r = getReference(w.db, w.collectionId, 'road_name', bnsf.id);
+    updateReference(w.db, w.ctx, 'road_name', bnsf.id, { version: r.version, shareWithCommunity: false });
+    expect(
+      withRoadMark(w.db, w.collectionId, getProduct(w.db, w.collectionId, p.id), { ...other, reportingMark: null })
+        .reportingMark,
+    ).toBeNull();
+
+    // Apply on the catalog's road brings its mark along.
+    const q = w.product({ factoryRoadNameId: null, catalogNumber: '8' });
+    linkToCatalogProduct(
+      w.db,
+      w.ctx,
+      q.id,
+      catalogHopper({ id: '01a22ce3-0000-7000-8000-000000000008', catalogNumber: '8' }),
+    );
+    expect(catalogCard(w.db, w.collectionId, q.id).offers.map((o) => o.field)).toEqual([
+      'roadNameKey',
+      'reportingMark',
+    ]);
+    answerCatalogOffer(w.db, w.ctx, q.id, 'roadNameKey', 'apply');
+    expect(catalogCard(w.db, w.collectionId, q.id).offers).toEqual([]);
+    expect(getProduct(w.db, w.collectionId, q.id).localOverrides).toEqual([]);
   });
 
   it('never offers the catalog’s road, mark or paint for a road name kept private (review D2)', () => {

@@ -26,6 +26,7 @@ import {
   updateProduct,
   updateReference,
   useCatalogProduct,
+  withRoadMark,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -381,9 +382,8 @@ describe('what is sent (the privacy filter)', () => {
     const edited = buildCatalogSubmission(db, collectionId, { productIds: [listed.id] });
     expect(edited.batch.items[0]?.facts.reportingMark).toBe('CN');
     expect(edited.roadMarks).toEqual({});
-    // The product's own facts never take the road's mark, so editing a road can't make a copy of a
-    // catalog product look changed (reviews of f734df0).
-    expect(productFacts(db, collectionId, listed.id).facts.reportingMark).toBeNull();
+    // The product's facts carry the mark a blank stands for, whatever the road's state (W41).
+    expect(productFacts(db, collectionId, listed.id).facts.reportingMark).toBe('CN');
   });
 
   it('sends a release by quarter as its year, which the catalog takes (never claiming more)', () => {
@@ -721,9 +721,10 @@ describe('after approval: sent / now / published', () => {
   it('reads the facts of a product the same way it reads them for sending', () => {
     const { db, ctx, collectionId } = world();
     const copy = useCatalogProduct(db, ctx, catalogHopper);
+    const product = getProduct(db, collectionId, copy.id);
     const now = productFacts(db, collectionId, copy.id).facts;
-    expect(
-      compareAfterApproval(now, now, getProduct(db, collectionId, copy.id).communityFacts as unknown as CatalogFacts),
-    ).toEqual([]);
+    // A blank mark reads as its road's own on both sides (W41).
+    const published = withRoadMark(db, collectionId, product, product.communityFacts as unknown as CatalogFacts);
+    expect(compareAfterApproval(now, now, published)).toEqual([]);
   });
 });
