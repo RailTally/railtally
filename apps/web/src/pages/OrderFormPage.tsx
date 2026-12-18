@@ -1091,43 +1091,48 @@ export function OrderFormPage() {
                 <Text size="sm" fw={500}>
                   {t('form.invoice.toAdd')}
                 </Text>
-                {invoiceLines.map((e) => (
-                  <Group key={e.key} wrap="nowrap" gap="xs">
-                    <Text size="sm" style={{ flex: 1 }} lineClamp={2}>
-                      {e.line.quantity > 1 ? `${t('form.invoice.qty', { count: e.line.quantity })} ` : ''}
-                      {e.line.text}
-                    </Text>
-                    <Text size="sm">{formatMoney(e.line.lineTotalMinor, cur)}</Text>
-                    {e.line.set && (
-                      <Button size="compact-xs" variant="light" onClick={() => setFromInvoiceLine(e)}>
-                        {t('form.invoice.asSet')}
+                {invoiceLines.map((e) => {
+                  // The suggested button comes first. Track comes in packs or variety boxes,
+                  // which New item counts ("How it's counted"), so it never suggests As set.
+                  const setFirst = e.line.set && !looksLikeTrack(e.line.text);
+                  return (
+                    <Group key={e.key} wrap="nowrap" gap="xs">
+                      <Text size="sm" style={{ flex: 1 }} lineClamp={2}>
+                        {e.line.quantity > 1 ? `${t('form.invoice.qty', { count: e.line.quantity })} ` : ''}
+                        {e.line.text}
+                      </Text>
+                      <Text size="sm">{formatMoney(e.line.lineTotalMinor, cur)}</Text>
+                      {setFirst && (
+                        <Button size="compact-xs" variant="light" onClick={() => setFromInvoiceLine(e)}>
+                          {t('form.invoice.asSet')}
+                        </Button>
+                      )}
+                      <Button
+                        size="compact-xs"
+                        variant={setFirst ? 'subtle' : 'light'}
+                        onClick={() => newItemFromInvoice(e)}
+                      >
+                        {t('form.invoice.asNewItem')}
                       </Button>
-                    )}
-                    <Button
-                      size="compact-xs"
-                      variant={e.line.set ? 'subtle' : 'light'}
-                      onClick={() => newItemFromInvoice(e)}
-                    >
-                      {t('form.invoice.asNewItem')}
-                    </Button>
-                    {!e.line.set && (
-                      <Button size="compact-xs" variant="subtle" onClick={() => setFromInvoiceLine(e)}>
-                        {t('form.invoice.asSet')}
+                      {!setFirst && (
+                        <Button size="compact-xs" variant="subtle" onClick={() => setFromInvoiceLine(e)}>
+                          {t('form.invoice.asSet')}
+                        </Button>
+                      )}
+                      <Button size="compact-xs" variant="subtle" onClick={() => partsFromInvoice(e)}>
+                        {t('form.invoice.asParts')}
                       </Button>
-                    )}
-                    <Button size="compact-xs" variant="subtle" onClick={() => partsFromInvoice(e)}>
-                      {t('form.invoice.asParts')}
-                    </Button>
-                    <ActionIcon
-                      variant="subtle"
-                      color="gray"
-                      aria-label={t('form.invoice.skip')}
-                      onClick={() => setInvoiceLines((xs) => xs.filter((x) => x.key !== e.key))}
-                    >
-                      <IconTrash size={14} />
-                    </ActionIcon>
-                  </Group>
-                ))}
+                      <ActionIcon
+                        variant="subtle"
+                        color="gray"
+                        aria-label={t('form.invoice.skip')}
+                        onClick={() => setInvoiceLines((xs) => xs.filter((x) => x.key !== e.key))}
+                      >
+                        <IconTrash size={14} />
+                      </ActionIcon>
+                    </Group>
+                  );
+                })}
                 {errors.invoiceLines && (
                   <Text c="red" size="xs">
                     {errors.invoiceLines}

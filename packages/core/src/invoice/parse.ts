@@ -267,14 +267,31 @@ export function describeProduct(
   };
 }
 
-const PIECES = /\b(\d{1,2})[- ]?(?:car|cars|pack|pk|piece|pieces|pc|pcs)\b/i;
-const PACK_OF = /\bpack of (\d{1,2})\b/i;
+/**
+ * A bundle of the same product sold as one line: "10x Kato 20-000 ..." (Plaza Japan gives these
+ * its own code, OTHER00010). The count comes off the front so the maker and number are read from
+ * the rest, and the line counts that many.
+ */
+export function timesOf(text: string): { times: number; text: string } {
+  const m = text.match(/^(\d{1,3})\s?[x×]\s+(?=\S)/i);
+  const times = m ? Number(m[1]) : 1;
+  return m && times >= 2 ? { times, text: text.slice(m[0].length) } : { times: 1, text };
+}
 
-/** A set or multi-pack, and how many pieces its name says. */
+const PIECES = /\b(\d{1,2})[- ]?(?:car|cars|pack|pk)\b/i;
+const PACK_OF = /\bpack of (\d{1,2})\b/i;
+const PCS = /\b(\d{1,2})[- ]?(?:piece|pieces|pc|pcs)\b/i;
+
+/**
+ * A set or multi-pack, and how many pieces its name says. "4 pcs" on its own is a pack of one
+ * product (track, unijoiners: counted as it is, not as a set of different things); it only gives
+ * the count when the name also says set or pack ("3-piece set").
+ */
 function setOf(text: string): { set: boolean; setCount: number | null } {
-  const m = text.match(PIECES) ?? text.match(PACK_OF);
+  const named = /\b(set|multi-?pack|pack)\b/i.test(text);
+  const m = text.match(PIECES) ?? text.match(PACK_OF) ?? (named ? text.match(PCS) : null);
   const count = m ? Number(m[1]) : null;
-  const set = /\b(set|multi-?pack|pack)\b/i.test(text) || (count !== null && count > 1);
+  const set = named || (count !== null && count > 1);
   return { set, setCount: set && count !== null && count > 1 ? count : null };
 }
 
@@ -374,12 +391,14 @@ export function parseInvoice(
     const lineTotal = it.amounts.at(-1) as number;
     const unit = it.amounts[0] as number;
     const qty = it.qty ?? (unit > 0 && lineTotal % unit === 0 ? lineTotal / unit : 1);
-    const joined = it.name.join(' ').replace(/\s+/g, ' ').trim();
+    const { times, text: joined } = timesOf(it.name.join(' ').replace(/\s+/g, ' ').trim());
+    const quantity = (qty || 1) * times;
     return {
       text: joined,
       sku,
-      quantity: qty || 1,
-      unitPriceMinor: unit,
+      quantity,
+      // A bundle the shop sells as one ("10x Kato 20-000" at ¥7,605) costs its share per pack.
+      unitPriceMinor: times > 1 ? Math.round(lineTotal / quantity) : unit,
       lineTotalMinor: lineTotal,
       ...describeProduct(joined, sku),
     };

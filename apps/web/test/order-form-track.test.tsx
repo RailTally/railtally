@@ -3,7 +3,7 @@
 // a Packs box, filled from the invoice's quantity.
 
 import type { ParsedInvoice } from '@railtally/core/invoice';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ItemSummary } from '../src/lib/queries.ts';
 import { renderApp } from './render.tsx';
@@ -143,6 +143,45 @@ describe('order form: counted track', () => {
     expect(itemLabel({ ...lot, manufacturerName: null, catalogNumber: null } as ItemSummary)).toBe(
       'Unitrack 248mm straight',
     );
+  });
+
+  it('suggests New item, not As set, for a track line that reads like a set', async () => {
+    renderApp(<OrderFormPage />);
+    await screen.findByLabelText('Order #');
+    pdf.read.mockResolvedValueOnce([{}]);
+    const line = (text: string, set: boolean) =>
+      ({
+        text,
+        name: text,
+        sku: null,
+        maker: 'Kato',
+        catalogNumber: null,
+        reportingMark: null,
+        roadNumber: null,
+        scale: null,
+        quantity: 1,
+        unitPriceMinor: 1207,
+        lineTotalMinor: 1207,
+        preorder: false,
+        locomotive: false,
+        set,
+        setCount: null,
+      }) as ParsedInvoice['lines'][number];
+    pdf.parse.mockReturnValueOnce(
+      invoice({
+        lines: [line('Kato 20-092 Short Straight Track Assortment Set B', true), line('Kato 10-1767 4-Car Set', true)],
+      }),
+    );
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File(['%PDF'], 'kato.pdf', { type: 'application/pdf' })] } });
+    });
+    const firstButton = async (text: string) => {
+      const row = (await screen.findByText(text)).parentElement as HTMLElement;
+      return within(row).getAllByRole('button')[0]?.textContent;
+    };
+    expect(await firstButton('Kato 20-092 Short Straight Track Assortment Set B')).toBe('New item');
+    expect(await firstButton('Kato 10-1767 4-Car Set')).toBe('As set');
   });
 
   it('a loose line stays loose when its track piece is swapped (Codex review of ac40968)', () => {

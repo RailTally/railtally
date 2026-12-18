@@ -160,6 +160,40 @@ describe('invoice rules', () => {
     expect(set('Bachmann Thoroughbred Starter Set')).toEqual([true, null]);
     expect(set('Kaolin Tank Car ACFX 71928')).toEqual([false, null]);
     expect(set('1 car')).toEqual([false, null]);
+    // A pack of one product counted in pieces is not a set (Plaza Japan order, 2026-12-18).
+    expect(set("Kato 20-000 248mm (9 3/4') Straight Track S248 (4 pcs) (N scale)")).toEqual([false, null]);
+    expect(set('Kato 24-816 Insulated Unijoiner (20 pcs.) (N scale)')).toEqual([false, null]);
+    expect(set('Woodland Scenics 3-piece set')).toEqual([true, 3]);
+  });
+
+  it('reads a bundle sold as one line ("10x Kato 20-000") as that many packs', () => {
+    const parsed = parseInvoice(
+      [
+        row(10, ['Qty', 10], ['Code/SKU', 60], ['Product Name', 140], ['Price', 400], ['Total', 480]),
+        row(
+          20,
+          ['1', 10],
+          ['OTHER00010', 60],
+          ["10x Kato 20-000 248mm (9 3/4') Straight", 140],
+          ['JPY7,605', 400],
+          ['JPY7,605', 480],
+        ),
+        row(30, ['Track S248 (4pcs.) (N scale)', 140]),
+        row(40, ['Subtotal', 400], ['JPY7,605', 480]),
+        row(50, ['Grand total', 400], ['JPY7,605', 480]),
+      ],
+      { decimals: 0, currency: 'JPY' },
+    );
+    expect(parsed.lines[0]).toMatchObject({
+      text: "Kato 20-000 248mm (9 3/4') Straight Track S248 (4pcs.) (N scale)",
+      sku: 'OTHER00010',
+      maker: 'Kato',
+      catalogNumber: '20-000',
+      quantity: 10,
+      unitPriceMinor: 761,
+      lineTotalMinor: 7605,
+      set: false,
+    });
   });
 
   it('keeps an ordinary discount, and works out quantities from the amounts', () => {
