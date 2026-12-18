@@ -923,7 +923,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   and final payment as two shop orders), keep one order in RailTally and put the shop's number
   on each payment ("Shop order #"), with that payment's receipt (pick one of the order's files
   or upload it). Edit a payment later to add them. Searching items finds them by the order's
-  number or any payment's shop order number.
+  number or any payment's shop order number. Gift cards and store credit are payments (method
+  "Gift card" / "Store credit"), not discounts: Discount is only for coupons and price cuts, so
+  an item's cost stays its real price (the maintainer, 2026-12-18; data-model §13 2026-12-18).
 - **Refunds (since 0.5.4):** + Payment → Refund records money the shop gave back. It first
   covers anything paid over the total (paid twice); the rest lowers what the order cost: on the
   item picked under **For**, or spread over the order by cost. The order page then shows a
