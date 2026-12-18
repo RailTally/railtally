@@ -726,13 +726,13 @@ export function adminRoutes(opts: AdminOptions) {
           : 'No blocked keys.';
     const body = `<h1>Senders</h1>
       ${
-        {
-          unblocked: '<p class="good">Unblocked.</p>',
-          blocked: '<p class="good">Blocked.</p>',
-          trusted: '<p class="good">Trusted: its sends are published as they arrive.</p>',
-          untrusted: '<p class="good">No longer trusted: its sends wait for review.</p>',
-          trustBlocked: '<p class="bad">A blocked key can’t be trusted. Unblock it first.</p>',
-        }[msg ?? ''] ?? ''
+        new Map([
+          ['unblocked', '<p class="good">Unblocked.</p>'],
+          ['blocked', '<p class="good">Blocked.</p>'],
+          ['trusted', '<p class="good">Trusted: its sends are published as they arrive.</p>'],
+          ['untrusted', '<p class="good">No longer trusted: its sends wait for review.</p>'],
+          ['trustBlocked', '<p class="bad">A blocked key can’t be trusted. Unblock it first.</p>'],
+        ]).get(msg ?? '') ?? ''
       }
       ${tabs}
       ${all ? '<p class="muted">Every install that asked for a submit key, newest first. Names are what the contributor typed and may repeat; the reference tells installs apart.</p>' : ''}
@@ -1529,11 +1529,16 @@ function seriesReviewPage(
 ): string {
   const action = `/admin/review/series/${h(encodeURIComponent(row.id))}`;
   const from = db
-    .prepare('SELECT display_name, approved_count, rejected_count FROM submitter_keys WHERE id = ?')
-    .get(row.submitter_key_id) as { display_name: string; approved_count: number; rejected_count: number };
+    .prepare('SELECT display_name, approved_count, rejected_count, trusted_at FROM submitter_keys WHERE id = ?')
+    .get(row.submitter_key_id) as {
+    display_name: string;
+    approved_count: number;
+    rejected_count: number;
+    trusted_at: number | null;
+  };
   const head = (title: string) => `<p><a href="/admin/review">← Review</a></p>
   <h1>${title}</h1>
-  <p>Sent ${h(date(row.created_at))} UTC by <strong>${h(from.display_name)}</strong> · ${from.approved_count} approved, ${from.rejected_count} rejected</p>
+  <p>Sent ${h(date(row.created_at))} UTC by <strong>${h(from.display_name)}</strong> · ${from.approved_count} approved, ${from.rejected_count} rejected${from.trusted_at !== null ? ' · <strong>trusted</strong> (it waits here because a check flagged it)' : ''}</p>
   ${row.source_note ? `<p class="muted">Their source: ${h(row.source_note)}</p>` : ''}
   ${problems ? `<div class="bad">${problems.map((x) => `<p>${h(x)}</p>`).join('')}<p>Nothing was decided.</p></div>` : ''}
   ${row.duplicate_of ? `<p class="bad">Probably already in the catalog: ${h(getSeries(db, row.duplicate_of)?.name ?? row.duplicate_of)} (<code>${h(row.duplicate_of)}</code>). Reject it with a note, or rename it.</p>` : ''}`;

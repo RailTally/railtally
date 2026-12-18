@@ -338,6 +338,32 @@ describe('the Senders page and the send endpoints', () => {
     expect(submissionStatus(db, key, [waits.items[0].id])[0]?.status).toBe('pending');
   });
 
+  it('marks a waiting series from a trusted key, and shows no banner for an unknown msg (Antigravity review of 578988d)', async () => {
+    const { db, app, key, boxcar, maint } = await setup();
+    setKeyTrusted(db, key, true, 'maint');
+    const series = (name: string) =>
+      submitSeries(db, refs, key, {
+        kind: 'create',
+        sendId: sid(),
+        manufacturerKey: 'mfr:micro-trains',
+        name,
+        entries: [{ number: '1', label: 'Delaware', productIds: [boxcar] }],
+      });
+    const first = series('State Cars');
+    if (!first.ok) throw new Error('refused');
+    approveTrustedSeries(db, key, first.id);
+    const again = series('State cars ');
+    if (!again.ok) throw new Error('refused');
+    expect(approveTrustedSeries(db, key, again.id)).toBe(false);
+    const page = await (await app.request(`/admin/review/series/${again.id}`, { headers: { cookie: maint } })).text();
+    expect(page).toContain('<strong>trusted</strong>');
+    for (const msg of ['toString', 'constructor', '__proto__']) {
+      const senders = await (await app.request(`/admin/senders?msg=${msg}`, { headers: { cookie: maint } })).text();
+      expect(senders).not.toContain('native code');
+      expect(senders).not.toContain('[object');
+    }
+  });
+
   it('approves nothing when a send from before the key was trusted is sent again (Codex adversarial review of 578988d)', async () => {
     const { db, app, key, secret, boxcar } = await setup();
     const auth = { authorization: `Bearer ${secret}`, 'content-type': 'application/json' };
