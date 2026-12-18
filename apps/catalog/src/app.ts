@@ -46,6 +46,7 @@ import {
   submissionStatus,
   submitBatch,
 } from './submissions.ts';
+import { approveTrustedSend, approveTrustedSeries } from './trusted.ts';
 import { templateCsv } from './upload.ts';
 
 export interface AppOptions {
@@ -330,6 +331,9 @@ export function createCatalogApp(opts: AppOptions) {
     }
     const result = submitBatch(opts.db(), opts.refs, key.id, await body(c));
     if (!result.ok) return c.json({ error: 'validation_failed', problems: result.problems }, 422);
+    // A trusted key's send is approved now, except what a check flags (trusted.ts, §6.4). The
+    // install learns the outcome the usual way, by asking for the submissions' status.
+    approveTrustedSend(opts.db(), opts.refs, key.id, result.batchId);
     return c.json({ batchId: result.batchId, items: result.items }, 201);
   });
 
@@ -391,6 +395,7 @@ export function createCatalogApp(opts: AppOptions) {
     }
     const result = submitSeries(opts.db(), opts.refs, key.id, await body(c));
     if (!result.ok) return c.json({ error: 'validation_failed', problems: result.problems }, 422);
+    approveTrustedSeries(opts.db(), key.id, result.id);
     return c.json({ batchId: result.batchId, id: result.id, duplicateOf: result.duplicateOf }, 201);
   });
 

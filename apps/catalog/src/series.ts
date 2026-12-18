@@ -751,7 +751,7 @@ function editedPlaces(sent: PlaceFacts[], edits: SeriesReviewEdits, corrected: R
 export function approveSeries(
   db: CatalogDb,
   submissionId: string,
-  reviewer: { id: string; username: string },
+  reviewer: { id: string | null; username: string },
   edits: SeriesReviewEdits,
   note: string,
   now = Date.now(),

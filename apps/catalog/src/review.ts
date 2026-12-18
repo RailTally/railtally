@@ -32,7 +32,8 @@ import {
 import { searchText } from './upload.ts';
 
 export interface Reviewer {
-  id: string;
+  /** The staff account; null when a trusted key's send was approved as it arrived (trusted.ts). */
+  id: string | null;
   username: string;
 }
 
@@ -60,6 +61,8 @@ export interface Sender {
   approved: number;
   rejected: number;
   blocked: boolean;
+  /** Its sends are approved as they arrive, unless a check flags them (trusted.ts, §6.4). */
+  trusted: boolean;
 }
 
 /** One waiting send: who sent it, when, and its groups with what still waits in each. */
@@ -103,13 +106,16 @@ export function reviewBatch(db: CatalogDb, batchId: string): QueueBatch | null {
 
 export function senderOf(db: CatalogDb, keyId: string): Sender {
   const key = db
-    .prepare('SELECT id, display_name, approved_count, rejected_count, blocked_at FROM submitter_keys WHERE id = ?')
+    .prepare(
+      'SELECT id, display_name, approved_count, rejected_count, blocked_at, trusted_at FROM submitter_keys WHERE id = ?',
+    )
     .get(keyId) as {
     id: string;
     display_name: string;
     approved_count: number;
     rejected_count: number;
     blocked_at: number | null;
+    trusted_at: number | null;
   };
   return {
     id: key.id,
@@ -118,6 +124,7 @@ export function senderOf(db: CatalogDb, keyId: string): Sender {
     approved: key.approved_count,
     rejected: key.rejected_count,
     blocked: key.blocked_at !== null,
+    trusted: key.trusted_at !== null,
   };
 }
 
@@ -653,6 +660,7 @@ export interface SenderRow extends Sender {
   lastUsedAt: number | null;
   blockedAt: number | null;
   blockedNote: string | null;
+  trustedAt: number | null;
 }
 
 /** How many contributors one page of "All contributors" shows. */
@@ -663,6 +671,8 @@ export interface SenderQuery {
   reference?: string;
   /** Every key, not only blocked ones (the maintainer, 2026-12-13: block someone with nothing waiting). */
   all?: boolean;
+  /** Trusted keys only (the maintainer, 2026-12-18). */
+  trusted?: boolean;
   /** With `all`: names containing this, any case. */
   name?: string;
   /** With `all`: the next page starts after this key (the last one shown). */
@@ -686,8 +696,10 @@ export function listSenders(db: CatalogDb, q: SenderQuery = {}): { rows: SenderR
     last_used_at: number | null;
     blocked_at: number | null;
     blocked_note: string | null;
+    trusted_at: number | null;
   };
-  const cols = 'id, display_name, approved_count, rejected_count, created_at, last_used_at, blocked_at, blocked_note';
+  const cols =
+    'id, display_name, approved_count, rejected_count, created_at, last_used_at, blocked_at, blocked_note, trusted_at';
   let rows: Row[];
   let more = false;
   const wanted = q.reference
@@ -712,6 +724,12 @@ export function listSenders(db: CatalogDb, q: SenderQuery = {}): { rows: SenderR
       .all(name, like, q.after ?? '', q.after ?? '', SENDERS_PAGE + 1) as Row[];
     more = rows.length > SENDERS_PAGE;
     rows = rows.slice(0, SENDERS_PAGE);
+  } else if (q.trusted) {
+    rows = db
+      .prepare(
+        `SELECT ${cols} FROM submitter_keys WHERE trusted_at IS NOT NULL ORDER BY trusted_at DESC, created_at DESC`,
+      )
+      .all() as Row[];
   } else {
     rows = db
       .prepare(
@@ -728,29 +746,77 @@ export function listSenders(db: CatalogDb, q: SenderQuery = {}): { rows: SenderR
       approved: r.approved_count,
       rejected: r.rejected_count,
       blocked: r.blocked_at !== null,
+      trusted: r.trusted_at !== null,
       createdAt: r.created_at,
       lastUsedAt: r.last_used_at,
       blockedAt: r.blocked_at,
       blockedNote: r.blocked_note,
+      trustedAt: r.trusted_at,
     })),
   };
 }
 
-/** Blocks or unblocks a submit key (maintainer only, enforced by the admin routes). */
+/**
+ * Blocks or unblocks a submit key (maintainer only, enforced by the admin routes). Blocking also
+ * takes its trust away; unblocking doesn't give it back.
+ */
 export function setKeyBlocked(db: CatalogDb, keyId: string, blocked: boolean, note: string, actor: string): boolean {
   const text = note.trim().slice(0, 500) || null;
-  const r = db
-    .prepare('UPDATE submitter_keys SET blocked_at = ?, blocked_note = ? WHERE id = ?')
-    .run(blocked ? Date.now() : null, blocked ? text : null, keyId);
-  if (r.changes === 0) return false;
-  audit(db, {
-    actor,
-    action: blocked ? 'submitter_key.block' : 'submitter_key.unblock',
-    targetType: 'submitter_keys',
-    targetId: keyId,
-    detail: blocked && text ? { note: text } : {},
-  });
+  const was = db.prepare('SELECT trusted_at FROM submitter_keys WHERE id = ?').get(keyId) as
+    | { trusted_at: number | null }
+    | undefined;
+  if (!was) return false;
+  db.transaction(() => {
+    if (blocked)
+      db.prepare('UPDATE submitter_keys SET blocked_at = ?, blocked_note = ?, trusted_at = NULL WHERE id = ?').run(
+        Date.now(),
+        text,
+        keyId,
+      );
+    else db.prepare('UPDATE submitter_keys SET blocked_at = NULL, blocked_note = NULL WHERE id = ?').run(keyId);
+    audit(db, {
+      actor,
+      action: blocked ? 'submitter_key.block' : 'submitter_key.unblock',
+      targetType: 'submitter_keys',
+      targetId: keyId,
+      detail: {
+        ...(blocked && text ? { note: text } : {}),
+        ...(blocked && was.trusted_at !== null ? { untrusted: true } : {}),
+      },
+    });
+  })();
   return true;
+}
+
+/**
+ * Trusts a submit key, or takes its trust away (maintainer only, enforced by the admin routes; the
+ * maintainer, 2026-12-18). A trusted key's products, corrections and series are approved as they
+ * arrive, unless a check flags them (trusted.ts). A blocked key can't be trusted.
+ */
+export function setKeyTrusted(
+  db: CatalogDb,
+  keyId: string,
+  trusted: boolean,
+  actor: string,
+  now = Date.now(),
+): 'ok' | 'missing' | 'blocked' {
+  const key = db.prepare('SELECT blocked_at, trusted_at FROM submitter_keys WHERE id = ?').get(keyId) as
+    | { blocked_at: number | null; trusted_at: number | null }
+    | undefined;
+  if (!key) return 'missing';
+  if (trusted && key.blocked_at !== null) return 'blocked';
+  if (trusted === (key.trusted_at !== null)) return 'ok';
+  db.transaction(() => {
+    db.prepare('UPDATE submitter_keys SET trusted_at = ? WHERE id = ?').run(trusted ? now : null, keyId);
+    audit(db, {
+      actor,
+      action: trusted ? 'submitter_key.trust' : 'submitter_key.untrust',
+      targetType: 'submitter_keys',
+      targetId: keyId,
+      detail: {},
+    });
+  })();
+  return 'ok';
 }
 
 // --- Writing products ---------------------------------------------------------------------------
