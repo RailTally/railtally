@@ -145,6 +145,12 @@ const LineInput = z
      * Loose (§13 2026-12-11, T4). Left out on an edit, a line keeps what it had.
      */
     arrivesLoose: z.boolean().optional(),
+    /**
+     * The line ships after the rest of the order (a preorder beside in-stock items): the order's
+     * shipping skips it (§13 2026-12-18). Left out on a new purchase line, it is on when the item
+     * is preordered; left out on an edit, a line keeps what it had.
+     */
+    shipsLater: z.boolean().optional(),
   })
   .refine((l) => l.lineTotalMinor !== undefined || l.quantity * l.unitPriceMinor <= MAX_AMOUNT, {
     // Past the largest amount, quantity × price also stops being exact in JavaScript (Codex review #43).
@@ -246,7 +252,8 @@ type LineIn = z.infer<typeof LineInput>;
 // --- Calculations -------------------------------------------------------------------
 
 /**
- * Each extra, its alloc_* column, and whether it follows the order's shipping choice
+ * Each extra, its alloc_* column, and whether it follows the order's shipping choice. Shipping
+ * also skips lines that ship later (a preorder beside in-stock items; §13 2026-12-18).
  * (decided 2026-12-18, maintainer): shipping is a cost of the whole parcel, so it is spread
  * evenly unless the order says by price (shipping that includes duty, which tracks value).
  * Tax, fees and discount are almost always a percentage of the price, so they are always split
@@ -262,17 +269,21 @@ const EXTRAS = [
 
 /**
  * The alloc_* values for each line (same order as `lines`). `allocationMethod` is how shipping
- * (and a sale's shipping cost) is spread; tax, fees and discount always go by price. When no
- * line has a price, everything is spread evenly.
+ * (and a sale's shipping cost) is spread, over the lines not shipping later; tax, fees and discount
+ * always go by price over every line. When no line has a price, everything is spread evenly.
  */
 export function allocateExtras(
   order: Pick<OrderRow, (typeof EXTRAS)[number][0] | 'allocationMethod'>,
-  lines: Pick<OrderLineRow, 'lineTotalMinor'>[],
+  lines: (Pick<OrderLineRow, 'lineTotalMinor'> & { shipsLater?: boolean })[],
 ): Record<(typeof EXTRAS)[number][1], number>[] {
   const totals = lines.map((l) => l.lineTotalMinor);
   const even = lines.map(() => 1);
   const byPrice = totals.some((t) => t > 0) ? totals : even;
-  const shippingWeights = order.allocationMethod === 'by_price' ? byPrice : even;
+  // Shipping goes on the lines shipping now; when every line ships later, on all of them.
+  const now = lines.some((l) => !l.shipsLater) ? lines.map((l) => !l.shipsLater) : lines.map(() => true);
+  const evenNow = now.map((n) => (n ? 1 : 0));
+  const priceNow = totals.map((t, i) => (now[i] ? t : 0));
+  const shippingWeights = order.allocationMethod === 'by_price' && priceNow.some((t) => t > 0) ? priceNow : evenNow;
   const out = lines.map(() => ({
     allocShippingMinor: 0,
     allocTaxMinor: 0,
@@ -305,14 +316,16 @@ export function balanceDue(
 /**
  * What is still owed on each line (data-model §payments): its cost after refunds − payments
  * tied to it, then minus its share of the payments for the whole order, split in proportion to
- * what each line still owed. When the order owes nothing, no line does. Payments in another
+ * what each line still owed. On an order where some lines ship later, the whole-order payments
+ * pay off the lines shipping now first, and only what is left goes to the ones shipping later
+ * (the maintainer, §13 2026-12-18). When the order owes nothing, no line does. Payments in another
  * currency are left out, as in the order's balance. Never below zero. (While something is owed,
  * every refund is a cost refund: an overpayment refund only happens on an order paid in full.)
  */
 export function lineBalances(
   order: Pick<OrderRow, 'currency' | 'status' | 'totalMinor'>,
   orderBalance: number,
-  lines: { id: string; costMinor: number }[],
+  lines: { id: string; costMinor: number; shipsLater?: boolean }[],
   pays: Pick<PaymentRow, 'kind' | 'amountMinor' | 'currency' | 'orderLineId'>[],
 ): Map<string, number> {
   if (orderBalance <= 0) return new Map(lines.map((l) => [l.id, 0]));
@@ -327,13 +340,25 @@ export function lineBalances(
     else whole += paid;
   }
   const before = lines.map((l) => own.get(l.id) ?? 0);
-  const shares =
-    whole === 0
-      ? before.map(() => 0)
-      : splitByWeights(
-          whole,
-          before.map((x) => Math.max(0, x)),
-        );
+  const owing = before.map((x) => Math.max(0, x));
+  const later = lines.map((l) => l.shipsLater === true);
+  let shares: number[];
+  if (whole === 0) shares = before.map(() => 0);
+  else if (later.every((x) => x) || later.every((x) => !x)) shares = splitByWeights(whole, owing);
+  else {
+    // Lines shipping now first, then what is left on the ones shipping later.
+    const nowOwed = owing.map((x, i) => (later[i] ? 0 : x));
+    const laterOwed = owing.map((x, i) => (later[i] ? x : 0));
+    const first = Math.min(
+      whole,
+      nowOwed.reduce((a, b) => a + b, 0),
+    );
+    const rest = whole - first;
+    const nowShares = first > 0 ? splitByWeights(first, nowOwed) : nowOwed.map(() => 0);
+    const laterShares =
+      rest > 0 && laterOwed.some((x) => x > 0) ? splitByWeights(rest, laterOwed) : laterOwed.map(() => 0);
+    shares = nowShares.map((x, i) => x + (laterShares[i] ?? 0));
+  }
   return new Map(lines.map((l, i) => [l.id, Math.max(0, (before[i] ?? 0) - (shares[i] ?? 0))]));
 }
 
@@ -361,7 +386,7 @@ export function itemBalancesForOrders(db: Db, collectionId: string, orderIds: st
     const byLine = lineBalances(
       order,
       balance,
-      lines.map((l) => ({ id: l.id, costMinor: lineCost(l) })),
+      lines.map((l) => ({ id: l.id, costMinor: lineCost(l), shipsLater: l.shipsLater })),
       pays,
     );
     for (const l of lines) if (l.itemId) out.set(l.itemId, byLine.get(l.id) ?? 0);
@@ -481,7 +506,7 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
     baseCurrency: base,
     totalBaseMinor: toBase(order.totalMinor),
     lines: (() => {
-      const costs = lines.map((l) => ({ id: l.id, costMinor: lineCost(l) }));
+      const costs = lines.map((l) => ({ id: l.id, costMinor: lineCost(l), shipsLater: l.shipsLater }));
       const refunds = lineRefunds(order, costs, pays);
       // Sales: each line's share of the cash before refunds, less the refunds that came off it.
       const proceeds =
@@ -946,6 +971,21 @@ function writeLines(
           .where(eq(orderLines.id, r.id))
           .run();
       });
+    // A new purchase line for an item that is still preordered ships later by default (§13
+    // 2026-12-18). A preorder billed here from another order isn't in `input` (billing.ts).
+    const newItemIds = input
+      .filter((l) => !l.id && l.itemId && l.shipsLater === undefined)
+      .map((l) => l.itemId as string);
+    const preordered = new Set(
+      order.direction === 'purchase' && newItemIds.length > 0
+        ? tx
+            .select({ id: items.id })
+            .from(items)
+            .where(and(inArray(items.id, newItemIds), eq(items.status, 'preordered')))
+            .all()
+            .map((r) => r.id)
+        : [],
+    );
     input.forEach((l, i) => {
       const values = {
         kind: l.kind,
@@ -958,6 +998,11 @@ function writeLines(
         lineTotalMinor: l.lineTotalMinor ?? l.quantity * l.unitPriceMinor,
         lineNo: i + 1,
         ...(l.arrivesLoose !== undefined ? { arrivesLoose: l.arrivesLoose } : {}),
+        ...(l.shipsLater !== undefined
+          ? { shipsLater: l.shipsLater }
+          : !l.id && preordered.has(l.itemId ?? '')
+            ? { shipsLater: true }
+            : {}),
       };
       if (l.id) tx.update(orderLines).set(values).where(eq(orderLines.id, l.id)).run();
       else

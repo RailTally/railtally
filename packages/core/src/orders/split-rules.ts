@@ -1,7 +1,7 @@
 // One-time re-split of every order's extras under the current rules (decided 2026-12-18,
 // maintainer: data-model §13). Migration 0043 sets every existing order to spread shipping
-// evenly; this rewrites the stored alloc_* columns to match, because they are only rewritten
-// when an order changes. Runs at startup, after migrations; an install-wide setting records
+// evenly and 0044 marks preordered lines as shipping later (rules 3); this rewrites the stored
+// alloc_* columns to match, because they are only rewritten when an order changes. Runs at startup, after migrations; an install-wide setting records
 // that it is done, so it runs once (and again after restoring an archive made before it).
 
 import type { Db } from '@railtally/db';
@@ -12,7 +12,7 @@ import { getInstallSetting, setInstallSetting } from '../settings.ts';
 import { allocateExtras } from './service.ts';
 
 /** The split rules this version of core writes (see the `orders.split_rules` setting). */
-export const ORDER_SPLIT_RULES = 2;
+export const ORDER_SPLIT_RULES = 3;
 
 const ALLOC_KEYS = [
   'allocShippingMinor',
@@ -28,7 +28,8 @@ const ALLOC_KEYS = [
  * orders changed, or null when it had already run.
  */
 export function applyOrderSplitRules(db: Db): number | null {
-  if (getInstallSetting(db, 'orders.split_rules') >= ORDER_SPLIT_RULES) return null;
+  const from = getInstallSetting(db, 'orders.split_rules');
+  if (from >= ORDER_SPLIT_RULES) return null;
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
     let changed = 0;
@@ -55,7 +56,7 @@ export function applyOrderSplitRules(db: Db): number | null {
         action: 'update',
         targetType: 'orders', // as every other order entry (Antigravity review of 161aa58)
         targetId: order.id,
-        changes: { splitRules: [1, ORDER_SPLIT_RULES] },
+        changes: { splitRules: [from, ORDER_SPLIT_RULES] },
       });
     }
     setInstallSetting(t, 'orders.split_rules', ORDER_SPLIT_RULES);

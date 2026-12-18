@@ -48,7 +48,7 @@ describe('applyOrderSplitRules (data-model §13 2026-12-18)', () => {
       actorKind: 'system',
       action: 'update',
       targetType: 'orders',
-      changes: { splitRules: [1, 2] },
+      changes: { splitRules: [1, ORDER_SPLIT_RULES] },
     });
     // The order itself is untouched: no new version, so an open edit form still saves.
     expect(db.select({ v: orders.version }).from(orders).where(eq(orders.id, order.id)).get()?.v).toBe(order.version);

@@ -208,6 +208,42 @@ describe('runMigrations', () => {
     expect(sql.prepare('select item_id as i from search_pending').all()).toEqual([{ i: 'lot' }]);
   });
 
+  it('marks purchase lines of still-preordered items as shipping later (0044, data-model §13 2026-12-18)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0044_order_line_ships_later');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+      )
+      .run();
+    const item = sql.prepare(
+      "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, custom_fields) values (?, 'c1', 0, 0, 'rolling_stock', ?, 0, '{}')",
+    );
+    item.run('pre', 'preordered');
+    item.run('own', 'owned');
+    const order = sql.prepare(
+      "insert into orders (id, collection_id, created_at, updated_at, direction, ordered_on, currency) values (?, 'c1', 0, 0, ?, '2026-12-01', 'USD')",
+    );
+    order.run('buy', 'purchase');
+    order.run('sell', 'sale');
+    const line = sql.prepare(
+      "insert into order_lines (id, collection_id, order_id, line_no, kind, item_id, description, created_at, updated_at) values (?, 'c1', ?, ?, ?, ?, ?, 0, 0)",
+    );
+    line.run('l1', 'buy', 1, 'item', 'pre', null);
+    line.run('l2', 'buy', 2, 'item', 'own', null);
+    line.run('l3', 'buy', 3, 'parts', null, 'Couplers');
+    line.run('l4', 'sell', 1, 'item', 'pre', null);
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.prepare('select id, ships_later as s from order_lines order by id').all()).toEqual([
+      { id: 'l1', s: 1 },
+      { id: 'l2', s: 0 },
+      { id: 'l3', s: 0 },
+      { id: 'l4', s: 0 },
+    ]);
+  });
+
   it('sets every order to spread shipping evenly (0043, data-model §13 2026-12-18)', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

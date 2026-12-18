@@ -46,6 +46,7 @@ const summary = (over: Record<string, unknown>) => ({
 const ITEMS = [
   summary({ id: 'lot1', category: 'track', trackingMode: 'lot', productName: 'Unitrack straight' }),
   summary({ id: 'car1', productName: 'Boxcar' }),
+  summary({ id: 'pre1', category: 'locomotive', status: 'preordered', productName: 'MP15AC' }),
 ];
 
 function stubFetch(order: () => Promise<Response>) {
@@ -148,5 +149,21 @@ describe('order form lines', () => {
     );
     expect(split?.value).toBe('Evenly across lines');
     expect(screen.getByText('Tax, fees and discounts are always split by price.')).toBeTruthy();
+  });
+
+  it('ticks Ships later for a preordered item and leaves it off for one in stock (data-model §13 2026-12-18)', async () => {
+    stubFetch(() => new Promise(() => undefined));
+    renderApp(<OrderFormPage />, '/?item=pre1');
+    const tick = (await screen.findByLabelText('Line 1 ships later')) as HTMLInputElement;
+    await waitFor(() => expect(tick.checked).toBe(true));
+    fireEvent.click(tick);
+    expect(tick.checked).toBe(false);
+  });
+
+  it('leaves Ships later off for an item in stock', async () => {
+    stubFetch(() => new Promise(() => undefined));
+    renderApp(<OrderFormPage />, '/?item=car1');
+    const tick = (await screen.findByLabelText('Line 1 ships later')) as HTMLInputElement;
+    expect(tick.checked).toBe(false);
   });
 });

@@ -279,7 +279,13 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
       const line = f.line as OrderLineRow;
       const from = f.order as typeof orders.$inferSelect;
       t.update(orderLines)
-        .set({ orderId: targetId, fromOrderId: line.fromOrderId ?? from.id, lineNo: 1_000_000 + i }) // after the order's own lines; renumbered below
+        .set({
+          orderId: targetId,
+          fromOrderId: line.fromOrderId ?? from.id,
+          // It ships with the order that bills it (§13 2026-12-18).
+          shipsLater: false,
+          lineNo: 1_000_000 + i, // after the order's own lines; renumbered below
+        })
         .where(eq(orderLines.id, line.id))
         .run();
       for (const p of t.select().from(payments).where(eq(payments.orderLineId, line.id)).all()) {

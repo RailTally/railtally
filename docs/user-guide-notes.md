@@ -937,7 +937,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   **For**: the whole order (the default) or one item, such as one preorder's deposit. Each item
   then shows **Still owed** on its own: its price (with its share of shipping and tax) minus its
   own deposits, minus its share of the payments for the whole order (split by what each item
-  still owed). The order page shows a Still owed column per line while something is owed, and
+  still owed; on an order with **Ships later** lines, the lines shipping now are paid off
+  first, from 0.9.5). The order page shows a Still owed column per line while something is owed, and
   "for <item>" on each such payment. Spreadsheet imports and the item form's deposit are
   recorded against their item automatically. A payment for a line removed from the order goes
   back to the whole order. Changing a line to a different item is refused while a payment is for
@@ -951,6 +952,19 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   same choice. Before 0.9.5 one choice
   (evenly or by price, by price by default) covered every extra; updating sets every existing
   order to spread shipping evenly and re-splits it once at startup, after the automatic backup.
+- **Ships later (from 0.9.5):** on an order with in-stock items and a preorder (a Midwest invoice
+  with two box cars and a PRE-ORDER locomotive), the shipping charged now is for the parcel
+  that's going now. Each item line on a purchase has a **Ships later** tick under the item: a
+  ticked line takes no share of the order's shipping (tax, fees and discounts still split by
+  price over every line). It's ticked by itself for an item that is still preordered, and for
+  an invoice line marked as a preorder (Choose PDF); untick it if the shop charged shipping for
+  it now. When every line ships later (a preorder-only order), shipping spreads over all of
+  them as before. A preorder billed on a later order ships with that order, so its line there
+  isn't ticked. The order page shows a **Ships later** tag on the line. Payments for the whole
+  order pay off the lines shipping now first; only what's left goes on the ones shipping later
+  (so a box car paid for today owes nothing, and the locomotive owes its price minus its
+  deposit). Updating ticks existing purchase lines whose item is still preordered and re-splits
+  those orders once at startup.
 - **Rules and limits:** The receipt's own total is kept as entered; a mismatch gives a
   warning. An item is on at most one live purchase.
 - **Shops in another currency:** a shop can have a usual currency (Lists → Retailers; the

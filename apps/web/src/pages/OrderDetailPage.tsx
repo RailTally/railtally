@@ -319,6 +319,11 @@ export function OrderDetailPage() {
                       {t('detail.inTrash')}
                     </Badge>
                   )}
+                  {!isSale && l.shipsLater && (
+                    <Badge ml="xs" size="xs" variant="light" color="gray">
+                      {t('detail.shipsLater')}
+                    </Badge>
+                  )}
                   {!isSale && !l.itemInTrash && l.itemStatus === 'preordered' && (
                     <Badge ml="xs" size="xs" variant="light" color="violet">
                       {t('detail.waiting')}
