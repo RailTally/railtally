@@ -15,10 +15,9 @@
 // Trashed items get it too, so a restore doesn't bring the typo back. Each item's history
 // gets an entry saying it came from the catalog entry.
 //
-// The item's first modification of that field recorded the copied value as its "before" (a
-// renumbering from 9475 to 9476): that one value is corrected too, so removing the renumbering
-// later puts back 701, not the typo (Codex review of 8cb5ce8). Later modifications' values
-// are deliberate and stay as they are, even when one reused the old number (review of 4d24c0b).
+// Modification records are never touched (Ben, 2026-12-18): a renumbering from 9475 to 9476
+// stays exactly that, so removing it later puts 9475 back even after the fix. The item's
+// history is what was recorded at the time.
 
 import type { Db } from '@railtally/db';
 import { items, modifications, type products } from '@railtally/db/schema';
@@ -26,7 +25,6 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
-import { getReference } from '../reference/service.ts';
 
 type ProductRow = typeof products.$inferSelect;
 type ItemRow = typeof items.$inferSelect;
@@ -52,20 +50,14 @@ const FIELDS = [
   },
 ] as const;
 
-const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
+const ROAD_MOD_FIELDS = new Set([
+  'current_road_name_id',
+  'current_road_number',
+  'current_reporting_mark',
+  'current_paint_scheme_id',
+]);
 
-/**
- * The road name a modification's recorded "before" stands for now: a merge since then moved it
- * to another entry, as removeModification follows (Antigravity review T3).
- */
-function lastOfMerges(db: Db, ctx: Context, value: unknown): string | null {
-  if (typeof value !== 'string') return (value as string | null) ?? null;
-  let ref = getReference(db, ctx.collectionId, 'road_name', value);
-  for (let hops = 0; ref.mergedIntoId !== null && hops < 20; hops++) {
-    ref = getReference(db, ctx.collectionId, 'road_name', ref.mergedIntoId);
-  }
-  return ref.id;
-}
+const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
 
 /**
  * Call inside the product's save transaction. Returns the ids of the items it changed: their
@@ -81,42 +73,26 @@ export function carryRoadCorrection(db: Db, ctx: Context, before: ProductRow, af
     .all();
   const changed: string[] = [];
   for (const item of rows) {
-    // Oldest first: the first one to change a field recorded the copied value as "before".
     const mods = db
       .select()
       .from(modifications)
       .where(and(eq(modifications.itemId, item.id), isNull(modifications.deletedAt)))
-      .all()
-      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+      .all();
+    // A modification only records the fields it changed, so a relettering that left the name
+    // alone would otherwise let a name fix reach "as it is now" (Ben, 2026-12-18): any live
+    // modification of road name, number, mark or paint keeps all of the item's current values.
+    const modified = mods.some((m) => m.changes.some((c) => ROAD_MOD_FIELDS.has(c.field)));
     const set: Partial<ItemRow> = {};
     const changes: Record<string, [unknown, unknown]> = {};
-    /** Modification id -> change field -> the corrected "before". */
-    const modFixes = new Map<string, Map<string, string | null>>();
     for (const f of fixed) {
       const old = before[f.factory];
       const value = after[f.factory] ?? null;
       if (!same(item[f.delivered], old)) continue;
       set[f.delivered] = value;
       changes[f.delivered] = [item[f.delivered] ?? null, value];
-      const first = mods.find((m) => m.changes.some((c) => c.field === f.modField));
-      if (!first) {
-        if (same(item[f.current], old)) {
-          set[f.current] = value;
-          changes[f.current] = [item[f.current] ?? null, value];
-        }
-      } else if (
-        first.changes.some(
-          (c) =>
-            c.field === f.modField &&
-            same(
-              f.modField === 'current_road_name_id' ? lastOfMerges(db, ctx, c.before) : (c.before as string | null),
-              old,
-            ),
-        )
-      ) {
-        const fixes = modFixes.get(first.id) ?? new Map<string, string | null>();
-        fixes.set(f.modField, value);
-        modFixes.set(first.id, fixes);
+      if (!modified && same(item[f.current], old)) {
+        set[f.current] = value;
+        changes[f.current] = [item[f.current] ?? null, value];
       }
     }
     if (Object.keys(changes).length === 0) continue;
@@ -136,23 +112,6 @@ export function carryRoadCorrection(db: Db, ctx: Context, before: ProductRow, af
       // The marker tells the item's history this came from the catalog entry.
       changes: { ...changes, fromProduct: [null, before.id] },
     });
-    for (const mod of mods) {
-      const fixes = modFixes.get(mod.id);
-      if (!fixes) continue;
-      const next = mod.changes.map((c) => (fixes.has(c.field) ? { ...c, before: fixes.get(c.field) ?? null } : c));
-      db.update(modifications)
-        .set({ changes: next, version: mod.version + 1, updatedAt: Date.now() })
-        .where(eq(modifications.id, mod.id))
-        .run();
-      writeAudit(db, {
-        collectionId: ctx.collectionId,
-        actor: ctx.actor,
-        action: 'update',
-        targetType: 'modifications',
-        targetId: mod.id,
-        changes: { changes: [mod.changes, next], fromProduct: [null, before.id] },
-      });
-    }
     changed.push(item.id);
   }
   return changed;

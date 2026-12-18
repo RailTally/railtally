@@ -9,7 +9,6 @@ import {
   getProduct,
   itemHistory,
   listModifications,
-  mergeReference,
   removeModification,
   searchItems,
   updateProduct,
@@ -75,19 +74,31 @@ describe('correcting a catalog entry road number', () => {
     });
   });
 
-  it('removing a renumbering after the fix puts back the corrected number, not the typo', () => {
+  it('leaves the modification records as they were (2026-12-18)', () => {
     const w = world();
     const item = w.add();
     const [mod] = addModification(w.db, w.ctx, [item.id], { kind: 'renumber', changes: { currentRoadNumber: '9476' } });
+    const before = listModifications(w.db, w.collectionId, item.id);
     updateProduct(w.db, w.ctx, w.product.id, { version: w.product.version, factoryRoadNumber: '701' });
-    expect(listModifications(w.db, w.collectionId, item.id)[0]?.changes).toEqual([
-      { field: 'current_road_number', before: '701', after: '9476' },
-    ]);
+    const after = listModifications(w.db, w.collectionId, item.id);
+    expect(after[0]?.changes).toEqual([{ field: 'current_road_number', before: '9475', after: '9476' }]);
+    expect(after[0]?.version).toBe(before[0]?.version);
+    // Removing it puts back what it recorded.
     removeModification(w.db, w.ctx, mod?.id ?? '');
     expect(getItem(w.db, w.collectionId, item.id)).toMatchObject({
       deliveredRoadNumber: '701',
-      currentRoadNumber: '701',
-      currentRoadNumberNorm: '701',
+      currentRoadNumber: '9475',
+    });
+  });
+
+  it('keeps all current values when a modification changed only some of them', () => {
+    const w = world();
+    const item = w.add();
+    addModification(w.db, w.ctx, [item.id], { kind: 'renumber', changes: { currentRoadNumber: '9476' } });
+    updateProduct(w.db, w.ctx, w.product.id, { version: w.product.version, factoryRoadNameId: w.usn.id });
+    expect(getItem(w.db, w.collectionId, item.id)).toMatchObject({
+      deliveredRoadNameId: w.usn.id,
+      currentRoadNameId: w.usmc.id,
     });
   });
 
@@ -98,17 +109,12 @@ describe('correcting a catalog entry road number', () => {
       addModification(w.db, w.ctx, [item.id], { kind: 'renumber', changes: { currentRoadNumber: n } })[0];
     renumber('9476');
     renumber('9475');
-    const last = renumber('9477');
+    renumber('9477');
+    const mods = () => listModifications(w.db, w.collectionId, item.id).flatMap((m) => m.changes);
+    const recorded = mods();
     updateProduct(w.db, w.ctx, w.product.id, { version: w.product.version, factoryRoadNumber: '701' });
-    expect(listModifications(w.db, w.collectionId, item.id).flatMap((m) => m.changes)).toEqual(
-      expect.arrayContaining([
-        { field: 'current_road_number', before: '701', after: '9476' },
-        { field: 'current_road_number', before: '9476', after: '9475' },
-        { field: 'current_road_number', before: '9475', after: '9477' },
-      ]),
-    );
-    removeModification(w.db, w.ctx, last?.id ?? '');
-    expect(getItem(w.db, w.collectionId, item.id).currentRoadNumber).toBe('9475');
+    expect(mods()).toEqual(recorded);
+    expect(getItem(w.db, w.collectionId, item.id).currentRoadNumber).toBe('9477');
   });
 
   it('leaves an item typed in with its own delivered values alone', () => {
@@ -136,9 +142,9 @@ describe('correcting a catalog entry road number', () => {
       deliveredRoadNameId: w.usn.id,
       currentRoadNameId: w.usn.id,
     });
-    // Renumbered, not relettered: the road name still follows.
+    // Renumbered: all of its current values stay (2026-12-18).
     expect(getItem(w.db, w.collectionId, renumbered.id)).toMatchObject({
-      currentRoadNameId: w.usn.id,
+      currentRoadNameId: w.usmc.id,
       currentRoadNumber: '9476',
     });
     expect(getItem(w.db, w.collectionId, trashed.id)).toMatchObject({
@@ -146,24 +152,18 @@ describe('correcting a catalog entry road number', () => {
     });
   });
 
-  it('fixes a relettering recorded before a road name merge (review T3)', () => {
+  it('keeps a relettering as recorded after a road name merge', () => {
     const w = world();
     const item = w.add();
     const csx = createReference(w.db, w.ctx, 'road_name', { name: 'CSX', kind: 'fictional' });
-    const marines = createReference(w.db, w.ctx, 'road_name', { name: 'USMC (my spelling)', kind: 'fictional' });
     addModification(w.db, w.ctx, [item.id], { kind: 'repaint', changes: { currentRoadNameId: csx.id } });
-    // The catalog entry's road is folded into another entry: the relettering still names the old one.
-    mergeReference(w.db, w.ctx, 'road_name', w.usmc.id, marines.id);
-    const product = getProduct(w.db, w.collectionId, w.product.id);
-    expect(product.factoryRoadNameId).toBe(marines.id);
-    updateProduct(w.db, w.ctx, w.product.id, { version: product.version, factoryRoadNameId: w.usn.id });
+    const recorded = listModifications(w.db, w.collectionId, item.id)[0]?.changes;
+    updateProduct(w.db, w.ctx, w.product.id, { version: w.product.version, factoryRoadNameId: w.usn.id });
     expect(getItem(w.db, w.collectionId, item.id)).toMatchObject({
       deliveredRoadNameId: w.usn.id,
       currentRoadNameId: csx.id,
     });
-    const [mod] = listModifications(w.db, w.collectionId, item.id);
-    removeModification(w.db, w.ctx, mod?.id ?? '');
-    expect(getItem(w.db, w.collectionId, item.id).currentRoadNameId).toBe(w.usn.id);
+    expect(listModifications(w.db, w.collectionId, item.id)[0]?.changes).toEqual(recorded);
   });
 
   it('touches no item when other catalog facts change', () => {

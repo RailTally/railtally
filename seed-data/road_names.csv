@@ -3,6 +3,7 @@ road:bnsf,BNSF Railway,Burlington Northern Santa Fe|BNSF,BNSF,class1,US,1995,,
 road:up,Union Pacific Railroad,Union Pacific,UP,class1,US,1862,,
 road:csx,CSX Transportation,CSX,CSXT,class1,US,1986,,
 road:ns,Norfolk Southern Railway,Norfolk Southern,NS,class1,US,1894,,
+road:undecorated,Undecorated,Unlettered|Unpainted|Undec,,fictional,,,,Not a real road: many makers sell models without railroad lettering
 road:cn,Canadian National Railway,Canadian National|CN Rail,CN,class1,CA,1919,,
 road:cp,Canadian Pacific Railway,Canadian Pacific|CP Rail,CP,class1,CA,1881,,
 road:kcs,Kansas City Southern,KCS Railway,KCS,class1,US,1887,,

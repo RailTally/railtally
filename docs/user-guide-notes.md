@@ -421,11 +421,14 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   that uses it. Fixing its road name, road number or reporting mark (say the road number was
   typed as the product number) now carries the fix to those items: "As delivered" changes when
   it still shows the old value, and "As it is now" changes only when it still shows the old
-  value too, so an item you renumbered or relettered keeps its own. An item typed in with its
+  value too and no modification ever changed its road name, number, mark or paint, so an item
+  you renumbered or relettered keeps all of its own (whole item from 0.9.5). An item typed in with its
   own delivered values (bought used) is left alone. Items in the trash get the fix too. Each
   item's History shows "Corrected from the catalog entry" with the before and after. This is a
-  correction, not a modification, so nothing appears under Modifications. Applying the
-  community catalog's road number to your copy works the same way.
+  correction, not a modification, so nothing appears under Modifications. Modifications you
+  already recorded are never rewritten: removing a renumbering later puts back the number it
+  recorded as "before" (from 0.9.5). RailTally's road name list now includes "Undecorated" for models sold without lettering (from 0.9.5). Applying the community catalog's road number to your copy
+  works the same way.
 - **Since:** 0.2.0 (car type column 0.4.3)
 - **Screenshots:** items list; item form; search results.
 
