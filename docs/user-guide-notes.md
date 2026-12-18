@@ -557,7 +557,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 - **What:** Car types can have sub-types one level deep ("Plug door boxcar", "3-bay covered
   hopper"). Sub-types say the car's style; its length goes in Length (scale ft), so a 40' plug
-  door boxcar is Boxcar, sub-type Plug door boxcar, length 40. A starter list of 26 sub-types
+  door boxcar is Boxcar, sub-type Plug door boxcar, length 40. A starter list of sub-types
   is included.
 - **Where:** Item form: Car type, then Sub-type (optional). Lists → Car types: sub-types show
   under their type, "Add sub-type" in the row menu.
@@ -569,6 +569,13 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   type (or the renamed one) and given that length, only where Length was empty. The old names
   still find the new entries (import, search). Sub-types you made yourself, or starter ones you
   edited, are untouched.
+- **Refrigerator and flatcar sub-types (next release):** "Refrigerator car" is now one car type
+  with sub-types "Ice bunker refrigerator car" and "Mechanical refrigerator car" (they were two
+  separate car types). Bulkhead and centerbeam flatcars are now sub-types of Flatcar, beside
+  Depressed-center flatcar. Cars keep what they had, since a car stores its sub-type. Where the
+  starter entries were untouched they follow the new layout; ones you edited stay as they are.
+  The old names still find the new entries (import, search); the plain word "Reefer" now finds
+  Refrigerator car.
 - **Since:** 0.4.1
 - **Screenshots:** item form with both dropdowns; Lists page with sub-types.
 

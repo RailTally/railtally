@@ -58,7 +58,8 @@ describe('bundled seed data', { timeout: 60_000 }, () => {
     expect(r('road_name', 'FURX')).toBe('road:furx');
     expect(r('road_name', 'Norfolk Southern')).toBe('road:ns');
     expect(r('scale', 'H0')).toBe('scale:ho');
-    expect(r('car_type', 'Reefer')).toBe('car_type:reefer-ice');
+    expect(r('car_type', 'Reefer')).toBe('car_type:refrigerator-car');
+    expect(r('car_type', 'Ice reefer')).toBe('car_type:reefer-ice');
     // OperationsPro's default car type names and TTX/Railbox marks.
     expect(r('car_type', 'HopGrain')).toBe('car_type:covered-hopper');
     expect(r('car_type', 'Tank Oil')).toBe('car_type:tank-car');
