@@ -1290,7 +1290,7 @@ function batchPage(
       : '';
   return `<p><a href="/admin/review">← Review</a></p>
   <h1>Sent ${h(date(batch.createdAt))} UTC</h1>
-  <p>From <strong>${h(from.displayName)}</strong> (<code>${h(from.reference)}</code>) · ${from.approved} approved, ${from.rejected} rejected${from.blocked ? ' · <strong>blocked</strong>' : ''}${from.trusted ? ' · <strong>trusted</strong> (what waits here was flagged by a check)' : ''}</p>
+  <p>From <strong>${h(from.displayName)}</strong> (<code>${h(from.reference)}</code>) · ${from.approved} approved, ${from.rejected} rejected${from.blocked ? ' · <strong>blocked</strong>' : ''}${from.trusted ? ' · <strong>trusted</strong>' : ''}</p>
   ${block}
   ${problems ? `<div class="bad">${problems.map((x) => `<p>${h(x)}</p>`).join('')}<p>Nothing was decided.</p></div>` : ''}
   <p class="muted">Untick what you'll decide later. The fields on the right are what will be published: change any before approving, and the sender is offered your changes. A list entry they wrote that isn't in the lists: pick one, or leave it empty and the product waits (not public) until you add the entry and publish it.</p>
@@ -1538,7 +1538,7 @@ function seriesReviewPage(
   };
   const head = (title: string) => `<p><a href="/admin/review">← Review</a></p>
   <h1>${title}</h1>
-  <p>Sent ${h(date(row.created_at))} UTC by <strong>${h(from.display_name)}</strong> · ${from.approved_count} approved, ${from.rejected_count} rejected${from.trusted_at !== null ? ' · <strong>trusted</strong> (it waits here because a check flagged it)' : ''}</p>
+  <p>Sent ${h(date(row.created_at))} UTC by <strong>${h(from.display_name)}</strong> · ${from.approved_count} approved, ${from.rejected_count} rejected${from.trusted_at !== null ? ' · <strong>trusted</strong>' : ''}</p>
   ${row.source_note ? `<p class="muted">Their source: ${h(row.source_note)}</p>` : ''}
   ${problems ? `<div class="bad">${problems.map((x) => `<p>${h(x)}</p>`).join('')}<p>Nothing was decided.</p></div>` : ''}
   ${row.duplicate_of ? `<p class="bad">Probably already in the catalog: ${h(getSeries(db, row.duplicate_of)?.name ?? row.duplicate_of)} (<code>${h(row.duplicate_of)}</code>). Reject it with a note, or rename it.</p>` : ''}`;
