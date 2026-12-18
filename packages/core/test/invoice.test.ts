@@ -451,6 +451,23 @@ describe('invoice rules', () => {
       expect(parsed).toMatchObject({ totalMinor: 10000, credits: [{ kind: 'gift_card', amountMinor: 2500 }] });
     });
 
+    it('keeps two different cards of the same amount either side of the total when the block repeats (Codex review of 6fd7280)', () => {
+      const parsed = parseInvoice([
+        row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+        row(20, ['Atlas 50005 Hopper', 10], ['1', 200], ['$100.00', 260], ['$100.00', 320]),
+        row(30, ['Subtotal', 230], ['$100.00', 320]),
+        row(40, ['Gift card ****1234', 230], ['-$25.00', 320]),
+        row(50, ['Total', 230], ['$75.00', 320]),
+        row(60, ['Gift card ****5678', 230], ['-$25.00', 320]),
+        { ...row(10, ['Subtotal', 230], ['$100.00', 320]), page: 2 },
+        { ...row(20, ['Gift card ****1234', 230], ['-$25.00', 320]), page: 2 },
+      ]);
+      expect(parsed.credits).toEqual([
+        { kind: 'gift_card', amountMinor: 2500 },
+        { kind: 'gift_card', amountMinor: 2500 },
+      ]);
+    });
+
     it('reads discount words anywhere on the line as a discount, and other ways of writing a card', () => {
       for (const cells of [
         [['Gift card 10% off', 230]],

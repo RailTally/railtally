@@ -401,18 +401,19 @@ export function parseInvoice(
   const totals = new Map<Totals, number>();
   const discounts: number[] = [];
   // Each with whether it came before the total (then the printed total may be what was left to pay).
-  const credits: (InvoiceCredit & { beforeTotal: boolean })[] = [];
+  // `line` is how it was printed, to tell two cards of the same amount apart (****1234, ****5678).
+  const credits: (InvoiceCredit & { beforeTotal: boolean; line: string })[] = [];
   // The totals block printed again (on the next page): its credits are already counted.
   let repeated = false;
   // Cards after the first total wait: if the block then starts over, one that repeats a card
   // counted before the total was its copy (Codex review of d964ce9); otherwise they count.
-  const waiting: InvoiceCredit[] = [];
+  const waiting: (InvoiceCredit & { line: string })[] = [];
   const startOver = () => {
     if (repeated) return;
     repeated = true;
     const counted = credits.filter((c) => c.beforeTotal);
     for (const w of waiting.splice(0)) {
-      const i = counted.findIndex((c) => c.kind === w.kind && c.amountMinor === w.amountMinor);
+      const i = counted.findIndex((c) => c.line === w.line && c.amountMinor === w.amountMinor);
       if (i >= 0) counted.splice(i, 1);
       else credits.push({ ...w, beforeTotal: false });
     }
@@ -456,7 +457,11 @@ export function parseInvoice(
         // Printed after the total too ("Total $100, Gift card -$20, Charged $80"). Two cards of
         // the same amount are two payments; the block printed again is skipped.
         const cell = line.cells.find((c) => totalsLabel(c.text, rowText) === 'credit')?.text ?? '';
-        const credit = { kind: creditKind(cell), amountMinor: Math.abs(amounts.at(-1) as number) };
+        const credit = {
+          kind: creditKind(cell),
+          amountMinor: Math.abs(amounts.at(-1) as number),
+          line: rowText.toLowerCase().replace(/\s+/g, ' '),
+        };
         if (credit.amountMinor > 0 && !repeated) {
           if (seenTotal) waiting.push(credit);
           else credits.push({ ...credit, beforeTotal: true });
