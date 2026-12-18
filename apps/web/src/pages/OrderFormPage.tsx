@@ -1093,8 +1093,13 @@ export function OrderFormPage() {
                 </Text>
                 {invoiceLines.map((e) => {
                   // The suggested button comes first. Track comes in packs or variety boxes,
-                  // which New item counts ("How it's counted"), so it never suggests As set.
-                  const setFirst = e.line.set && !looksLikeTrack(e.line.text);
+                  // which New item counts ("How it's counted"), so it never suggests As set. A
+                  // train or starter set that comes with track is still a set (Antigravity review).
+                  const trackPack =
+                    looksLikeTrack(e.line.text) &&
+                    !e.line.locomotive &&
+                    !/\b(starter|train)\s+set\b/i.test(e.line.text);
+                  const setFirst = e.line.set && !trackPack;
                   return (
                     <Group key={e.key} wrap="nowrap" gap="xs">
                       <Text size="sm" style={{ flex: 1 }} lineClamp={2}>

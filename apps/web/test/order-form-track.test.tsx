@@ -143,6 +143,13 @@ describe('order form: counted track', () => {
     expect(itemLabel({ ...lot, manufacturerName: null, catalogNumber: null } as ItemSummary)).toBe(
       'Unitrack 248mm straight',
     );
+    // Only whole words count (Antigravity review of 11ba0c8).
+    expect(itemLabel({ ...lot, catalogNumber: '15', productName: 'Radius 15° Curve' } as ItemSummary)).toBe(
+      'Kato 15 · Radius 15° Curve',
+    );
+    expect(itemLabel({ ...lot, manufacturerName: 'ACE', productName: 'Surface track' } as ItemSummary)).toBe(
+      'ACE 20-000 · Surface track',
+    );
   });
 
   it('suggests New item, not As set, for a track line that reads like a set', async () => {
@@ -169,7 +176,12 @@ describe('order form: counted track', () => {
       }) as ParsedInvoice['lines'][number];
     pdf.parse.mockReturnValueOnce(
       invoice({
-        lines: [line('Kato 20-092 Short Straight Track Assortment Set B', true), line('Kato 10-1767 4-Car Set', true)],
+        lines: [
+          line('Kato 20-092 Short Straight Track Assortment Set B', true),
+          line('Kato 10-1767 4-Car Set', true),
+          // A train set that comes with track is still a set (Antigravity review of bdbe9dd).
+          line('Bachmann 00691 Freight Train Set with E-Z Track', true),
+        ],
       }),
     );
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
@@ -182,6 +194,7 @@ describe('order form: counted track', () => {
     };
     expect(await firstButton('Kato 20-092 Short Straight Track Assortment Set B')).toBe('New item');
     expect(await firstButton('Kato 10-1767 4-Car Set')).toBe('As set');
+    expect(await firstButton('Bachmann 00691 Freight Train Set with E-Z Track')).toBe('As set');
   });
 
   it('a loose line stays loose when its track piece is swapped (Codex review of ac40968)', () => {

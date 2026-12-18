@@ -59,12 +59,26 @@ import { roadLabel } from './ItemsPage.tsx';
  * line can be checked against the invoice ("Kato 20-150 · 718mm Radius 15° Curve Track"). A part
  * the name already holds isn't repeated.
  */
+/**
+ * Whether a name already holds a maker or number as a whole word: "Atlas Boxcar" holds Atlas,
+ * but "40' Boxcar" doesn't hold number 40, "Radius 15°" doesn't hold 15, and "Surface" doesn't
+ * hold ACE (Antigravity review of 11ba0c8).
+ */
+function holdsWord(name: string, part: string): boolean {
+  const n = name.toLowerCase();
+  const p = part.toLowerCase();
+  const edge = (c: string | undefined) => c === undefined || !/[\p{L}\p{N}°'-]/u.test(c);
+  for (let at = n.indexOf(p); at !== -1; at = n.indexOf(p, at + 1)) {
+    if (edge(n[at - 1]) && edge(n[at + p.length])) return true;
+  }
+  return false;
+}
+
 export function itemLabel(i: ItemSummary | undefined): string {
   if (!i) return i18n.t('orders:detail.item');
   const name = i.displayName ?? i.productName ?? i18n.t('orders:detail.unnamed');
-  const lower = name.toLowerCase();
   const product = [i.manufacturerName, i.catalogNumber]
-    .filter((p): p is string => !!p && !lower.includes(p.toLowerCase()))
+    .filter((p): p is string => !!p && !holdsWord(name, p))
     .join(' ');
   const road = roadLabel(i);
   return [product, name, road && !name.includes(road) ? road : null].filter(Boolean).join(' · ');

@@ -10,6 +10,7 @@ import {
   type PdfTextItem,
   parseInvoice,
   type TextLine,
+  timesOf,
 } from '../src/invoice/index.ts';
 
 // Text pieces as pdf.js reads them from two real invoices, with the buyer's details, order
@@ -194,6 +195,39 @@ describe('invoice rules', () => {
       lineTotalMinor: 7605,
       set: false,
     });
+  });
+
+  it('reads the "10x" only where it is a count', () => {
+    expect(timesOf('10x Kato 20-000 Straight')).toEqual({ times: 10, text: 'Kato 20-000 Straight' });
+    // After a preorder prefix, which stays (Antigravity review of bdbe9dd).
+    expect(timesOf('Pre-order: 10x Kato 20-000')).toEqual({ times: 10, text: 'Pre-order: Kato 20-000' });
+    // A size, not a count.
+    expect(timesOf('4 x 8 Foam Sheet')).toEqual({ times: 1, text: '4 x 8 Foam Sheet' });
+    expect(timesOf('1x Kato 20-000')).toEqual({ times: 1, text: '1x Kato 20-000' });
+  });
+
+  it('counts a "10x" bundle once when the invoice already prices or counts it per pack', () => {
+    const bundle = (qty: string | null, price: string, total: string) =>
+      parseInvoice(
+        [
+          row(10, ['Qty', 10], ['Product Name', 140], ['Price', 400], ['Total', 480]),
+          row(
+            20,
+            ...(qty === null ? [] : ([[qty, 10]] as [string, number][])),
+            ['10x Kato 20-000 Straight Track', 140],
+            [price, 400],
+            [total, 480],
+          ),
+          row(40, ['Grand total', 400], [total, 480]),
+        ],
+        { decimals: 2, currency: 'USD' },
+      ).lines[0];
+    // No Qty cell, $5 a pack, $50 the line: 10 packs, not 100 (Codex review of bdbe9dd).
+    expect(bundle(null, '$5.00', '$50.00')).toMatchObject({ quantity: 10, unitPriceMinor: 500 });
+    // A Qty of 10 at $5 is the same 10.
+    expect(bundle('10', '$5.00', '$50.00')).toMatchObject({ quantity: 10, unitPriceMinor: 500 });
+    // Two bundles of ten at $50 each are 20 packs.
+    expect(bundle('2', '$50.00', '$100.00')).toMatchObject({ quantity: 20, unitPriceMinor: 500 });
   });
 
   it('keeps an ordinary discount, and works out quantities from the amounts', () => {

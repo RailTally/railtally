@@ -273,9 +273,11 @@ export function describeProduct(
  * the rest, and the line counts that many.
  */
 export function timesOf(text: string): { times: number; text: string } {
-  const m = text.match(/^(\d{1,3})\s?[x×]\s+(?=\S)/i);
-  const times = m ? Number(m[1]) : 1;
-  return m && times >= 2 ? { times, text: text.slice(m[0].length) } : { times: 1, text };
+  // After a "Pre-order:" the shop may put first (kept, so the line still reads as a preorder).
+  // A word must follow: "4 x 8 Foam Sheet" is a size, not four sheets (Antigravity review).
+  const m = text.match(/^((?:pre-?\s?order\s*[:\-–]?\s*)?)(\d{1,3})\s?[x×]\s+(?=\p{L})/iu);
+  const times = m ? Number(m[2]) : 1;
+  return m && times >= 2 ? { times, text: (m[1] as string) + text.slice(m[0].length) } : { times: 1, text };
 }
 
 const PIECES = /\b(\d{1,2})[- ]?(?:car|cars|pack|pk)\b/i;
@@ -392,13 +394,17 @@ export function parseInvoice(
     const unit = it.amounts[0] as number;
     const qty = it.qty ?? (unit > 0 && lineTotal % unit === 0 ? lineTotal / unit : 1);
     const { times, text: joined } = timesOf(it.name.join(' ').replace(/\s+/g, ' ').trim());
-    const quantity = (qty || 1) * times;
+    // The "10x" is counted once. A quantity the invoice already gives as that many (a Qty cell
+    // of 10, or a per-pack price that divides the total 10 times) is the same count, not 10 more;
+    // a count worked out from per-pack prices is used as it is.
+    const counted = (qty || 1) > 1 && (it.qty === null || qty === times);
+    const quantity = counted ? qty : (qty || 1) * times;
     return {
       text: joined,
       sku,
       quantity,
       // A bundle the shop sells as one ("10x Kato 20-000" at ¥7,605) costs its share per pack.
-      unitPriceMinor: times > 1 ? Math.round(lineTotal / quantity) : unit,
+      unitPriceMinor: quantity !== (qty || 1) ? Math.round(lineTotal / quantity) : unit,
       lineTotalMinor: lineTotal,
       ...describeProduct(joined, sku),
     };

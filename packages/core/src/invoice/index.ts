@@ -7,5 +7,6 @@ export {
   moneyCell,
   type ParsedInvoice,
   parseInvoice,
+  timesOf,
 } from './parse.ts';
 export { groupTextLines, type PdfTextItem, type TextCell, type TextLine } from './text-lines.ts';

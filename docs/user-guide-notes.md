@@ -855,7 +855,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   before with the same maker and catalog number brings back its contents), **As parts**, or the
   bin to leave out. Lines that look like a set or multi-pack ("set", "5-Car", "2-Pack", "pack
   of 4") show As set first; track never does (a pack or variety box of track is New item, which
-  asks how it's counted), and "4 pcs" alone doesn't count as a set (from 0.9.5). A line that
+  asks how it's counted; a train or starter set that comes with track is still a set), and "4 pcs" alone doesn't count as a set (from 0.9.5). A line that
   starts with a count, "10x Kato 20-000 …" (a bundle some shops sell under their own code), is
   read as that many packs of Kato 20-000, so the maker and number come from the name rather than
   the shop's code (from 0.9.5). The new item or set goes on the order at the invoice's price. A preorder deposit bill (a "discount" bringing the bill down to the
