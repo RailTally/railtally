@@ -396,9 +396,8 @@ export function parseInvoice(
     const { times, text: joined } = timesOf(it.name.join(' ').replace(/\s+/g, ' ').trim());
     // The "10x" is counted once. A quantity the invoice already gives as that many (a Qty cell
     // of 10, or a per-pack price that divides the total 10 times) is the same count, not 10 more;
-    // a count worked out from per-pack prices is used as it is.
-    const counted = (qty || 1) > 1 && (it.qty === null || qty === times);
-    const quantity = counted ? qty : (qty || 1) * times;
+    // any other quantity is that many bundles (2 at $50 each = 20 packs).
+    const quantity = qty === times ? qty : (qty || 1) * times;
     return {
       text: joined,
       sku,

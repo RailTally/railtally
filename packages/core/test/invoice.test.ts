@@ -228,6 +228,8 @@ describe('invoice rules', () => {
     expect(bundle('10', '$5.00', '$50.00')).toMatchObject({ quantity: 10, unitPriceMinor: 500 });
     // Two bundles of ten at $50 each are 20 packs.
     expect(bundle('2', '$50.00', '$100.00')).toMatchObject({ quantity: 20, unitPriceMinor: 500 });
+    // ...and so are they with no Qty cell (Codex review of 4e890fd).
+    expect(bundle(null, '$50.00', '$100.00')).toMatchObject({ quantity: 20, unitPriceMinor: 500 });
   });
 
   it('keeps an ordinary discount, and works out quantities from the amounts', () => {
