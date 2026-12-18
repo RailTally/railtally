@@ -19,9 +19,8 @@ vi.mock('@railtally/core/invoice', async (actual) => ({
   parseInvoice: pdf.parse,
 }));
 
-const { OrderFormPage, trackLineFields, withPrice, withPriceEach, withQuantity } = await import(
-  '../src/pages/OrderFormPage.tsx'
-);
+const { OrderFormPage, savedLineFields, trackLineFields, wholeQuantity, withPrice, withPriceEach, withQuantity } =
+  await import('../src/pages/OrderFormPage.tsx');
 const { itemLabel } = await import('../src/pages/OrderDetailPage.tsx');
 
 const invoice = (over: Partial<ParsedInvoice>): ParsedInvoice => ({
@@ -232,13 +231,65 @@ describe('order form: counted track', () => {
       totalMinor: 7605,
     };
     // Switching to each keeps the invoice's total, even when it doesn't split evenly.
-    expect(withPriceEach(l, true)).toEqual({ priceEach: true, eachMinor: 761 });
+    expect(withPriceEach(l, true)).toEqual({
+      priceEach: true,
+      eachMinor: 761,
+      eachBasis: { totalMinor: 7605, quantity: 10 },
+    });
     const each = { ...l, priceEach: true, eachMinor: 761 };
-    expect(withPrice(each, 800)).toEqual({ eachMinor: 800, totalMinor: 8000 });
+    expect(withPrice(each, 800)).toEqual({ eachMinor: 800, eachBasis: null, totalMinor: 8000 });
     expect(withQuantity({ ...each, eachMinor: 800 }, 3)).toEqual({ quantity: 3, totalMinor: 2400 });
     expect(withQuantity(l, 3)).toEqual({ quantity: 3 });
     expect(withPrice(l, 500)).toEqual({ totalMinor: 500 });
-    expect(withPriceEach(each, false)).toEqual({ priceEach: false, eachMinor: null });
+    expect(withPriceEach(each, false)).toEqual({ priceEach: false, eachMinor: null, eachBasis: null });
+    // A total that splits evenly needs no basis.
+    expect(withPriceEach({ ...l, totalMinor: 7600 }, true)).toEqual({
+      priceEach: true,
+      eachMinor: 760,
+      eachBasis: null,
+    });
+  });
+
+  it("a rounded price of one never wipes or drifts the invoice's total (Codex adversarial review of 553906b)", () => {
+    // $4.00 for 1,000 parts: one is 0.4 cents, shown as $0.00.
+    const l = {
+      key: 'a',
+      kind: 'parts' as const,
+      itemId: null,
+      expenseCategoryId: null,
+      description: 'Rail joiners',
+      quantity: 1000,
+      totalMinor: 400,
+    };
+    const each = { ...l, ...withPriceEach(l, true) };
+    expect(each.eachMinor).toBe(0);
+    const more = { ...each, ...withQuantity(each, 1001) };
+    expect(more.totalMinor).toBe(400);
+    const two = { ...more, ...withQuantity(more, 2000) };
+    expect(two.totalMinor).toBe(800);
+    // Back to the old quantity: the exact total again.
+    expect(withQuantity(two, 1000)).toEqual({ quantity: 1000, totalMinor: 400 });
+    // Typing a price of one drops the basis: from then on it's that price times the quantity.
+    const typed = { ...two, ...withPrice(two, 1) };
+    expect(withQuantity(typed, 300)).toEqual({ quantity: 300, totalMinor: 300 });
+  });
+
+  it('the switch alone is no unsaved change, and quantities are whole (Antigravity review of 553906b)', () => {
+    const l = {
+      key: 'a',
+      kind: 'parts' as const,
+      itemId: null,
+      expenseCategoryId: null,
+      description: 'Rail joiners',
+      quantity: 5,
+      totalMinor: 4500,
+    };
+    expect(savedLineFields({ ...l, ...withPriceEach(l, true) })).toEqual(l);
+    expect(savedLineFields({ ...l, ...withPriceEach(l, false) })).toEqual(l);
+    expect(wholeQuantity(1.5)).toBe(1);
+    expect(wholeQuantity(7)).toBe(7);
+    expect(wholeQuantity(0)).toBe(1);
+    expect(wholeQuantity('')).toBe(1);
   });
 
   it('a loose line stays loose when its track piece is swapped (Codex review of ac40968)', () => {

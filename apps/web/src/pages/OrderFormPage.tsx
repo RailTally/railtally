@@ -83,24 +83,50 @@ export interface LineState {
   priceEach?: boolean;
   /** The price of one, while priceEach is on. */
   eachMinor?: number | null;
+  /**
+   * Switched to Each on a total that doesn't split evenly by the quantity: the total and quantity
+   * it had then. A new quantity scales that total, so the shown price of one (rounded) is never
+   * multiplied back, and going back to the old quantity gives the exact total again (Codex
+   * adversarial review of 553906b). Cleared once a price of one is typed.
+   */
+  eachBasis?: { totalMinor: number; quantity: number } | null;
+}
+
+/** The fields above, which only the form uses: left out when telling whether anything changed. */
+export function savedLineFields({ priceEach: _p, eachMinor: _e, eachBasis: _b, ...rest }: LineState) {
+  return rest;
 }
 
 /** A line's quantity changed: a price given for each one carries the total along. */
 export function withQuantity(l: LineState, quantity: number): Partial<LineState> {
-  return l.priceEach && l.eachMinor != null ? { quantity, totalMinor: l.eachMinor * quantity } : { quantity };
+  if (!l.priceEach) return { quantity };
+  if (l.eachBasis)
+    return { quantity, totalMinor: Math.round((l.eachBasis.totalMinor * quantity) / l.eachBasis.quantity) };
+  return l.eachMinor != null ? { quantity, totalMinor: l.eachMinor * quantity } : { quantity };
 }
 
 /** Switching the price box between the line total and the price of one. The total stays as it is. */
 export function withPriceEach(l: LineState, each: boolean): Partial<LineState> {
-  if (!each) return { priceEach: false, eachMinor: null };
+  if (!each) return { priceEach: false, eachMinor: null, eachBasis: null };
   const q = Math.max(1, l.quantity);
-  return { priceEach: true, eachMinor: l.totalMinor == null ? null : Math.round(l.totalMinor / q) };
+  if (l.totalMinor == null) return { priceEach: true, eachMinor: null, eachBasis: null };
+  const even = l.totalMinor % q === 0;
+  return {
+    priceEach: true,
+    eachMinor: Math.round(l.totalMinor / q),
+    eachBasis: even ? null : { totalMinor: l.totalMinor, quantity: q },
+  };
 }
 
 /** The price box took an amount: a total as it is, or the price of one times the quantity. */
 export function withPrice(l: LineState, minor: number | null): Partial<LineState> {
   if (!l.priceEach) return { totalMinor: minor };
-  return { eachMinor: minor, totalMinor: minor == null ? null : minor * Math.max(1, l.quantity) };
+  return { eachMinor: minor, eachBasis: null, totalMinor: minor == null ? null : minor * Math.max(1, l.quantity) };
+}
+
+/** A quantity box's value: a whole number from 1 up (parts' box once let decimals through). */
+export function wholeQuantity(v: number | string): number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1;
 }
 
 /**
@@ -132,6 +158,7 @@ export function withMadeItem(
             // The added packs may cost something else: the box goes back to the line total.
             priceEach: false,
             eachMinor: null,
+            eachBasis: null,
           }
         : l,
     );
@@ -375,7 +402,8 @@ export function OrderFormPage() {
     orderedOn,
     status,
     currency,
-    lines,
+    // Without the Total / Each switch: only the form uses it (Antigravity review of 553906b).
+    lines.map(savedLineFields),
     shipping,
     tax,
     fees,
@@ -1050,6 +1078,7 @@ export function OrderFormPage() {
                           ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}),
                           priceEach: false,
                           eachMinor: null,
+                          eachBasis: null,
                           // Only counted track has a Packs box: a unit item is always one, or a
                           // hidden old quantity would split its price. (arrivesLoose is only sent
                           // for counted track, so it can stay.)
@@ -1072,7 +1101,7 @@ export function OrderFormPage() {
                         allowDecimal={false}
                         w={80}
                         value={l.quantity}
-                        onChange={(v) => setLine(l.key, withQuantity(l, typeof v === 'number' && v >= 1 ? v : 1))}
+                        onChange={(v) => setLine(l.key, withQuantity(l, wholeQuantity(v)))}
                       />
                     )}
                   </Group>
@@ -1088,11 +1117,12 @@ export function OrderFormPage() {
                     />
                     <NumberInput
                       aria-label={t('form.quantity')}
+                      allowDecimal={false}
                       min={1}
                       max={100000}
                       w={80}
                       value={l.quantity}
-                      onChange={(v) => setLine(l.key, withQuantity(l, typeof v === 'number' && v >= 1 ? v : 1))}
+                      onChange={(v) => setLine(l.key, withQuantity(l, wholeQuantity(v)))}
                     />
                   </Group>
                 )}

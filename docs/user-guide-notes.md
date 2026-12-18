@@ -901,7 +901,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   quantity box (counted track's Packs, parts) have a **Total / Each** switch under it: on Each,
   type the price of one pack and the form works out the total (shown under the box as "Total
   …"), again whenever the packs change. Switching keeps the total as it was, so an invoice total
-  that doesn't split evenly stays exact. Only the total is saved; the switch isn't remembered.
+  that doesn't split evenly stays exact; changing the packs then scales that total rather than
+  multiplying the rounded price of one, and going back to the old packs gives the exact total
+  again. Only the total is saved; the switch isn't remembered, and using it alone doesn't count
+  as an unsaved change. The parts quantity box takes whole numbers only.
 - **Line names (from 0.9.5):** an item's line, in the order form's picker and on the order page,
   starts with its maker and product number, the way invoices list them ("Kato 20-150 · 718mm
   Radius 15° Curve Track"), so each line is easy to check against the invoice. A maker or number
