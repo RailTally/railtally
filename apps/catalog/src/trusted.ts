@@ -4,7 +4,8 @@
 // so every check still applies. Anything a check flags, or that a person must pick, waits in the
 // Review queue as usual:
 //
-// - a product or series that is probably already in the catalog (`duplicate_of`);
+// - a product or series that is probably already in the catalog (`duplicate_of`, and checked
+//   again just before approving, since an earlier group of the same send may be published by then);
 // - a list entry the catalog doesn't know (`unlisted`): someone has to pick it or leave it out;
 // - a correction to a product that changed since the sender's copy (the reviewer sees both);
 // - anything the approval itself refuses (a natural key taken, a piece withdrawn meanwhile, a
@@ -18,7 +19,7 @@ import { getPublicProduct } from './products.ts';
 import type { References } from './references.ts';
 import { approveGroups, type Reviewer, reviewBatch, type SubmissionRow } from './review.ts';
 import { approveSeries, waitingSeriesSubmission } from './series.ts';
-import { keyReference, type Unlisted } from './submissions.ts';
+import { currentDuplicate, keyReference, type Unlisted } from './submissions.ts';
 
 /** Who the audit log and the submission say approved it: the key, by its reference. */
 function trustedReviewer(keyId: string): Reviewer {
@@ -35,6 +36,12 @@ function isTrusted(db: CatalogDb, keyId: string): boolean {
 /** Something a person should look at before it's published. */
 function flagged(db: CatalogDb, s: SubmissionRow): boolean {
   if (s.duplicate_of !== null || (JSON.parse(s.unlisted) as Unlisted[]).length > 0) return true;
+  const dupe = currentDuplicate(db, s.id);
+  if (dupe !== null) {
+    // Shown to the reviewer as for any probable duplicate.
+    db.prepare('UPDATE submissions SET duplicate_of = ? WHERE id = ?').run(dupe, s.id);
+    return true;
+  }
   if (s.kind !== 'update') return false;
   const current = s.product_id ? getPublicProduct(db, s.product_id) : null;
   return !current || current === 'withdrawn' || current.id !== s.product_id || current.revision !== s.base_revision;

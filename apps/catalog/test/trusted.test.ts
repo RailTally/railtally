@@ -159,6 +159,35 @@ describe('what a trusted key sends', () => {
     for (const ref of ['dupe', 'unlisted', 'old']) expect(statusOf(db, key, r, ref)?.status).toBe('pending');
   });
 
+  it('checks each group against what the same send just published (Codex adversarial review of 578988d)', () => {
+    const { db, key } = catalog();
+    setKeyTrusted(db, key, true, 'maint');
+    const r = send(db, key, [
+      { kind: 'create', ref: 'first', facts: facts({ catalogNumber: '50007777' }) },
+      // The same number but for a leading zero: probably the one just published.
+      { kind: 'create', ref: 'zeros', facts: facts({ catalogNumber: '050007777', roadNumber: '2002' }) },
+      // A shared barcode.
+      {
+        kind: 'create',
+        ref: 'barcode',
+        facts: facts({ catalogNumber: '50006666', identifiers: [{ kind: 'upc', value: '012345678905' }] }),
+      },
+      {
+        kind: 'create',
+        ref: 'barcode2',
+        facts: facts({ catalogNumber: '50005555', identifiers: [{ kind: 'upc', value: '012345678905' }] }),
+      },
+    ]);
+    expect(approveTrustedSend(db, refs, key, r.ok ? r.batchId : '')).toEqual({ approved: 2, waiting: 2 });
+    for (const ref of ['first', 'barcode']) expect(statusOf(db, key, r, ref)?.status).toBe('approved');
+    for (const ref of ['zeros', 'barcode2']) expect(statusOf(db, key, r, ref)?.status).toBe('pending');
+    // The reviewer sees what it probably duplicates.
+    const flaggedRows = db
+      .prepare("SELECT duplicate_of FROM submissions WHERE status = 'pending' AND duplicate_of IS NOT NULL")
+      .all();
+    expect(flaggedRows).toHaveLength(2);
+  });
+
   it('leaves what approval would refuse waiting, with nothing published', () => {
     const { db, key } = catalog();
     setKeyTrusted(db, key, true, 'maint');
@@ -307,5 +336,28 @@ describe('the Senders page and the send endpoints', () => {
       }),
     );
     expect(submissionStatus(db, key, [waits.items[0].id])[0]?.status).toBe('pending');
+  });
+
+  it('approves nothing when a send from before the key was trusted is sent again (Codex adversarial review of 578988d)', async () => {
+    const { db, app, key, secret, boxcar } = await setup();
+    const auth = { authorization: `Bearer ${secret}`, 'content-type': 'application/json' };
+    const product = JSON.stringify({ sendId: sid(), items: [{ kind: 'create', ref: 'a', facts: facts() }] });
+    const series = JSON.stringify({
+      kind: 'create',
+      sendId: sid(),
+      manufacturerKey: 'mfr:micro-trains',
+      name: 'State Cars',
+      entries: [{ number: '1', label: 'Delaware', productIds: [boxcar] }],
+    });
+    const post = (path: string, body: string) => json(app.request(path, { method: 'POST', headers: auth, body }));
+    const sent = await post('/api/v1/submissions', product);
+    const sentSeries = await post('/api/v1/series-submissions', series);
+    setKeyTrusted(db, key, true, 'maint');
+    const again = await post('/api/v1/submissions', product);
+    const againSeries = await post('/api/v1/series-submissions', series);
+    expect(again).toEqual(sent);
+    expect(againSeries).toEqual(sentSeries);
+    expect(submissionStatus(db, key, [sent.items[0].id])[0]?.status).toBe('pending');
+    expect(seriesSubmissionStatus(db, key, [sentSeries.id])[0]?.status).toBe('pending');
   });
 });
