@@ -19,8 +19,16 @@ vi.mock('@railtally/core/invoice', async (actual) => ({
   parseInvoice: pdf.parse,
 }));
 
-const { OrderFormPage, savedLineFields, trackLineFields, wholeQuantity, withPrice, withPriceEach, withQuantity } =
-  await import('../src/pages/OrderFormPage.tsx');
+const {
+  OrderFormPage,
+  savedLineFields,
+  scaleMinor,
+  trackLineFields,
+  wholeQuantity,
+  withPrice,
+  withPriceEach,
+  withQuantity,
+} = await import('../src/pages/OrderFormPage.tsx');
 const { itemLabel } = await import('../src/pages/OrderDetailPage.tsx');
 
 const invoice = (over: Partial<ParsedInvoice>): ParsedInvoice => ({
@@ -269,6 +277,12 @@ describe('order form: counted track', () => {
     expect(two.totalMinor).toBe(800);
     // Back to the old quantity: the exact total again.
     expect(withQuantity(two, 1000)).toEqual({ quantity: 1000, totalMinor: 400 });
+    // Exact on totals too big for a plain multiply (Codex review of 909d508), and rounds like
+    // Math.round on either side of zero.
+    expect(scaleMinor(900000005556, 99991, 100000)).toBe(899919005555);
+    expect(scaleMinor(5, 1, 2)).toBe(3);
+    expect(scaleMinor(-5, 1, 2)).toBe(-2);
+    expect(scaleMinor(-5, 1, 4)).toBe(-1);
     // Typing a price of one drops the basis: from then on it's that price times the quantity.
     const typed = { ...two, ...withPrice(two, 1) };
     expect(withQuantity(typed, 300)).toEqual({ quantity: 300, totalMinor: 300 });

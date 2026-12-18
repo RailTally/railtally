@@ -16,7 +16,7 @@ The **Orders** page has Purchases and Sales tabs, and a switch for **Only orders
 
 A new order starts with no lines: add them with **+ Existing item**, **+ New item**, **+ New set** or **+ Parts**. In the item picker, type part of the name, move with the arrow keys, then press Enter or Tab to take the highlighted item. Each item is named with its maker and product number first, as invoices list them (for example "Kato 20-150 · 718mm Radius 15° Curve Track"), so you can check the lines against the invoice; you can also type a product number to find it.
 
-A line's price is its total. Track bought in packs (and parts) has a **Total / Each** switch under the price: choose **Each** to type the price of one pack, and RailTally works out the total for you, again whenever you change the packs.
+A line's price is its total. Track bought in packs (and parts) has a **Total / Each** switch under the price: choose **Each** to type the price of one pack, and RailTally works out the total for you, again whenever you change the packs. Switching to **Each** keeps the total you had: if it doesn't split evenly (say ¥1,000 for 3 packs), the price of one is shown rounded, but changing the packs scales the exact total rather than the rounded price, so the total can differ by a little from price × packs. Only the total is saved. The parts quantity is always a whole number.
 
 The **New item** window has **Scan a box**, as on the full new item form: the barcode is kept on the new item, to confirm on its page later. With the [community catalog](../lists/catalog) on, the catalog's product for that barcode is offered; if the catalog doesn't have it, the maker and product number the barcode suggests are filled in for you to check. Counted track has no Scan a box.
 

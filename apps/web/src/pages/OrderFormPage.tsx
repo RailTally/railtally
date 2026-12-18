@@ -97,11 +97,22 @@ export function savedLineFields({ priceEach: _p, eachMinor: _e, eachBasis: _b, .
   return rest;
 }
 
+/**
+ * minor × times ÷ per, rounded half up, in exact whole numbers: the product can pass what a
+ * JavaScript number holds exactly on a big total (Codex review of 909d508).
+ */
+export function scaleMinor(minor: number, times: number, per: number): number {
+  const n = BigInt(minor) * BigInt(times) * 2n + BigInt(per);
+  const d = BigInt(per) * 2n;
+  // BigInt division cuts toward zero; step down one for a negative remainder to floor it.
+  const q = n / d;
+  return Number(n % d < 0n ? q - 1n : q);
+}
+
 /** A line's quantity changed: a price given for each one carries the total along. */
 export function withQuantity(l: LineState, quantity: number): Partial<LineState> {
   if (!l.priceEach) return { quantity };
-  if (l.eachBasis)
-    return { quantity, totalMinor: Math.round((l.eachBasis.totalMinor * quantity) / l.eachBasis.quantity) };
+  if (l.eachBasis) return { quantity, totalMinor: scaleMinor(l.eachBasis.totalMinor, quantity, l.eachBasis.quantity) };
   return l.eachMinor != null ? { quantity, totalMinor: l.eachMinor * quantity } : { quantity };
 }
 
