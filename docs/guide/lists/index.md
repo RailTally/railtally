@@ -29,4 +29,4 @@ You can also add entries while you edit an item: type the new name and pick **Ad
 
 ## Looking up road names online
 
-An administrator can turn on **Look up road names on Wikidata** (Settings → Admin → Online lookups). Editing a road name then shows **Look up**, which finds its official name, reporting mark, years and mergers. Only the name you search for is sent. Off by default.
+An administrator can turn on **Look up road names on Wikidata** (Settings → Admin → Online lookups). Editing a road name then shows **Look up**, which finds its official name, reporting mark, years and mergers. Only the name you search for is sent, along with the RailTally version number. Off by default.

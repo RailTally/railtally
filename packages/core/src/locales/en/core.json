@@ -1055,7 +1055,7 @@
       "online": "Online lookups (optional)",
       "onlineHint": "Each of these has this server ask a website on the internet, so they're all off unless you tick them. You can change them later in Settings → Admin → Online lookups.",
       "wikidataLookup": "Look up road names on Wikidata",
-      "wikidataLookupHint": "Adds a Look up button when editing a road name: it finds the official name, reporting mark, years and mergers. The name you search for is sent to Wikidata (wikidata.org); nothing else is.",
+      "wikidataLookupHint": "Adds a Look up button when editing a road name: it finds the official name, reporting mark, years and mergers. The name you search for is sent to Wikidata (wikidata.org), along with the RailTally version number; nothing from your collection is.",
       "catalogLookup": "Look up products in the community catalog",
       "catalogLookupHint": "When adding an item, find the product by its number, barcode or name and fill in its details. The community catalog (catalog.railtally.app) is an open, shared list of model railroad products. What you type is sent to it; nothing else is, and it keeps no record of who asked.",
       "catalogSubmit": "Allow sending products to the community catalog",

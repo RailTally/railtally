@@ -792,7 +792,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   to the starter entry. eBay starts with a 13% selling fee; change it to what you pay. "My regions"
   limits road names and prototype models to the regions you pick.
 - **Settings:** My regions; Online lookups (road name "Look up online" via Wikidata, off by
-  default, admin only; sends only the typed text; can also be ticked on the first-run setup page
+  default, admin only; sends only the typed text and the RailTally version (in the user agent); can also be ticked on the first-run setup page
   from 0.9.5).
 - **Since:** 0.2.0 (worldwide lists and regions 0.3.0; online lookup 0.2.3; starter shops,
   AAR codes and OperationsPro names 0.5.0)
