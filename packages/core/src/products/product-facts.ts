@@ -31,10 +31,13 @@ export interface ProductFacts {
   /** The private road name's words, to check the product's name for them. */
   privateRoad: { name: string; reportingMark: string | null } | null;
   /**
-   * The road name's own mark when the product's mark is blank and the catalog fills it in from its
-   * own road list, so the mark isn't sent. Only for showing what the catalog will read.
+   * The road name's own mark, when the product's mark is blank (blank means the road's own).
+   * `catalogHasIt`: the road is an untouched entry of the built-in list, whose marks the catalog
+   * has, so the mark stays blank in what is sent. Otherwise a send puts it in (catalog-send.ts).
+   * Never part of `facts`: those are the product's own and are compared with the catalog's to
+   * keep local_overrides in step, which a road's mark or edits must not change (reviews of f734df0).
    */
-  roadMark: string | null;
+  roadOwnMark: { mark: string; catalogHasIt: boolean } | null;
 }
 
 const KEY_LINKS: [KeyField, keyof ProductRow, ReferenceKind][] = [
@@ -95,13 +98,13 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
   }
   // A blank mark means the road name's own. The catalog reads it that way and fills it in from
   // its road list, which has the same marks as the built-in list. When the catalog can't know the
-  // mark (a road name it doesn't have yet, or one edited here) the road's own mark is sent instead
-  // (the maintainer, 2026-12-18).
-  let roadMark: string | null = null;
-  const ownMark = road && !privateRoad ? ((road.reportingMark as string | null) ?? null) : null;
-  if (reportingMark === null && ownMark) {
-    if (road?.globalKey && !road.userModified) roadMark = ownMark;
-    else reportingMark = ownMark;
+  // mark (a road name it doesn't have yet, one made here and linked later, or one edited here) a
+  // send puts the road's own mark in (the maintainer, 2026-12-18).
+  let roadOwnMark: ProductFacts['roadOwnMark'] = null;
+  const ownMark = road && !privateRoad ? cleanText(road.reportingMark as string | null) : null;
+  if (!cleanText(reportingMark) && ownMark && road) {
+    const catalogHasIt = !!road.globalKey && road.origin !== 'user' && road.userModified === false;
+    roadOwnMark = { mark: ownMark, catalogHasIt };
   }
   let paintScheme: string | null = null;
   if (p.factoryPaintSchemeId) {
@@ -144,7 +147,7 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
     identifiers: sortIdentifiers(identifiers),
     unlisted,
   };
-  return { facts, withheld, privateRoad, roadMark };
+  return { facts, withheld, privateRoad, roadOwnMark };
 }
 
 /**

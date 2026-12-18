@@ -96,7 +96,12 @@ function serve(
       if (url.endsWith('/products/p1') || url.endsWith('/products/p2')) return json(PRODUCT);
       if (url.endsWith('/products/p1/catalog') || url.endsWith('/products/p2/catalog')) return json(card);
       if (url.endsWith('/catalog/preview'))
-        return json({ items: [{ ref: 'p1', facts: { name: 'Covered hopper' } }], refs: { p1: 'p1' }, withheld: {} });
+        return json({
+          items: [{ ref: 'p1', facts: { name: 'Covered hopper' } }],
+          refs: { p1: 'p1' },
+          withheld: {},
+          roadMarks: {},
+        });
       if (url.includes('/loads-going-along')) return json({ loads: [] });
       if (url.endsWith('/mounts')) return json({ carrying: [], ridingOn: null });
       return new Promise<Response>(() => undefined);

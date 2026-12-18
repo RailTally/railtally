@@ -45,6 +45,7 @@ const PREVIEW = {
   items: [{ ref: 'p1', facts: { name: 'Covered hopper', catalogNumber: '50005840', roadNameKey: null } }],
   refs: { p1: 'p1' },
   withheld: { p1: ['roadNameKey'] },
+  roadMarks: {},
 };
 
 /** Stands in for the item page's own product and item queries, so a test can see them refetch. */

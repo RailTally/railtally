@@ -437,7 +437,7 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
   const out: SubmissionItem[] = [];
   for (const id of order) {
     const p = rows.get(id) as ProductRow;
-    const { facts, withheld: left, roadMark } = productFacts(db, collectionId, p);
+    const { facts, withheld: left, roadOwnMark } = productFacts(db, collectionId, p);
     const contents: SubmissionData['contents'] = piecesOf(db, id).map((c) => {
       const catalogId = linkedPiece(productRow(db, collectionId, c.childProductId));
       return catalogId
@@ -447,11 +447,15 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
     if (!cache.has(id)) cache.set(id, sentProduct(db, collectionId, p, facts)); // facts read once
     sent[id] = sentRecord(db, collectionId, p, cache);
     if (left.length > 0) withheld[id] = left;
-    if (roadMark) roadMarks[id] = roadMark;
+    // A blank mark the catalog can't fill in from its road list goes as the road's own; one it can
+    // stays blank and the send screen shows it. Only what goes changes: the record of what was sent
+    // keeps the product's own facts (reviews of f734df0).
+    if (roadOwnMark?.catalogHasIt) roadMarks[id] = roadOwnMark.mark;
+    const outgoing = roadOwnMark && !roadOwnMark.catalogHasIt ? { ...facts, reportingMark: roadOwnMark.mark } : facts;
     out.push({
       kind: 'create',
       ref: refOf.get(id) as string,
-      facts: toData(facts, contents),
+      facts: toData(outgoing, contents),
       unlisted: Object.entries(facts.unlisted).map(([field, t]) => ({ field: field as KeyField, text: t as string })),
       sourceNote: sourceNote ?? null,
     });
