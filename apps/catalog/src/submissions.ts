@@ -401,6 +401,41 @@ function findDuplicate(
   return gone?.id ?? null;
 }
 
+/**
+ * The product a waiting submission probably duplicates in the catalog as it is now, with the same
+ * checks as when it was sent (trusted.ts: an earlier group of the same trusted send may have been
+ * published since; Codex adversarial review of 578988d). Null when none, or when it's gone.
+ */
+export function currentDuplicate(db: CatalogDb, submissionId: string): string | null {
+  const row = db
+    .prepare(
+      'SELECT kind, product_id, manufacturer_key, catalog_number_norm, road_number_norm, data FROM submissions WHERE id = ?',
+    )
+    .get(submissionId) as
+    | {
+        kind: 'create' | 'update';
+        product_id: string | null;
+        manufacturer_key: string;
+        catalog_number_norm: string;
+        road_number_norm: string;
+        data: string;
+      }
+    | undefined;
+  // A piece sold only in a set has no number of its own and is never matched on its own.
+  if (!row || row.catalog_number_norm.startsWith('in-set:')) return null;
+  if (row.kind === 'update') {
+    const changes = (JSON.parse(row.data) as { changes: Record<string, unknown> }).changes;
+    if (!['manufacturerKey', 'catalogNumber', 'roadNumber'].some((f) => f in changes)) return null;
+    return findDuplicate(db, row.manufacturer_key, row.catalog_number_norm, row.road_number_norm, [], row.product_id);
+  }
+  const identifiers = (JSON.parse(row.data) as { identifiers?: { kind: string; value: string }[] }).identifiers ?? [];
+  const barcodes = identifiers
+    .filter((i) => i.kind !== 'mfr_sku')
+    .map((i) => normalizeBarcode(i.value))
+    .filter((v): v is string => !!v);
+  return findDuplicate(db, row.manufacturer_key, row.catalog_number_norm, row.road_number_norm, barcodes, null);
+}
+
 interface Prepared {
   ref: string;
   id: string;
@@ -423,6 +458,8 @@ export type BatchResult =
       ok: true;
       batchId: string;
       items: { ref: string; id: string; groupId: string; duplicateOf: string | null }[];
+      /** The same send again: nothing was stored now (a trusted key's retry approves nothing). */
+      replayed?: true;
     }
   | { ok: false; problems: Problem[] };
 
@@ -455,7 +492,10 @@ export function submitBatch(
     .prepare('SELECT digest, result FROM submission_batches WHERE submitter_key_id = ? AND send_id = ?')
     .get(keyId, sendId) as { digest: string; result: string } | undefined;
   if (earlier) {
-    if (earlier.digest === digest) return JSON.parse(earlier.result) as BatchResult;
+    if (earlier.digest === digest) {
+      const first = JSON.parse(earlier.result) as BatchResult;
+      return first.ok ? { ...first, replayed: true } : first;
+    }
     return { ok: false, problems: [{ ref: null, message: 'This send id was already used for another send.' }] };
   }
   const problems: Problem[] = [];

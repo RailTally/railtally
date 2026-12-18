@@ -563,7 +563,7 @@ describe('retries and replacements (Codex adversarial review of d9052b4)', () =>
     const newer = submitBatch(db, refs, id, { sendId: 'new-send-01', items: [create('a', { name: 'Corrected' })] });
     const count = () => (db.prepare('SELECT count(*) AS n FROM submissions').get() as { n: number }).n;
     const before = count();
-    expect(submitBatch(db, refs, id, pack)).toEqual(first);
+    expect(submitBatch(db, refs, id, pack)).toEqual({ ...first, replayed: true });
     // A late retry of the older send can't push the newer one aside.
     submitBatch(db, refs, id, old);
     expect(count()).toBe(before);

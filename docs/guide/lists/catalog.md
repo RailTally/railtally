@@ -48,7 +48,7 @@ Products from a manufacturer's own data carry a credit line under the item's tit
 
 ## Send your products to the catalog
 
-If you entered a product yourself and the catalog doesn't have it, you can send it, so other collectors can find it. A person reviews every product before it's published.
+If you entered a product yourself and the catalog doesn't have it, you can send it, so other collectors can find it. A person reviews every product before it's published, unless the catalog's maintainer trusts your install after a good record of sends: then what you send is published as it arrives, and the card shows it as approved the next time it checks. Anything that needs a closer look still waits for review.
 
 ### Turning sending on
 

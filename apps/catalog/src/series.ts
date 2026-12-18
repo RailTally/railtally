@@ -440,7 +440,8 @@ function findDuplicate(
 }
 
 export type SeriesSendResult =
-  | { ok: true; batchId: string; id: string; duplicateOf: string | null }
+  /** `replayed`: the same send again, nothing stored now (a trusted key's retry approves nothing). */
+  | { ok: true; batchId: string; id: string; duplicateOf: string | null; replayed?: true }
   | { ok: false; problems: { message: string; replacedBy?: string }[] };
 
 /**
@@ -470,7 +471,10 @@ export function submitSeries(
     .prepare('SELECT digest, result FROM submission_batches WHERE submitter_key_id = ? AND send_id = ?')
     .get(keyId, send.sendId) as { digest: string; result: string } | undefined;
   if (earlier) {
-    if (earlier.digest === digest) return JSON.parse(earlier.result) as SeriesSendResult;
+    if (earlier.digest === digest) {
+      const first = JSON.parse(earlier.result) as SeriesSendResult;
+      return first.ok ? { ...first, replayed: true } : first;
+    }
     return { ok: false, problems: [{ message: 'This send id was already used for another send.' }] };
   }
   const problems: SeriesSendResult & { ok: false } = { ok: false, problems: [] };
@@ -751,7 +755,7 @@ function editedPlaces(sent: PlaceFacts[], edits: SeriesReviewEdits, corrected: R
 export function approveSeries(
   db: CatalogDb,
   submissionId: string,
-  reviewer: { id: string; username: string },
+  reviewer: { id: string | null; username: string },
   edits: SeriesReviewEdits,
   note: string,
   now = Date.now(),

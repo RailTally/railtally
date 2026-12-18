@@ -166,7 +166,7 @@ describe('sending a series', () => {
       entries: [{ number: '1', label: 'Delaware' }],
     };
     const first = submitSeries(c.db, refs, c.key, input);
-    expect(submitSeries(c.db, refs, c.key, input)).toEqual(first);
+    expect(submitSeries(c.db, refs, c.key, input)).toEqual({ ...first, replayed: true });
     expect(problemsOf(submitSeries(c.db, refs, c.key, { ...input, name: 'Other' }))).toEqual([
       'This send id was already used for another send.',
     ]);
