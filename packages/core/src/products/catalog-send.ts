@@ -33,7 +33,7 @@ import {
   type KeyField,
   sameFact,
 } from './catalog-facts.ts';
-import { productFacts, productRow } from './product-facts.ts';
+import { type ProductFacts, productFacts, productRow } from './product-facts.ts';
 
 type ProductRow = typeof products.$inferSelect;
 
@@ -183,11 +183,21 @@ function sentProduct(db: Db, collectionId: string, p: ProductRow, facts: Catalog
   return { ...asSent(facts), contents };
 }
 
+/**
+ * The facts as they go: a blank mark the catalog can't fill in from its road list goes as the
+ * road's own (the maintainer, 2026-12-18). Only what goes and the record of it take the mark; the
+ * product's own facts keep the blank, so a road's edits never touch a copy's local overrides
+ * (reviews of f734df0).
+ */
+function outgoingFacts({ facts, roadOwnMark }: ProductFacts): CatalogFacts {
+  return roadOwnMark && !roadOwnMark.catalogHasIt ? { ...facts, reportingMark: roadOwnMark.mark } : facts;
+}
+
 /** One product as it would go now, read once per build (nested packs share their pieces). */
 function sentProductOf(db: Db, collectionId: string, p: ProductRow, cache?: Cache): SentProduct {
   const hit = cache?.get(p.id);
   if (hit) return hit;
-  const out = sentProduct(db, collectionId, p, productFacts(db, collectionId, p).facts);
+  const out = sentProduct(db, collectionId, p, outgoingFacts(productFacts(db, collectionId, p)));
   cache?.set(p.id, out);
   return out;
 }
@@ -437,21 +447,20 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
   const out: SubmissionItem[] = [];
   for (const id of order) {
     const p = rows.get(id) as ProductRow;
-    const { facts, withheld: left, roadOwnMark } = productFacts(db, collectionId, p);
+    const read = productFacts(db, collectionId, p);
+    const { facts, withheld: left, roadOwnMark } = read;
+    const outgoing = outgoingFacts(read);
     const contents: SubmissionData['contents'] = piecesOf(db, id).map((c) => {
       const catalogId = linkedPiece(productRow(db, collectionId, c.childProductId));
       return catalogId
         ? { productId: catalogId, quantity: c.quantity }
         : { ref: refOf.get(c.childProductId) as string, quantity: c.quantity };
     });
-    if (!cache.has(id)) cache.set(id, sentProduct(db, collectionId, p, facts)); // facts read once
+    if (!cache.has(id)) cache.set(id, sentProduct(db, collectionId, p, outgoing)); // facts read once
     sent[id] = sentRecord(db, collectionId, p, cache);
     if (left.length > 0) withheld[id] = left;
-    // A blank mark the catalog can't fill in from its road list goes as the road's own; one it can
-    // stays blank and the send screen shows it. Only what goes changes: the record of what was sent
-    // keeps the product's own facts (reviews of f734df0).
+    // A blank mark the catalog fills in from its road list stays blank; the send screen shows it.
     if (roadOwnMark?.catalogHasIt) roadMarks[id] = roadOwnMark.mark;
-    const outgoing = roadOwnMark && !roadOwnMark.catalogHasIt ? { ...facts, reportingMark: roadOwnMark.mark } : facts;
     out.push({
       kind: 'create',
       ref: refOf.get(id) as string,

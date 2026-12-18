@@ -344,14 +344,24 @@ describe('what is sent (the privacy filter)', () => {
     expect(second.batch.items[0]?.facts.reportingMark).toBe('GCL');
     expect(second.batch.items[0]?.unlisted).toEqual([{ field: 'roadNameKey', text: 'Gulf Coast Line' }]);
     expect(second.roadMarks).toEqual({});
-    // Only what goes carries it: the record of what was sent keeps the product's own blank mark.
-    expect(second.sent[unlisted.id]?.reportingMark ?? null).toBeNull();
+    // The record of what was sent has it too, so a rejected send can go again once the road's
+    // mark is put right (Codex review of 1a4bac3).
+    expect(second.sent[unlisted.id]?.reportingMark).toBe('GCL');
+    const turnedDown = product({ factoryRoadNameId: ic.id, catalogNumber: '7' });
+    markSentToCatalog(db, ctx, buildCatalogSubmission(db, collectionId, { productIds: [turnedDown.id] }), {
+      p1: 's-gcl',
+    });
+    db.update(products).set({ catalogSendState: 'rejected' }).where(eq(products.id, turnedDown.id)).run();
+    const codes = () => canSendToCatalog(db, collectionId, turnedDown.id).problems.map((x) => x.code);
+    expect(codes()).toEqual(['rejected_unchanged']);
+    updateReference(db, ctx, 'road_name', ic.id, { reportingMark: 'GCLX', version: ic.version });
+    expect(codes()).toEqual([]);
 
     // A road made here and linked to the catalog later keeps its own mark, which may differ: sent.
     db.$client.prepare('update road_names set global_key = ? where id = ?').run('road:gcl', ic.id);
     expect(
       buildCatalogSubmission(db, collectionId, { productIds: [unlisted.id] }).batch.items[0]?.facts.reportingMark,
-    ).toBe('GCL');
+    ).toBe('GCLX');
 
     // A mark typed on the product always goes as typed.
     const lettered = product({ factoryRoadNameId: cn.id, factoryReportingMark: 'GATX' });
