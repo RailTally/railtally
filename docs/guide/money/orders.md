@@ -51,6 +51,8 @@ At the top of a new order, **Choose PDF** and pick the shop's invoice or order c
 
 **+ Payment** records a deposit, payment, balance, refund or adjustment with its date, amount and method. The amount must be more than zero: a preorder with no deposit simply has no payments yet, and shows its full price as still owed.
 
+To correct a payment, click its pencil: you can change its date (an imported deposit gets the day you imported it), amount, method, shop order number, receipt, note and who it's for. Its kind and currency stay as recorded; to change those, remove it and add it again.
+
 A gift card or store credit is a payment, not a discount: add it with **+ Payment** and type "Gift card" or "Store credit" as the method. **Discount** is only for coupons and price cuts, so an item's cost stays what it was sold for.
 
 On a bad connection an order, a sale or a track purchase is never recorded twice either: if saving gets no answer, press the button again; if the first one went through, you get that one. If you changed something in between, RailTally says the first one was already saved and doesn't save it again; a new order opens the saved one, where you can make the change. (After reloading the page, check the orders list before entering it again.)

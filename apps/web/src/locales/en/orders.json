@@ -131,7 +131,7 @@
     "dateFormat": "Check the date",
     "editTitle": "Edit payment",
     "addTitle": "Add a payment",
-    "editBody": "{{kind}} of {{amount}} on {{date}}. To change the amount, remove it and add it again.",
+    "editBody": "{{kind}} of {{amount}} on {{date}}.",
     "kind": "Kind",
     "date": "Date",
     "amount": "Amount",

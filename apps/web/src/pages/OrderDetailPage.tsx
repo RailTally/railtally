@@ -649,7 +649,7 @@ function PaymentReceipt({ collectionId, orderId, linkId }: { collectionId: strin
  * item change; the amount stays as recorded (remove and re-add to correct it). On an order with
  * more than one line, a payment can be for one item (a preorder's deposit) or the whole order.
  */
-function PaymentModal({
+export function PaymentModal({
   opened,
   order,
   lineName,
@@ -698,6 +698,9 @@ function PaymentModal({
     setReference(payment.reference ?? '');
     setReceiptLinkId(payment.receiptLinkId);
     setLineId(payment.orderLineId);
+    setPaidOn(payment.paidOn);
+    setAmount({ amountMinor: payment.amountMinor, currency: payment.currency });
+    setAmountBox((n) => n + 1);
   }
 
   // "Use the balance due" offers what's owed on the chosen item, or on the whole order.
@@ -742,6 +745,15 @@ function PaymentModal({
 
   const save = async () => {
     if (payment) {
+      if (guard.blocked()) return;
+      if (!amount || amount.amountMinor <= 0) {
+        setError(t('payment.needAmount'));
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) {
+        setError(t('payment.dateFormat'));
+        return;
+      }
       setBusy(true);
       try {
         const next = await api<OrderView>(
@@ -749,6 +761,10 @@ function PaymentModal({
           {
             method: 'PATCH',
             body: {
+              // Only what was changed here, so a save from a dialog opened earlier doesn't put back
+              // a date or amount someone corrected meanwhile (Codex review of the payment edit).
+              ...(paidOn !== payment.paidOn ? { paidOn } : {}),
+              ...(amount.amountMinor !== payment.amountMinor ? { amountMinor: amount.amountMinor } : {}),
               reference: reference.trim() || null,
               receiptLinkId,
               method: method.trim() || null,
@@ -844,7 +860,7 @@ function PaymentModal({
               description={kind === 'refund' ? t('payment.refundHint') : undefined}
             />
           )}
-          {!payment && (
+          {
             <Group grow align="flex-start">
               <DayInput label={t('payment.date')} value={paidOn} onChange={setPaidOn} />
               <MoneyInput
@@ -855,7 +871,7 @@ function PaymentModal({
                 onChange={setAmount}
               />
             </Group>
-          )}
+          }
           {order.lines.length > 1 && (
             <Select
               label={t('payment.for')}

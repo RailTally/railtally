@@ -209,7 +209,14 @@ const PaymentInput = z.strictObject({
   requestId: z.uuid().optional(),
 });
 
+/**
+ * What an edit may change. The date and amount too since 2026-12-18 (the maintainer: imported
+ * deposits got the import day, and a typo meant removing and adding again); kind and currency
+ * stay as recorded. The amount follows the same rule as a new payment (at least one cent).
+ */
 const PaymentPatch = PaymentInput.pick({
+  paidOn: true,
+  amountMinor: true,
   method: true,
   note: true,
   reference: true,
@@ -1409,7 +1416,11 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
   return getOrder(db, ctx.collectionId, orderId);
 }
 
-/** Changes a payment's shop order number, receipt, method, note or item (amounts stay as recorded). */
+/**
+ * Changes a payment's date, amount, shop order number, receipt, method, note or item; each change
+ * is audited with its old and new value. Its request key stays as first sent, so a repeat of the
+ * original request is still answered as the same payment, never recorded again.
+ */
 export function updatePayment(db: Db, ctx: Context, orderId: string, paymentId: string, input: unknown): OrderView {
   const data = parseInput(PaymentPatch, input);
   getOrderRow(db, ctx.collectionId, orderId);

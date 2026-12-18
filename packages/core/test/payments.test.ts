@@ -1,3 +1,5 @@
+import { auditLog } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   addPayment,
@@ -75,7 +77,55 @@ describe('payments billed as separate shop orders', () => {
     const paid = addPayment(t.db, t.ctx, a.id, { kind: 'deposit', paidOn: '2026-03-01', amountMinor: 100 });
     const id = paid.payments[0]?.id ?? '';
     expect(updatePayment(t.db, t.ctx, a.id, id, { reference: 'D-77' }).payments[0]?.reference).toBe('D-77');
-    expect(() => updatePayment(t.db, t.ctx, a.id, id, { amountMinor: 5 })).toThrow();
+    // Kind and currency stay as recorded (date and amount can change: §13 2026-12-18).
+    expect(() => updatePayment(t.db, t.ctx, a.id, id, { kind: 'refund' })).toThrow();
+    expect(() => updatePayment(t.db, t.ctx, a.id, id, { currency: 'EUR' })).toThrow();
+  });
+});
+
+describe("editing a payment's date and amount (data-model §13 2026-12-18)", () => {
+  it('changes them with an audit entry, follows in the balance, and refuses less than a cent', () => {
+    const t = setup();
+    const item = createItem(t.db, t.ctx, { category: 'rolling_stock', status: 'preordered' });
+    const order = createOrder(t.db, t.ctx, {
+      orderedOn: '2026-03-01',
+      currency: 'USD',
+      status: 'open',
+      subtotalMinor: 10000,
+      totalMinor: 10000,
+      lines: [{ kind: 'item', itemId: item.id, unitPriceMinor: 10000 }],
+    });
+    // An imported deposit got the import day.
+    const paid = addPayment(t.db, t.ctx, order.id, { kind: 'deposit', paidOn: '2026-12-15', amountMinor: 1000 });
+    const id = paid.payments[0]?.id ?? '';
+    const edited = updatePayment(t.db, t.ctx, order.id, id, { paidOn: '2026-03-02', amountMinor: 2500 });
+    expect(edited.payments[0]).toMatchObject({ paidOn: '2026-03-02', amountMinor: 2500, kind: 'deposit' });
+    expect(edited.balanceDueMinor).toBe(7500);
+    const audit = t.db.select().from(auditLog).where(eq(auditLog.targetId, order.id)).all();
+    expect(audit.at(-1)?.changes).toEqual({
+      'payment.paidOn': ['2026-12-15', '2026-03-02'],
+      'payment.amountMinor': [1000, 2500],
+    });
+    expect(() => updatePayment(t.db, t.ctx, order.id, id, { amountMinor: 0 })).toThrow();
+    expect(() => updatePayment(t.db, t.ctx, order.id, id, { paidOn: '2026-3-2' })).toThrow();
+  });
+
+  it('still answers a repeat of the first request as the same payment, never a second one', () => {
+    const t = setup();
+    const order = createOrder(t.db, t.ctx, { orderedOn: '2026-03-01', currency: 'USD', status: 'open', lines: [] });
+    const first = {
+      kind: 'deposit' as const,
+      paidOn: '2026-03-01',
+      amountMinor: 1000,
+      requestId: '01937000-0000-7000-8000-000000000001',
+    };
+    const id = addPayment(t.db, t.ctx, order.id, first).payments[0]?.id ?? '';
+    updatePayment(t.db, t.ctx, order.id, id, { amountMinor: 1200, paidOn: '2026-03-03' });
+    const again = addPayment(t.db, t.ctx, order.id, first);
+    expect(again.payments).toHaveLength(1);
+    expect(again.payments[0]).toMatchObject({ amountMinor: 1200, paidOn: '2026-03-03' });
+    // The same id for something else is still refused.
+    expect(() => addPayment(t.db, t.ctx, order.id, { ...first, amountMinor: 999 })).toThrow();
   });
 });
 

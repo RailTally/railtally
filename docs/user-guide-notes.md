@@ -922,7 +922,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   date, amount and method. When a shop bills a payment as its own order (a preorder's deposit
   and final payment as two shop orders), keep one order in RailTally and put the shop's number
   on each payment ("Shop order #"), with that payment's receipt (pick one of the order's files
-  or upload it). Edit a payment later to add them. Searching items finds them by the order's
+  or upload it). Edit a payment later to add them, or to correct its date or amount (from
+  0.9.5; before that a wrong amount meant removing the payment and adding it again). Its kind
+  and currency stay as recorded. Searching items finds them by the order's
   number or any payment's shop order number. Gift cards and store credit are payments (method
   "Gift card" / "Store credit"), not discounts: Discount is only for coupons and price cuts, so
   an item's cost stays its real price (the maintainer, 2026-12-18; data-model §13 2026-12-18).
