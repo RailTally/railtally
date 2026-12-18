@@ -1683,8 +1683,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   each item's value and photo references), CSV, or a ZIP with photos and receipts.
 - **Where:** Insurance page.
 - **Rules and limits:** Choose replacement or actual cash value (or both). Empty track lots are
-  left out.
-- **Since:** 0.3.2 (sections by type 0.4.0)
+  left out. With spend tracking on, expense lines on orders (benchwork, paint, supplies, tools…)
+  are added as **Other costs** at what they cost (with their share of shipping and tax), in a
+  section of their own and in the total; a switch leaves them out, and they're left out when the
+  report is narrowed to one category or location.
+- **Since:** 0.3.2 (sections by type 0.4.0; other costs from 0.9.5)
 - **Screenshots:** Insurance page; a PDF page.
 
 ---

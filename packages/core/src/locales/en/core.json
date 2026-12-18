@@ -31,7 +31,8 @@
     "unnamedLoco": "Unnamed loco"
   },
   "insurance": {
-    "suchCollection": "No such collection."
+    "suchCollection": "No such collection.",
+    "otherCost": "Other cost"
   },
   "saleSheet": {
     "box": "box {{condition}}",
@@ -990,7 +991,12 @@
         "photo": "Photo",
         "item": "Item",
         "roadAndNumber": "Road / number",
-        "serial": "Serial"
+        "serial": "Serial",
+        "date": "Date",
+        "kind": "Kind",
+        "boughtFrom": "Bought from",
+        "quantity": "Qty",
+        "amount": "Cost"
       },
       "preordered": "Preordered (not yet delivered)",
       "owned": "Owned",
@@ -1014,7 +1020,16 @@
       "subtotal": "{{category}} subtotal",
       "rowLocation": "Location: {{location}}",
       "footer": "{{collection}} - insurance inventory - {{date}}",
-      "page": "Page {{page}} of {{pages}}"
+      "page": "Page {{page}} of {{pages}}",
+      "otherCosts": "Other costs",
+      "otherCost": "Other cost",
+      "otherCostsCount_one": "Other costs - {{count}} line",
+      "otherCostsCount_other": "Other costs - {{count}} lines",
+      "otherCostsSubtotal": "Other costs subtotal",
+      "otherCostsExplainer": "Other costs are layout and hobby purchases that aren't items in the collection (benchwork, paint, supplies, tools...), listed at what they cost, including their share of shipping and tax. They count the same under each value.",
+      "otherCostsLeftOut_one": "{{count}} other cost in another currency has no exchange rate and is not in the total.",
+      "otherCostsLeftOut_other": "{{count}} other costs in another currency have no exchange rate and are not in the total.",
+      "purchaseCost": "purchase cost"
     },
     "setup": {
       "title": "RailTally setup",

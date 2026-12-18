@@ -8,6 +8,7 @@ import {
   insuranceReport,
   recordTrackMovement,
   setItemPrice,
+  updateSettings,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -100,5 +101,57 @@ describe('insurance report', () => {
     createItem(t.db, t.ctx, { productId: curve.id, trackingMode: 'lot', status: 'owned' });
     const r = insuranceReport(t.db, t.collectionId, { values: 'replacement' });
     expect(r.rows.map((x) => x.itemId)).toEqual([full.id]);
+  });
+
+  it('lists expense lines as other costs at what they cost, when spend tracking is on', () => {
+    const { db, ctx, collectionId, loco } = world();
+    setItemPrice(db, ctx, loco.id, { amountMinor: 20000, currency: 'USD' });
+    const benchwork = createReference(db, ctx, 'expense_category', { name: 'Benchwork' });
+    const paint = createReference(db, ctx, 'expense_category', { name: 'Paint & supplies' });
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-03-01',
+      currency: 'USD',
+      status: 'complete',
+      shippingMinor: 1000,
+      allocationMethod: 'by_price',
+      lines: [
+        { kind: 'expense', expenseCategoryId: benchwork.id, description: 'L-girder kit', unitPriceMinor: 80000 },
+        { kind: 'expense', expenseCategoryId: paint.id, unitPriceMinor: 20000 },
+      ],
+    });
+    // Cancelled orders aren't counted.
+    createOrder(db, ctx, {
+      orderedOn: '2026-04-01',
+      currency: 'USD',
+      status: 'cancelled',
+      lines: [{ kind: 'expense', expenseCategoryId: benchwork.id, unitPriceMinor: 5000 }],
+    });
+
+    // Off by default, like the order form's expense lines.
+    expect(insuranceReport(db, collectionId, {}).otherCosts).toMatchObject({ included: false, rows: [] });
+
+    updateSettings(db, ctx, { 'spend_tracking.enabled': true });
+    const r = insuranceReport(db, collectionId, { values: 'both' });
+    // Shipping split by price: 800 to the benchwork, 200 to the paint.
+    expect(r.otherCosts.included).toBe(true);
+    expect(r.otherCosts.rows).toEqual([
+      expect.objectContaining({
+        orderId: order.id,
+        description: 'L-girder kit',
+        category: 'Benchwork',
+        amountMinor: 80800,
+      }),
+      expect.objectContaining({ description: 'Paint & supplies', category: 'Paint & supplies', amountMinor: 20200 }),
+    ]);
+    expect(r.otherCosts.totalMinor).toBe(101000);
+    // Items' totals stay items only (the dashboard reuses them); the grand total adds both.
+    expect(r.totals.byKind.replacement?.totalMinor).toBe(20000);
+    expect(r.grandTotalMinor).toEqual({ replacement: 121000, actual_cash: 121000 });
+
+    // Left out when asked, or when the report is narrowed to one category.
+    expect(insuranceReport(db, collectionId, { otherCosts: false }).otherCosts.included).toBe(false);
+    const locos = insuranceReport(db, collectionId, { category: 'locomotive' });
+    expect(locos.otherCosts.included).toBe(false);
+    expect(locos.grandTotalMinor.replacement).toBe(20000);
   });
 });

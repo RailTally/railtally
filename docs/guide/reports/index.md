@@ -50,4 +50,5 @@ The **Insurance** page makes a report for your insurer: a **PDF** (a summary by 
 
 - Choose replacement value, actual cash value, or both. The default is in Settings → General.
 - Track with no pieces left is left out.
+- **Other costs.** When Settings → General → **Track spending that isn't for items** is on, the expense lines on your orders (benchwork, paint, supplies, tools…) are added in a section of their own, at what they cost including their share of shipping and tax. They count the same under replacement and actual cash value, and their order receipts go in the ZIP. Turn off **Include other costs** to leave them out. They're also left out when you pick one category or location, since they have neither.
 - Amounts in other currencies print with their symbol where the font has one, and with the code otherwise ("INR 12.00").
