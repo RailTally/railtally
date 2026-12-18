@@ -1008,6 +1008,8 @@
       "includesBoth": "owned and preordered items",
       "includes_one": "Includes: {{what}}{{only}}{{where}}. {{count}} item.",
       "includes_other": "Includes: {{what}}{{only}}{{where}}. {{count}} items.",
+      "includesOtherCosts_one": "Plus {{count}} other cost (an expense line on your orders), listed after the items.",
+      "includesOtherCosts_other": "Plus {{count}} other costs (expense lines on your orders), listed after the items.",
       "onlyCategory": ", {{category}} only",
       "oneLocation": ", one location",
       "total": "Total",

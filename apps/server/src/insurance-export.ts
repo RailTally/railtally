@@ -260,6 +260,9 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
       }),
     ),
   );
+  // The summary's Items column counts other costs too, so say so here (Antigravity review of 8fbc115).
+  if (report.otherCosts.rows.length > 0)
+    doc.text(cleanText(T('server.insurance.includesOtherCosts', { count: report.otherCosts.rows.length })));
   doc.moveDown(1).fillColor('#000');
 
   const sumCols = [
@@ -433,7 +436,8 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
   };
 
   doc.addPage();
-  header();
+  // With only other costs (no items), no empty item-table header (Antigravity review of 8fbc115).
+  if (report.rows.length > 0) header();
   let section: string | null = null;
   for (const r of report.rows) {
     if (r.category !== section) {
@@ -594,7 +598,8 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
       );
       doc.y += OTHER_H;
     };
-    if (doc.y + SECTION_H + 2 * OTHER_H > bottom()) doc.addPage();
+    // The heading starts 2pt down: keep it, the column header and the first row together.
+    if (doc.y + 2 + SECTION_H + 2 * OTHER_H > bottom()) doc.addPage();
     otherHeading(false);
     for (const o of other.rows) {
       if (doc.y + OTHER_H > bottom()) {
