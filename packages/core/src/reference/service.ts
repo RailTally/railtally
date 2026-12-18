@@ -524,8 +524,11 @@ export function updateReference(db: Db, ctx: RefContext, kind: ReferenceKind, id
   return result.after;
 }
 
-/** Entry fields a product copied from the catalog takes its facts from (productFacts). */
-const ENTRY_FACT_FIELDS = ['name', 'globalKey', 'shareWithCommunity'];
+/**
+ * Entry fields a product copied from the catalog takes its facts from (productFacts). A road's
+ * mark decides whether a product's mark reads as the road's own (W41).
+ */
+const ENTRY_FACT_FIELDS = ['name', 'globalKey', 'shareWithCommunity', 'reportingMark'];
 
 /** Reference fields that appear in item search text: changing one needs a reindex. */
 export const SEARCHED_FIELDS = ['name', 'aliases', 'reportingMark', 'parentId'];

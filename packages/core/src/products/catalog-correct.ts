@@ -18,7 +18,7 @@ import { msg } from '../messages.ts';
 import { parseInput, text } from '../validation.ts';
 import { type CatalogFacts, type FactField, factValue, KEY_FIELDS, type KeyField, sameFact } from './catalog-facts.ts';
 import { type SentRecord, type SuggestedCorrection, suggestedCorrections } from './catalog-send.ts';
-import { productFacts, productRow } from './product-facts.ts';
+import { marksAsRoads, productFacts, productRow } from './product-facts.ts';
 
 /** The facts a correction may change (the catalog's UPDATE_FIELDS). */
 export const CORRECTABLE_FIELDS = [
@@ -53,7 +53,8 @@ export function correctionsOffered(
   if (p.source !== 'community' || p.deletedAt !== null || !p.communityId) return [];
   if (p.catalogSendState === 'submitted') return [];
   const { withheld } = productFacts(db, collectionId, p);
-  const sent = p.catalogSendState === 'rejected' ? (p.catalogSent as SentRecord | null) : null;
+  const rejected = p.catalogSendState === 'rejected' ? (p.catalogSent as SentRecord | null) : null;
+  const sent = rejected && marksAsRoads(db, collectionId, p, rejected);
   const facts = productFacts(db, collectionId, p).facts;
   return suggestedCorrections(db, collectionId, productId, opts).filter(
     (s) => correctable(s.field) && !withheld.includes(s.field) && !(sent && sameFact(sent, facts, s.field)),

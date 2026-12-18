@@ -230,7 +230,8 @@ describe('offers for a road made private after they were saved (Codex review F3)
   it('drops them when the road’s sharing is turned off after linking', () => {
     const { db, ctx, collectionId, cn, product } = world();
     const p = product();
-    linkToCatalogProduct(db, ctx, p.id, catalogHopper({ reportingMark: 'CN' }));
+    // A mark other than the road's own (the road's own reads as blank: W41).
+    linkToCatalogProduct(db, ctx, p.id, catalogHopper({ reportingMark: 'CNA' }));
     expect(catalogCard(db, collectionId, p.id).offers.map((o) => o.field)).toEqual(['reportingMark']);
     const road = getReference(db, collectionId, 'road_name', cn.id);
     updateReference(db, ctx, 'road_name', cn.id, { version: road.version, shareWithCommunity: false });
@@ -367,6 +368,43 @@ describe('after review', () => {
     expect(card.offers.map((o) => o.field)).toEqual(['name']);
   });
 
+  it('reads a blank mark and the road’s own as the same, linked or approved (the maintainer, 2026-12-18, W41)', () => {
+    const w = world();
+    // Linked: the catalog has the road's own mark written out, the product leaves it blank.
+    const p = w.product();
+    linkToCatalogProduct(w.db, w.ctx, p.id, catalogHopper({ reportingMark: 'CN' }));
+    expect(getProduct(w.db, w.collectionId, p.id).localOverrides).toEqual([]);
+    expect(catalogCard(w.db, w.collectionId, p.id).offers).toEqual([]);
+    // Typing the road's own mark in changes nothing; another mark is the person's.
+    let v = getProduct(w.db, w.collectionId, p.id).version;
+    updateProduct(w.db, w.ctx, p.id, { version: v, factoryReportingMark: 'cn' });
+    expect(getProduct(w.db, w.collectionId, p.id).localOverrides).toEqual([]);
+    expect(correctionsOffered(w.db, w.collectionId, p.id)).toEqual([]);
+    v = getProduct(w.db, w.collectionId, p.id).version;
+    updateProduct(w.db, w.ctx, p.id, { version: v, factoryReportingMark: 'GATX' });
+    expect(getProduct(w.db, w.collectionId, p.id).localOverrides).toEqual(['reportingMark']);
+
+    // Approved: a road the catalog didn't have went with its mark filled in, and the reviewer
+    // added the road to the list. The copy's blank mark is in step with what was published.
+    const gcl = createReference(w.db, w.ctx, 'road_name', {
+      name: 'Gulf Coast Line',
+      reportingMark: 'GCL',
+      kind: 'class1',
+    });
+    const q = sent(w, { factoryRoadNameId: gcl.id, catalogNumber: '7' });
+    const published = catalogHopper({
+      id: '01a22ce3-0000-7000-8000-000000000007',
+      catalogNumber: '7',
+      roadNameKey: 'road:gcl',
+      reportingMark: 'GCL',
+    });
+    expect(
+      recordSubmissionStatus(w.db, w.ctx, q.id, answer({ publishedId: published.id, publishedRevision: 3, published })),
+    ).toBe('linked');
+    expect(getProduct(w.db, w.collectionId, q.id).localOverrides).not.toContain('reportingMark');
+    expect(catalogCard(w.db, w.collectionId, q.id).offers.map((o) => o.field)).not.toContain('reportingMark');
+  });
+
   it('never offers the catalog’s road, mark or paint for a road name kept private (review D2)', () => {
     const w = world();
     const valley = w.keyed('road_name', { name: 'Valley Lines', kind: 'class1' }, null);
@@ -473,8 +511,8 @@ describe('suggesting corrections (D4 S5)', () => {
   it('never offers clearing the road, mark or paint a private road keeps, even once marked as differing (review C11)', () => {
     const w = world();
     const noodle = w.keyed('paint_scheme', { name: 'Wet noodle' }, null);
-    const p = w.product({ factoryReportingMark: 'CN', factoryPaintSchemeId: noodle.id });
-    linkToCatalogProduct(w.db, w.ctx, p.id, catalogHopper({ reportingMark: 'CN', paintScheme: 'Wet noodle' }));
+    const p = w.product({ factoryReportingMark: 'CNA', factoryPaintSchemeId: noodle.id });
+    linkToCatalogProduct(w.db, w.ctx, p.id, catalogHopper({ reportingMark: 'CNA', paintScheme: 'Wet noodle' }));
     const cn = getReference(w.db, w.collectionId, 'road_name', w.cn.id);
     updateReference(w.db, w.ctx, 'road_name', cn.id, { version: cn.version, shareWithCommunity: false });
     expect(getProduct(w.db, w.collectionId, p.id).localOverrides).toEqual([

@@ -33,7 +33,7 @@ import {
   type KeyField,
   sameFact,
 } from './catalog-facts.ts';
-import { type ProductFacts, productFacts, productRow } from './product-facts.ts';
+import { marksAsRoads, type ProductFacts, productFacts, productRow } from './product-facts.ts';
 
 type ProductRow = typeof products.$inferSelect;
 
@@ -600,7 +600,8 @@ export function suggestedCorrections(
 ): SuggestedCorrection[] {
   const p = productRow(db, collectionId, productId);
   if (p.source !== 'community' || p.deletedAt !== null || !p.communityFacts) return [];
-  const catalog = p.communityFacts as unknown as CatalogFacts;
+  // A mark equal to its road's own reads as blank, as the product's own facts do (W41).
+  const catalog = marksAsRoads(db, collectionId, p, p.communityFacts as unknown as CatalogFacts);
   const { facts, withheld, privateRoad } = productFacts(db, collectionId, p);
   // A private road's mark and paint stay here even when the product has none (Codex review F3).
   if (privateRoad) withheld.push('roadNameKey', 'reportingMark', 'paintScheme');

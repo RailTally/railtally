@@ -12,7 +12,8 @@ import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
 import { cleanText, normalizeIdentifier } from '../normalize.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
-import { getReference } from '../reference/service.ts';
+import { getReference, listReference } from '../reference/service.ts';
+import { currentSeedKey } from '../seed/retired.ts';
 import {
   type CatalogFacts,
   type FactField,
@@ -102,6 +103,9 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
   // send puts the road's own mark in (the maintainer, 2026-12-18).
   let roadOwnMark: ProductFacts['roadOwnMark'] = null;
   const ownMark = road && !privateRoad ? cleanText(road.reportingMark as string | null) : null;
+  // The road's own mark typed in on the product says the same as a blank: kept blank here, so it
+  // reads the same as the catalog's either way (the maintainer, 2026-12-18, W41).
+  if (sameMark(reportingMark, ownMark)) reportingMark = null;
   if (!cleanText(reportingMark) && ownMark && road) {
     const catalogHasIt = !!road.globalKey && road.origin !== 'user' && road.userModified === false;
     roadOwnMark = { mark: ownMark, catalogHasIt };
@@ -150,6 +154,38 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
   return { facts, withheld, privateRoad, roadOwnMark };
 }
 
+/** Two reporting marks are the same when they read the same, case and spaces aside. */
+function sameMark(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = cleanText(a)?.toUpperCase() ?? null;
+  return x !== null && x === (cleanText(b)?.toUpperCase() ?? null);
+}
+
+/**
+ * The catalog's facts (or what was sent) as they compare with the product's: a blank reporting
+ * mark means the road name's own, so a mark equal to its road's own reads as blank, as the
+ * product's own facts do (the maintainer, 2026-12-18, W41: after an approval, a copy showed the
+ * mark as changed though both meant the same). The road is the one the facts name by key, from
+ * this collection's lists; when they name none, or one this collection doesn't have yet, it is
+ * the product's own road (one made here, which the reviewer may have added to the list).
+ */
+export function marksAsRoads(db: Db, collectionId: string, p: ProductRow, facts: CatalogFacts): CatalogFacts {
+  if (!facts.reportingMark) return facts;
+  const key = currentSeedKey(facts.roadNameKey ?? null);
+  let roadMark: string | null | undefined;
+  if (key) {
+    const entry = listReference(db, collectionId, 'road_name', { includeHidden: true }).find(
+      (r) => r.globalKey === key,
+    );
+    if (entry) roadMark = (entry.reportingMark as string | null) ?? null;
+  }
+  if (roadMark === undefined && p.factoryRoadNameId) {
+    const own = getReference(db, collectionId, 'road_name', p.factoryRoadNameId);
+    // A private road's mark is never compared: its facts stay here (catalog-send.ts).
+    if (own.shareWithCommunity !== false) roadMark = (own.reportingMark as string | null) ?? null;
+  }
+  return sameMark(facts.reportingMark, roadMark) ? { ...facts, reportingMark: null } : facts;
+}
+
 /**
  * Keeps `local_overrides` in step when `change` edits a product copied from the catalog
  * (data-model §13 2026-12-11): every write path that changes a product's facts goes through this.
@@ -175,11 +211,12 @@ export function trackOverridesOf<T>(db: Db, ctx: Context, productIds: string[], 
     for (const { id, factsBefore } of copies) {
       const after = productRow(t, ctx.collectionId, id);
       const current = [...after.localOverrides].sort();
+      const catalog = (after.communityFacts as CatalogFacts | null) ?? null;
       const next = nextOverrides(
         current,
         factsBefore,
         productFacts(t, ctx.collectionId, after).facts,
-        (after.communityFacts as CatalogFacts | null) ?? null,
+        catalog && marksAsRoads(t, ctx.collectionId, after, catalog),
       );
       if (JSON.stringify(next) === JSON.stringify(current)) continue;
       t.update(products).set({ localOverrides: next }).where(eq(products.id, id)).run();

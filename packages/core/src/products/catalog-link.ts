@@ -49,7 +49,7 @@ import {
   setSendState,
 } from './catalog-send.ts';
 import { CatalogProductInput } from './community.ts';
-import { productFacts, productRow, trackOverridesOf } from './product-facts.ts';
+import { marksAsRoads, productFacts, productRow, trackOverridesOf } from './product-facts.ts';
 import { addIdentifier, updateProduct } from './service.ts';
 
 type ProductRow = typeof products.$inferSelect;
@@ -117,13 +117,15 @@ function takeCatalogCopy(
     if (!allowed) throw new CoreError('validation_failed', msg('catalogLink.alreadyLinked'));
     const published = factsFromCatalogProduct(c);
     const { facts: mine, keep: withheld } = privateRoadFields(t, ctx.collectionId, before);
-    const differs = FACT_FIELDS.filter((f) => !sameFact(mine, published, f));
+    // A mark equal to its road's own reads as blank on every side (W41); what is kept is as published.
+    const asRoads = (f: CatalogFacts) => marksAsRoads(t, ctx.collectionId, before, f);
+    const differs = FACT_FIELDS.filter((f) => !sameFact(mine, asRoads(published), f));
     // A private road's name, mark and paint read as empty here and were never sent: the catalog's
     // values are never offered for them (Apply would swap the private road out; review D2).
     const offers = (
       approval
         ? approval.sent
-          ? compareAfterApproval(approval.sent, mine, published, approval.corrected)
+          ? compareAfterApproval(asRoads(approval.sent), mine, asRoads(published), approval.corrected)
               .filter((x) => x.outcome === 'reviewer_changed' || x.outcome === 'both_changed')
               .map((x) => x.field)
           : differs
