@@ -180,7 +180,7 @@ export function loadDemoData(db: Db, ctx: Context, opts: { today?: string } = {}
         orderedOn: ago(o.daysAgo),
         status: preorder ? 'open' : 'complete',
         currency: 'USD',
-        allocationMethod: 'by_price',
+        allocationMethod: 'even',
         subtotalMinor: subtotal,
         shippingMinor: shipping,
         taxMinor: tax,

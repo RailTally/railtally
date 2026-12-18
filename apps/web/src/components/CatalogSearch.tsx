@@ -5,7 +5,7 @@
 
 import { Alert, Badge, Button, Group, Modal, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ProductView } from '../lib/items.ts';
@@ -47,6 +47,7 @@ export function CatalogSearch({
   const [busy, setBusy] = useState(false);
   const [using, setUsing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const uid = useId();
 
   const only = category ? `&category=${encodeURIComponent(category)}` : '';
   const search = async (e?: FormEvent) => {
@@ -126,9 +127,12 @@ export function CatalogSearch({
         )}
         {hits?.map((h) => (
           <Paper key={h.id} withBorder p="sm" radius="md">
-            <Group justify="space-between" wrap="nowrap" align="flex-start">
-              <Stack gap={2}>
-                <Text size="sm" fw={500}>
+            {/* The details take the room the button leaves, but at least 12rem: on a narrow phone the
+                button drops below them instead of squeezing them (or the badge) to a sliver. Long
+                unbroken names and numbers wrap anywhere rather than running under the button. */}
+            <Group justify="space-between" wrap="wrap" align="flex-start">
+              <Stack gap={2} align="flex-start" style={{ flex: '1 1 12rem', minWidth: 0, overflowWrap: 'anywhere' }}>
+                <Text size="sm" fw={500} id={`${uid}-${h.id}`}>
                   {h.name}
                 </Text>
                 <Text size="xs" c="dimmed">
@@ -146,17 +150,22 @@ export function CatalogSearch({
                     {h.credit}
                   </Text>
                 )}
-              </Stack>
-              <Group gap="xs" wrap="nowrap">
                 {h.localProductId && (
-                  <Badge size="sm" variant="light">
+                  <Badge size="sm" variant="light" mt={4}>
                     {t('catalog.inYours')}
                   </Badge>
                 )}
-                <Button size="xs" variant="light" loading={using === h.id} onClick={() => use(h)}>
-                  {t('catalog.use')}
-                </Button>
-              </Group>
+              </Stack>
+              <Button
+                size="xs"
+                variant="light"
+                style={{ flexShrink: 0, maxWidth: '100%' }}
+                aria-describedby={`${uid}-${h.id}`}
+                loading={using === h.id}
+                onClick={() => use(h)}
+              >
+                {t('catalog.use')}
+              </Button>
             </Group>
           </Paper>
         ))}

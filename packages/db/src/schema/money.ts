@@ -100,6 +100,11 @@ export const orderLines = sqliteTable(
     addsTrack: integer({ mode: 'boolean' }).notNull().default(true),
     /** Counted track bought as loose pieces (a show lot): `quantity` is pieces, not packs (T4). */
     arrivesLoose: bool(),
+    /**
+     * The line ships after the rest of the order (a preorder on an order with in-stock items): the
+     * order's shipping skips it (§13 2026-12-18, migration 0044).
+     */
+    shipsLater: bool(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

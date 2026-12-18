@@ -46,6 +46,14 @@ const summary = (over: Record<string, unknown>) => ({
 const ITEMS = [
   summary({ id: 'lot1', category: 'track', trackingMode: 'lot', productName: 'Unitrack straight' }),
   summary({ id: 'car1', productName: 'Boxcar' }),
+  summary({ id: 'pre1', category: 'locomotive', status: 'preordered', productName: 'MP15AC' }),
+  summary({
+    id: 'pre2',
+    category: 'locomotive',
+    status: 'preordered',
+    productName: 'SD40-2',
+    purchase: { orderId: 'other', retailerName: 'Hobby Shop', orderNumber: '12' },
+  }),
 ];
 
 function stubFetch(order: () => Promise<Response>) {
@@ -138,5 +146,49 @@ describe('order form lines', () => {
     save.focus();
     fireEvent.click(save);
     await waitFor(() => expect(document.activeElement).toBe(shipping));
+  });
+
+  it('spreads shipping evenly on a new order and says tax goes by price (data-model §13 2026-12-18)', async () => {
+    stubFetch(() => new Promise(() => undefined));
+    renderApp(<OrderFormPage />);
+    const split = (await screen.findAllByLabelText('Spread shipping')).find(
+      (el): el is HTMLInputElement => el instanceof HTMLInputElement,
+    );
+    expect(split?.value).toBe('Evenly across lines');
+    expect(screen.getByText('Tax, fees and discounts are always split by price.')).toBeTruthy();
+  });
+
+  it('ticks Ships later for a preordered item and leaves it off for one in stock (data-model §13 2026-12-18)', async () => {
+    stubFetch(() => new Promise(() => undefined));
+    renderApp(<OrderFormPage />, '/?item=pre1');
+    const tick = (await screen.findByLabelText('Line 1 ships later')) as HTMLInputElement;
+    await waitFor(() => expect(tick.checked).toBe(true));
+    fireEvent.click(tick);
+    expect(tick.checked).toBe(false);
+  });
+
+  it('leaves Ships later off for an item in stock', async () => {
+    stubFetch(() => new Promise(() => undefined));
+    renderApp(<OrderFormPage />, '/?item=car1');
+    const tick = (await screen.findByLabelText('Line 1 ships later')) as HTMLInputElement;
+    expect(tick.checked).toBe(false);
+  });
+
+  it('offers no Ships later for a preorder billed here from another order: it ships with this one', async () => {
+    stubFetch(() => new Promise(() => undefined));
+    renderApp(<OrderFormPage />, '/?item=pre2');
+    await screen.findByText(/Preordered on Hobby Shop #12/);
+    expect(screen.queryByLabelText('Line 1 ships later')).toBeNull();
+  });
+
+  it('starts Ships later again from the new item when the item on the line changes (Antigravity review of 10468b1)', async () => {
+    stubFetch(() => new Promise(() => undefined));
+    renderApp(<OrderFormPage />, '/?item=car1');
+    const tick = (await screen.findByLabelText('Line 1 ships later')) as HTMLInputElement;
+    fireEvent.click(tick);
+    expect(tick.checked).toBe(true);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Line 1: item' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Unitrack/, hidden: true }));
+    await waitFor(() => expect((screen.getByLabelText('Line 1 ships later') as HTMLInputElement).checked).toBe(false));
   });
 });

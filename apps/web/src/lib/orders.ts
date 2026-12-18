@@ -53,6 +53,8 @@ export interface OrderLine {
   quantity: number;
   /** Counted track bought as loose pieces: `quantity` is pieces (§13 2026-12-11, T4). */
   arrivesLoose?: boolean;
+  /** Ships after the rest of the order: the order's shipping skips it (§13 2026-12-18). */
+  shipsLater?: boolean;
   unitPriceMinor: number;
   lineTotalMinor: number;
   allocShippingMinor: number;

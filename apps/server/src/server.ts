@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import type { SeedSet } from '@railtally/core';
+import { applyOrderSplitRules, type SeedSet } from '@railtally/core';
 import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { createApp, type Health } from './app.ts';
 import { ArchiveError } from './archive.ts';
@@ -121,6 +121,10 @@ export async function startServer(config: Config, options: StartOptions = {}): P
       } else if (result.backupPath) log.info(`Backed up database before migrating: ${result.backupPath}`);
       if (result.applied > 0) log.info(`Applied ${result.applied} migration(s)`);
       purgeExpiredSessions(opened);
+      // Once per install, after the backup above: orders re-split under the current rules
+      // (shipping evenly, tax/fees/discount by price; data-model §13 2026-12-18).
+      const resplit = applyOrderSplitRules(opened);
+      if (resplit) log.info(`Re-split shipping and tax on ${resplit} order(s) under the new rules`);
     } catch (err) {
       // Let go of the file, or a restore can't put the previous database back (Windows locks
       // open files; Codex and Antigravity reviews of the restore change).

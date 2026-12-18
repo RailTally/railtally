@@ -901,7 +901,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   quantity box (counted track's Packs, parts) have a **Total / Each** switch under it: on Each,
   type the price of one pack and the form works out the total (shown under the box as "Total
   …"), again whenever the packs change. Switching keeps the total as it was, so an invoice total
-  that doesn't split evenly stays exact. Only the total is saved; the switch isn't remembered.
+  that doesn't split evenly stays exact; changing the packs then scales that total rather than
+  multiplying the rounded price of one, and going back to the old packs gives the exact total
+  again. Only the total is saved; the switch isn't remembered, and using it alone doesn't count
+  as an unsaved change. The parts quantity box takes whole numbers only.
 - **Line names (from 0.9.5):** an item's line, in the order form's picker and on the order page,
   starts with its maker and product number, the way invoices list them ("Kato 20-150 · 718mm
   Radius 15° Curve Track"), so each line is easy to check against the invoice. A maker or number
@@ -919,8 +922,12 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   date, amount and method. When a shop bills a payment as its own order (a preorder's deposit
   and final payment as two shop orders), keep one order in RailTally and put the shop's number
   on each payment ("Shop order #"), with that payment's receipt (pick one of the order's files
-  or upload it). Edit a payment later to add them. Searching items finds them by the order's
-  number or any payment's shop order number.
+  or upload it). Edit a payment later to add them, or to correct its date or amount (from
+  0.9.5; before that a wrong amount meant removing the payment and adding it again). Its kind
+  and currency stay as recorded. Searching items finds them by the order's
+  number or any payment's shop order number. Gift cards and store credit are payments (method
+  "Gift card" / "Store credit"), not discounts: Discount is only for coupons and price cuts, so
+  an item's cost stays its real price (the maintainer, 2026-12-18; data-model §13 2026-12-18).
 - **Refunds (since 0.5.4):** + Payment → Refund records money the shop gave back. It first
   covers anything paid over the total (paid twice); the rest lowers what the order cost: on the
   item picked under **For**, or spread over the order by cost. The order page then shows a
@@ -932,16 +939,38 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   **For**: the whole order (the default) or one item, such as one preorder's deposit. Each item
   then shows **Still owed** on its own: its price (with its share of shipping and tax) minus its
   own deposits, minus its share of the payments for the whole order (split by what each item
-  still owed). The order page shows a Still owed column per line while something is owed, and
+  still owed; on an order with **Ships later** lines, the lines shipping now are paid off
+  first, from 0.9.5). The order page shows a Still owed column per line while something is owed, and
   "for <item>" on each such payment. Spreadsheet imports and the item form's deposit are
   recorded against their item automatically. A payment for a line removed from the order goes
   back to the whole order. Changing a line to a different item is refused while a payment is for
   that line (since 0.6.0): edit the payment's **For** first (another item or the whole order), or
   delete it. So is removing a paid line and adding another item in the same save: save the
   removal on its own first. When the order is paid, no item owes anything.
-- **Rules and limits:** Shipping and tax are split across lines evenly or by price. The
-  receipt's own total is kept as entered; a mismatch gives a warning. An item is on at most
-  one live purchase.
+- **How shipping, tax, fees and discounts split (from 0.9.5):** tax, fees and discounts are
+  split across lines by price (they're usually a percentage). Shipping is split evenly (it pays
+  for the parcel); **Spread shipping → By price** on the order form is for shipping that
+  includes duty or tariffs. On a sale, the shipping the buyer paid and your own postage follow the
+  same choice. Before 0.9.5 one choice
+  (evenly or by price, by price by default) covered every extra; updating sets every existing
+  order to spread shipping evenly and re-splits it once at startup, after the automatic backup.
+- **Ships later (from 0.9.5):** on an order with in-stock items and a preorder (a Midwest invoice
+  with two box cars and a PRE-ORDER locomotive), the shipping charged now is for the parcel
+  that's going now. Each item line on a purchase has a **Ships later** tick under the item: a
+  ticked line takes no share of the order's shipping (tax, fees and discounts still split by
+  price over every line). It's ticked by itself for an item that is still preordered, and for
+  an invoice line marked as a preorder (Choose PDF); untick it if the shop charged shipping for
+  it now. When every line ships later (a preorder-only order), shipping spreads over all of
+  them as before. A preorder billed on a later order ships with that order, so its line there
+  isn't ticked (and a preorder from another order picked on the form shows no tick). Marked
+  arrived on the same order with shipping charged then, it stops shipping later and the order's
+  whole shipping is spread again. The order page shows a **Ships later** tag on the line. Payments for the whole
+  order pay off the lines shipping now first; only what's left goes on the ones shipping later
+  (so a box car paid for today owes nothing, and the locomotive owes its price minus its
+  deposit). Updating ticks existing purchase lines whose item is still preordered and re-splits
+  those orders once at startup.
+- **Rules and limits:** The receipt's own total is kept as entered; a mismatch gives a
+  warning. An item is on at most one live purchase.
 - **Shops in another currency:** a shop can have a usual currency (Lists → Retailers; the
   starter Plaza Japan is set to yen). Picking it on a new order switches the order to that
   currency, so you type the prices from the receipt, then give the amount your card charged
@@ -1011,8 +1040,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   billing order's Discount (or Shipping), where it was spread over that order's other items too.
   Limits: a share bigger than the line's price stops the line at zero. Changing that item's price
   on the billing order later replaces the line total, so the share is lost (type the price after
-  the share). On a billing order that spreads its own shipping by price, the share nudges how
-  that shipping splits between its items (a few cents for a typical coupon).
+  the share). The billing order splits its own tax, fees and discount by price (and shipping,
+  when set to), so the share nudges how those split between its items (a few cents for a
+  typical coupon).
   - Entering the final order yourself: in a new (or existing) order's form, **Existing item**
     can pick an item that's preordered on another order. A note under it says it will move:
     "Preordered on Trainworld #001313548: saving moves it to this order with its deposit, and

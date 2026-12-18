@@ -279,7 +279,13 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
       const line = f.line as OrderLineRow;
       const from = f.order as typeof orders.$inferSelect;
       t.update(orderLines)
-        .set({ orderId: targetId, fromOrderId: line.fromOrderId ?? from.id, lineNo: 1_000_000 + i }) // after the order's own lines; renumbered below
+        .set({
+          orderId: targetId,
+          fromOrderId: line.fromOrderId ?? from.id,
+          // It ships with the order that bills it (§13 2026-12-18).
+          shipsLater: false,
+          lineNo: 1_000_000 + i, // after the order's own lines; renumbered below
+        })
         .where(eq(orderLines.id, line.id))
         .run();
       for (const p of t.select().from(payments).where(eq(payments.orderLineId, line.id)).all()) {
@@ -395,6 +401,9 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
         quantity: 1,
         unitPriceMinor: f.priceMinor ?? 0,
         lineTotalMinor: f.priceMinor ?? 0,
+        // It ships with this order, although the item is still preordered until it is received
+        // (Codex adversarial review of 10468b1).
+        shipsLater: false,
       }));
     const lines = [...now.map((l) => asInput(l, priceOf.get(l.id))), ...added];
     const grew = lines.reduce((sum, l) => sum + l.lineTotalMinor, 0) - targetBefore.linesTotalMinor;
@@ -479,9 +488,16 @@ function billOnSameOrder(
     return p === undefined ? sum : sum + p - l.lineTotalMinor;
   }, 0);
   const more = (target.shippingMinor ?? 0) + (target.taxMinor ?? 0) + (target.feesMinor ?? 0);
+  // Shipping charged now is for what arrives now: those lines stop shipping later, so the
+  // order's shipping spreads over them too (Antigravity review of 10468b1). With no shipping
+  // charged, they keep it: the first shipping was for the other lines.
+  const shipsNow = (target.shippingMinor ?? 0) > 0;
   return updateOrder(db, ctx, orderId, {
     version: order.version,
-    lines: order.lines.map((l) => asInput(l, priceOf.get(l.id))),
+    lines: order.lines.map((l) => ({
+      ...asInput(l, priceOf.get(l.id)),
+      ...(shipsNow && priceOf.has(l.id) ? { shipsLater: false } : {}),
+    })),
     shippingMinor: order.shippingMinor + (target.shippingMinor ?? 0),
     taxMinor: order.taxMinor + (target.taxMinor ?? 0),
     feesMinor: order.feesMinor + (target.feesMinor ?? 0),

@@ -74,6 +74,12 @@ export interface LineState {
   quantity: number;
   /** Counted track bought loose (kept as saved; the form doesn't change it): quantity is pieces. */
   arrivesLoose?: boolean;
+  /**
+   * Ships after the rest of the order, so the order's shipping skips it (§13 2026-12-18). Left
+   * unset on a new line until ticked: the box then shows (and saves) the default, on for an item
+   * still preordered here.
+   */
+  shipsLater?: boolean;
   /** Line total (price for the whole line), minor units. */
   totalMinor: number | null;
   /**
@@ -83,24 +89,61 @@ export interface LineState {
   priceEach?: boolean;
   /** The price of one, while priceEach is on. */
   eachMinor?: number | null;
+  /**
+   * Switched to Each on a total that doesn't split evenly by the quantity: the total and quantity
+   * it had then. A new quantity scales that total, so the shown price of one (rounded) is never
+   * multiplied back, and going back to the old quantity gives the exact total again (Codex
+   * adversarial review of 553906b). Cleared once a price of one is typed.
+   */
+  eachBasis?: { totalMinor: number; quantity: number } | null;
+}
+
+/** The fields above, which only the form uses: left out when telling whether anything changed. */
+export function savedLineFields({ priceEach: _p, eachMinor: _e, eachBasis: _b, ...rest }: LineState) {
+  return rest;
+}
+
+/**
+ * minor × times ÷ per, rounded half up, in exact whole numbers: the product can pass what a
+ * JavaScript number holds exactly on a big total (Codex review of 909d508).
+ */
+export function scaleMinor(minor: number, times: number, per: number): number {
+  const n = BigInt(minor) * BigInt(times) * 2n + BigInt(per);
+  const d = BigInt(per) * 2n;
+  // BigInt division cuts toward zero; step down one for a negative remainder to floor it.
+  const q = n / d;
+  return Number(n % d < 0n ? q - 1n : q);
 }
 
 /** A line's quantity changed: a price given for each one carries the total along. */
 export function withQuantity(l: LineState, quantity: number): Partial<LineState> {
-  return l.priceEach && l.eachMinor != null ? { quantity, totalMinor: l.eachMinor * quantity } : { quantity };
+  if (!l.priceEach) return { quantity };
+  if (l.eachBasis) return { quantity, totalMinor: scaleMinor(l.eachBasis.totalMinor, quantity, l.eachBasis.quantity) };
+  return l.eachMinor != null ? { quantity, totalMinor: l.eachMinor * quantity } : { quantity };
 }
 
 /** Switching the price box between the line total and the price of one. The total stays as it is. */
 export function withPriceEach(l: LineState, each: boolean): Partial<LineState> {
-  if (!each) return { priceEach: false, eachMinor: null };
+  if (!each) return { priceEach: false, eachMinor: null, eachBasis: null };
   const q = Math.max(1, l.quantity);
-  return { priceEach: true, eachMinor: l.totalMinor == null ? null : Math.round(l.totalMinor / q) };
+  if (l.totalMinor == null) return { priceEach: true, eachMinor: null, eachBasis: null };
+  const even = l.totalMinor % q === 0;
+  return {
+    priceEach: true,
+    eachMinor: Math.round(l.totalMinor / q),
+    eachBasis: even ? null : { totalMinor: l.totalMinor, quantity: q },
+  };
 }
 
 /** The price box took an amount: a total as it is, or the price of one times the quantity. */
 export function withPrice(l: LineState, minor: number | null): Partial<LineState> {
   if (!l.priceEach) return { totalMinor: minor };
-  return { eachMinor: minor, totalMinor: minor == null ? null : minor * Math.max(1, l.quantity) };
+  return { eachMinor: minor, eachBasis: null, totalMinor: minor == null ? null : minor * Math.max(1, l.quantity) };
+}
+
+/** A quantity box's value: a whole number from 1 up (parts' box once let decimals through). */
+export function wholeQuantity(v: number | string): number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1;
 }
 
 /**
@@ -119,7 +162,7 @@ export function trackLineFields(l: Pick<LineState, 'kind' | 'arrivesLoose'>, lot
  */
 export function withMadeItem(
   lines: LineState[],
-  made: { key: string; itemId: string; quantity: number; totalMinor: number | null },
+  made: { key: string; itemId: string; quantity: number; totalMinor: number | null; shipsLater?: boolean },
 ): LineState[] {
   const kept = lines.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null));
   if (kept.some((l) => l.kind === 'item' && l.itemId === made.itemId))
@@ -132,6 +175,7 @@ export function withMadeItem(
             // The added packs may cost something else: the box goes back to the line total.
             priceEach: false,
             eachMinor: null,
+            eachBasis: null,
           }
         : l,
     );
@@ -196,7 +240,7 @@ export function OrderFormPage() {
   const [tax, setTax] = useState<number | null>(null);
   const [fees, setFees] = useState<number | null>(null);
   const [discount, setDiscount] = useState<number | null>(null);
-  const [allocation, setAllocation] = useState<'even' | 'by_price'>('by_price');
+  const [allocation, setAllocation] = useState<'even' | 'by_price'>('even');
   const [postage, setPostage] = useState<number | null>(null);
   const [netReceived, setNetReceived] = useState<number | null>(null);
   const [total, setTotal] = useState<number | null>(null);
@@ -263,6 +307,7 @@ export function OrderFormPage() {
     key: string;
     priceMinor: number;
     quantity: number;
+    preorder: boolean;
     initial: QuickItemInitial;
   } | null>(null);
   const [invoiceSet, setInvoiceSet] = useState<{
@@ -318,6 +363,7 @@ export function OrderFormPage() {
             description: l.description ?? '',
             quantity: l.quantity,
             arrivesLoose: l.arrivesLoose,
+            shipsLater: l.shipsLater,
             totalMinor: l.lineTotalMinor,
           })),
       );
@@ -375,7 +421,8 @@ export function OrderFormPage() {
     orderedOn,
     status,
     currency,
-    lines,
+    // Without the Total / Each switch: only the form uses it (Antigravity review of 553906b).
+    lines.map(savedLineFields),
     shipping,
     tax,
     fees,
@@ -436,6 +483,19 @@ export function OrderFormPage() {
     if (isSale || it?.status !== 'preordered' || !p || p.orderId === orderId) return undefined;
     const order = [p.retailerName, p.orderNumber && `#${p.orderNumber}`].filter(Boolean).join(' ');
     return order ? t('form.billsPreorder', { order }) : t('form.billsPreorderUnnamed');
+  };
+  // Ships later: as ticked, or (a new line) on for an item still preordered here, as core sets it
+  // when the line is saved without it. A preorder billed from another order ships now.
+  const shipsLaterDefault = (itemId: string | null): boolean | undefined => {
+    const it = items.data?.find((i) => i.id === itemId);
+    return it ? it.status === 'preordered' && preorderNote(itemId) === undefined : undefined;
+  };
+  const shipsLaterOf = (l: LineState): boolean | undefined => {
+    // A preorder billed here from another order ships with this one: core clears it, so the box
+    // isn't offered (Codex adversarial review of 10468b1).
+    if (isSale || l.kind !== 'item' || preorderNote(l.itemId) !== undefined) return undefined;
+    if (l.shipsLater !== undefined || l.id) return l.shipsLater;
+    return shipsLaterDefault(l.itemId);
   };
   // Once the list has an item the dialog made, the list is the one to trust: a later refresh
   // that leaves it out (trashed meanwhile) must not bring it back (review of 32a56e1).
@@ -608,7 +668,14 @@ export function OrderFormPage() {
           taken.add(itemId);
           // Counted track is bought in packs: the invoice's quantity is how many.
           const quantity = isLot(itemId) ? Math.max(1, line.quantity) : 1;
-          matched.push({ ...blank('item'), itemId, quantity, totalMinor: line.lineTotalMinor });
+          // A line the invoice marks as a preorder ships later; the rest ship now (§13 2026-12-18).
+          matched.push({
+            ...blank('item'),
+            itemId,
+            quantity,
+            totalMinor: line.lineTotalMinor,
+            shipsLater: line.preorder,
+          });
         } else {
           left.push({ key: newKey(), line });
         }
@@ -636,6 +703,7 @@ export function OrderFormPage() {
       key: entry.key,
       priceMinor: l.lineTotalMinor,
       quantity: l.quantity,
+      preorder: l.preorder,
       initial: {
         category: l.locomotive ? 'locomotive' : looksLikeTrack(l.text) ? 'track' : 'rolling_stock',
         name: l.name,
@@ -762,6 +830,10 @@ export function OrderFormPage() {
           unitPriceMinor: Math.round((l.totalMinor ?? 0) / Math.max(1, l.quantity)),
           lineTotalMinor: l.totalMinor ?? 0,
           ...trackLineFields(l, isLot(l.itemId)),
+          ...(() => {
+            const later = shipsLaterOf(l);
+            return later === undefined ? {} : { shipsLater: later };
+          })(),
         })),
         ...keptExpenseLines,
       ],
@@ -1036,31 +1108,46 @@ export function OrderFormPage() {
                   </Group>
                 ) : l.kind === 'item' ? (
                   <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
-                    <Select
-                      placeholder={t('form.pickItemPlaceholder')}
-                      aria-label={t('form.lineItem', { n: n + 1 })}
-                      searchable
-                      limit={50}
-                      nothingFoundMessage={t('form.noSuchItem')}
-                      data={itemOptions.filter((o) => o.value === l.itemId || !usedItems.has(o.value))}
-                      value={l.itemId}
-                      onChange={(v) =>
-                        setLine(l.key, {
-                          itemId: v,
-                          ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}),
-                          priceEach: false,
-                          eachMinor: null,
-                          // Only counted track has a Packs box: a unit item is always one, or a
-                          // hidden old quantity would split its price. (arrivesLoose is only sent
-                          // for counted track, so it can stay.)
-                          ...(isLot(v) ? {} : { quantity: 1 }),
-                        })
-                      }
-                      error={errors[`line-${l.key}`]}
-                      description={preorderNote(l.itemId)}
-                      inputWrapperOrder={['input', 'description', 'error']}
-                      style={{ flex: 1 }}
-                    />
+                    <Stack gap={4} style={{ flex: 1 }}>
+                      <Select
+                        placeholder={t('form.pickItemPlaceholder')}
+                        aria-label={t('form.lineItem', { n: n + 1 })}
+                        searchable
+                        limit={50}
+                        nothingFoundMessage={t('form.noSuchItem')}
+                        data={itemOptions.filter((o) => o.value === l.itemId || !usedItems.has(o.value))}
+                        value={l.itemId}
+                        onChange={(v) =>
+                          setLine(l.key, {
+                            itemId: v,
+                            ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}),
+                            // Another item starts from its own default, not the old item's tick
+                            // (Antigravity review of 10468b1).
+                            shipsLater: shipsLaterDefault(v),
+                            priceEach: false,
+                            eachMinor: null,
+                            eachBasis: null,
+                            // Only counted track has a Packs box: a unit item is always one, or a
+                            // hidden old quantity would split its price. (arrivesLoose is only sent
+                            // for counted track, so it can stay.)
+                            ...(isLot(v) ? {} : { quantity: 1 }),
+                          })
+                        }
+                        error={errors[`line-${l.key}`]}
+                        description={preorderNote(l.itemId)}
+                        inputWrapperOrder={['input', 'description', 'error']}
+                      />
+                      {/* A preorder beside in-stock items: the shipping charged now skips it. */}
+                      {l.itemId && !isSale && preorderNote(l.itemId) === undefined && (
+                        <Checkbox
+                          size="xs"
+                          label={t('form.shipsLater')}
+                          aria-label={t('form.shipsLaterLine', { n: n + 1 })}
+                          checked={shipsLaterOf(l) === true}
+                          onChange={(e) => setLine(l.key, { shipsLater: e.currentTarget.checked })}
+                        />
+                      )}
+                    </Stack>
                     {/* Counted track is bought in packs: the order brings quantity × pieces per pack. */}
                     {isLot(l.itemId) && (
                       <NumberInput
@@ -1072,7 +1159,7 @@ export function OrderFormPage() {
                         allowDecimal={false}
                         w={80}
                         value={l.quantity}
-                        onChange={(v) => setLine(l.key, withQuantity(l, typeof v === 'number' && v >= 1 ? v : 1))}
+                        onChange={(v) => setLine(l.key, withQuantity(l, wholeQuantity(v)))}
                       />
                     )}
                   </Group>
@@ -1088,11 +1175,12 @@ export function OrderFormPage() {
                     />
                     <NumberInput
                       aria-label={t('form.quantity')}
+                      allowDecimal={false}
                       min={1}
                       max={100000}
                       w={80}
                       value={l.quantity}
-                      onChange={(v) => setLine(l.key, withQuantity(l, typeof v === 'number' && v >= 1 ? v : 1))}
+                      onChange={(v) => setLine(l.key, withQuantity(l, wholeQuantity(v)))}
                     />
                   </Group>
                 )}
@@ -1319,13 +1407,14 @@ export function OrderFormPage() {
           <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
             <Select
               label={t('form.split')}
+              description={t('form.splitHint')}
               data={[
-                { value: 'by_price', label: t('form.byPrice') },
                 { value: 'even', label: t('form.evenly') },
+                { value: 'by_price', label: t('form.byPrice') },
               ]}
               value={allocation}
               allowDeselect={false}
-              onChange={(v) => setAllocation((v ?? 'by_price') as 'even' | 'by_price')}
+              onChange={(v) => setAllocation((v ?? 'even') as 'even' | 'by_price')}
             />
             <div>
               <MoneyInput
@@ -1414,7 +1503,8 @@ export function OrderFormPage() {
             // Counted track: the line counts packs, as many as the invoice line says.
             const quantity = lot && fromInvoice ? fromInvoice.quantity : 1;
             const totalMinor = fromInvoice ? fromInvoice.priceMinor : null;
-            setLines((ls) => withMadeItem(ls, { key: quickAddFor ?? newKey(), itemId, quantity, totalMinor }));
+            const made = { key: quickAddFor ?? newKey(), itemId, quantity, totalMinor };
+            setLines((ls) => withMadeItem(ls, fromInvoice ? { ...made, shipsLater: fromInvoice.preorder } : made));
             if (fromInvoice) setInvoiceLines((xs) => xs.filter((x) => x.key !== fromInvoice.key));
             setFromInvoice(null);
             setQuickAddFor(null);
@@ -1456,6 +1546,7 @@ export function OrderFormPage() {
                     itemId,
                     // From an invoice line: the set's line takes the invoice's price.
                     totalMinor: invoiceSet ? invoiceSet.priceMinor : null,
+                    ...(invoiceSet ? { shipsLater: invoiceSet.preorder } : {}),
                   },
                 ]);
                 if (invoiceSet) setInvoiceLines((xs) => xs.filter((x) => x.key !== invoiceSet.key));

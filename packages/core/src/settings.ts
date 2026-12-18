@@ -277,6 +277,13 @@ const INSTALL_DEFS = {
       tailscale: boolean;
     },
   },
+  /**
+   * Which rules the stored order splits (alloc_* columns) follow. 1 = the old single choice for
+   * every extra; 2 = shipping evenly (or by price), tax, fees and discount by price; 3 = shipping
+   * also skips lines that ship later (§13 2026-12-18). Written by `applyOrderSplitRules` at
+   * startup once every order is re-split.
+   */
+  'orders.split_rules': { schema: z.number().int().min(1), default: 1 },
   /** The newest release the last check found, and when it last asked. Written by the server. */
   'update.latest': {
     schema: z.object({
