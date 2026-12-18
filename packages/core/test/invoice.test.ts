@@ -439,6 +439,18 @@ describe('invoice rules', () => {
       expect(parsed).toMatchObject({ totalMinor: 10000, credits: [{ kind: 'gift_card', amountMinor: 2500 }] });
     });
 
+    it('counts a card once when the block printed again starts with it (Codex review of d964ce9)', () => {
+      const parsed = parseInvoice([
+        row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+        row(20, ['Atlas 50005 Hopper', 10], ['1', 200], ['$100.00', 260], ['$100.00', 320]),
+        row(30, ['Gift card', 230], ['-$25.00', 320]),
+        row(40, ['Total', 230], ['$75.00', 320]),
+        { ...row(10, ['Gift card', 230], ['-$25.00', 320]), page: 2 },
+        { ...row(20, ['Total', 230], ['$75.00', 320]), page: 2 },
+      ]);
+      expect(parsed).toMatchObject({ totalMinor: 10000, credits: [{ kind: 'gift_card', amountMinor: 2500 }] });
+    });
+
     it('reads discount words anywhere on the line as a discount, and other ways of writing a card', () => {
       for (const cells of [
         [['Gift card 10% off', 230]],

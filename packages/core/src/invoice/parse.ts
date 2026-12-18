@@ -404,6 +404,19 @@ export function parseInvoice(
   const credits: (InvoiceCredit & { beforeTotal: boolean })[] = [];
   // The totals block printed again (on the next page): its credits are already counted.
   let repeated = false;
+  // Cards after the first total wait: if the block then starts over, one that repeats a card
+  // counted before the total was its copy (Codex review of d964ce9); otherwise they count.
+  const waiting: InvoiceCredit[] = [];
+  const startOver = () => {
+    if (repeated) return;
+    repeated = true;
+    const counted = credits.filter((c) => c.beforeTotal);
+    for (const w of waiting.splice(0)) {
+      const i = counted.findIndex((c) => c.kind === w.kind && c.amountMinor === w.amountMinor);
+      if (i >= 0) counted.splice(i, 1);
+      else credits.push({ ...w, beforeTotal: false });
+    }
+  };
   // The total line as first printed: the same line again means the block starts over.
   let firstTotal: string | null = null;
   const items: { name: string[]; sku: string[]; qty: number | null; amounts: number[] }[] = [];
@@ -437,14 +450,17 @@ export function parseInvoice(
       // different total after it ("Total paid") and a card carried onto the next page are part of
       // the same block (Codex reviews of bbe1f2d and f8aa0e9).
       const totalLine = label === 'total' ? `${rowText.toLowerCase().replace(/\s+/g, ' ')}` : null;
-      if (seenTotal && (label === 'subtotal' || (totalLine !== null && totalLine === firstTotal))) repeated = true;
+      if (seenTotal && (label === 'subtotal' || (totalLine !== null && totalLine === firstTotal))) startOver();
       if (totalLine !== null && !seenTotal) firstTotal = totalLine;
       if (label === 'credit') {
         // Printed after the total too ("Total $100, Gift card -$20, Charged $80"). Two cards of
         // the same amount are two payments; the block printed again is skipped.
         const cell = line.cells.find((c) => totalsLabel(c.text, rowText) === 'credit')?.text ?? '';
         const credit = { kind: creditKind(cell), amountMinor: Math.abs(amounts.at(-1) as number) };
-        if (credit.amountMinor > 0 && !repeated) credits.push({ ...credit, beforeTotal: !seenTotal });
+        if (credit.amountMinor > 0 && !repeated) {
+          if (seenTotal) waiting.push(credit);
+          else credits.push({ ...credit, beforeTotal: true });
+        }
       } else if (!seenTotal) {
         const amount = Math.abs(amounts.at(-1) as number);
         if (label === 'discount') discounts.push(amount);
@@ -473,6 +489,9 @@ export function parseInvoice(
       }
     }
   }
+
+  // No block printed again: every card after the total counts.
+  for (const w of waiting) credits.push({ ...w, beforeTotal: false });
 
   const parsed: InvoiceLine[] = items.map((it) => {
     const sku = it.sku.length > 0 ? it.sku.reduce(joinSku) : null;
