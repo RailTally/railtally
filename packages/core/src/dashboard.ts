@@ -77,8 +77,9 @@ export function dashboard(
   collectionId: string,
   opts: { preorders?: number; activity?: number } = {},
 ): Dashboard {
-  // Value by category (owned items), reusing the insurance report's rules.
-  const report = insuranceReport(db, collectionId, { values: 'replacement' });
+  // Value by category (owned items), reusing the insurance report's rules. Other costs aren't
+  // shown here, so they aren't worked out.
+  const report = insuranceReport(db, collectionId, { values: 'replacement', otherCosts: false });
   const byCat = new Map<Category, DashboardValueRow>();
   for (const r of report.rows) {
     const row = byCat.get(r.category) ?? {

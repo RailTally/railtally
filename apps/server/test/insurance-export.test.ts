@@ -108,6 +108,81 @@ describe('insurance export', () => {
     expect(names.some((n) => /^receipts\/orders\/2026-10-01 #A-1\/01 receipt\.jpg$/.test(n))).toBe(true);
   });
 
+  it('adds other costs (expense lines) to the summary, the CSV and the ZIP when spend tracking is on', async () => {
+    const t = await running();
+    const car = await body(
+      t.call('POST', '/items', { category: 'rolling_stock', name: 'PS-1 boxcar', status: 'owned' }),
+    );
+    await body(t.call('PUT', `/items/${car.id}/price`, { amountMinor: 3000, currency: 'USD' }));
+    expect((await t.call('PATCH', '/settings', { 'spend_tracking.enabled': true })).status).toBe(200);
+    const benchwork = await body(t.call('POST', '/reference/expense_category', { name: 'Benchwork' }));
+    const order = await body(
+      t.call('POST', '/orders', {
+        orderedOn: '2026-05-02',
+        currency: 'USD',
+        orderNumber: 'B-7',
+        totalMinor: 87500,
+        lines: [
+          { kind: 'expense', expenseCategoryId: benchwork.id, description: 'L-girder kit', unitPriceMinor: 87500 },
+        ],
+      }),
+    );
+    const scan = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#ffffff' } })
+      .jpeg()
+      .toBuffer();
+    await t.upload('order', order.id, new File([new Uint8Array(scan)], 'lumber.jpg'), 'invoice');
+
+    const summary = await body(t.call('GET', '/export/insurance-summary'));
+    expect(summary.otherCosts).toEqual({ included: true, count: 1, totalMinor: 87500, leftOut: 0 });
+    expect(summary.totals.byKind.replacement.totalMinor).toBe(3000);
+    expect(summary.grandTotalMinor).toEqual({ replacement: 90500 });
+    const without = await body(t.call('GET', '/export/insurance-summary?other=0'));
+    expect(without.otherCosts.included).toBe(false);
+    expect(without.grandTotalMinor).toEqual({ replacement: 3000 });
+
+    const csv = await (await t.call('GET', '/export/insurance.csv')).text();
+    expect(csv).toContain('L-girder kit (Benchwork),Other cost');
+    expect(csv).toContain('875.00');
+
+    const pdf = await t.call('GET', '/export/insurance.pdf');
+    expect(pdf.status).toBe(200);
+
+    const zip = unzipSync(new Uint8Array(await (await t.call('GET', '/export/insurance.zip')).arrayBuffer()));
+    expect(Object.keys(zip).some((n) => /^receipts\/orders\/2026-05-02 #B-7\/01 lumber\.jpg$/.test(n))).toBe(true);
+  });
+
+  it("keeps two orders' receipts apart in the ZIP when the orders share a date and no order number", async () => {
+    const t = await running();
+    expect((await t.call('PATCH', '/settings', { 'spend_tracking.enabled': true })).status).toBe(200);
+    const benchwork = await body(t.call('POST', '/reference/expense_category', { name: 'Benchwork' }));
+    const scan = (background: string) =>
+      sharp({ create: { width: 40, height: 60, channels: 3, background } })
+        .jpeg()
+        .toBuffer();
+    for (const [price, colour] of [
+      [5000, '#ffffff'],
+      [7000, '#000000'],
+    ] as const) {
+      const order = await body(
+        t.call('POST', '/orders', {
+          orderedOn: '2026-06-01',
+          currency: 'USD',
+          totalMinor: price,
+          lines: [{ kind: 'expense', expenseCategoryId: benchwork.id, description: 'Lumber', unitPriceMinor: price }],
+        }),
+      );
+      await t.upload('order', order.id, new File([new Uint8Array(await scan(colour))], 'receipt.jpg'), 'invoice');
+    }
+    const zip = unzipSync(new Uint8Array(await (await t.call('GET', '/export/insurance.zip')).arrayBuffer()));
+    const receipts = Object.keys(zip)
+      .filter((n) => n.startsWith('receipts/orders/'))
+      .sort();
+    expect(receipts).toEqual([
+      'receipts/orders/2026-06-01 (2)/01 receipt.jpg',
+      'receipts/orders/2026-06-01/01 receipt.jpg',
+    ]);
+  });
+
   it('refuses a bad value choice', async () => {
     const t = await running();
     expect((await t.call('GET', '/export/insurance.csv?values=market')).status).toBe(400);

@@ -23,7 +23,7 @@ import { items, modifications, orderLines, orders, payments, referenceValues } f
 import { and, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { convertMinor, findRate, minorDigits } from './orders/cost.ts';
 import { lineRefunds } from './orders/refunds.ts';
-import { baseCurrencyOf, listOrderSummaries } from './orders/service.ts';
+import { baseCurrencyOf, listOrderSummaries, type OrderSummary } from './orders/service.ts';
 
 /**
  * Rounds exact (signed, fractional) amounts to whole minor units that add up to `total`, their
@@ -103,6 +103,59 @@ function emptyPeriod(year: number | null): SpendingPeriod {
 
 const yearOf = (date: string | null): number | null => (date && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : null);
 
+export interface LineShare {
+  /** The order line, or null for an order with no lines (its whole total). */
+  lineId: string | null;
+  kind: 'item' | 'parts' | 'expense' | 'other';
+  categoryId: string | null;
+  /** The line's full cost in base currency: price plus its share of shipping, tax and fees, minus discount and refunds. */
+  base: number;
+}
+
+/**
+ * A purchase order's cost line by line, in the base currency: each line's price plus its share
+ * of shipping, tax and fees, minus discount and the refunds that lowered it. Null when the order
+ * is in another currency with no rate. Shared by the spending and insurance reports.
+ */
+export function purchaseLineShares(
+  db: Db,
+  base: string,
+  o: OrderSummary,
+  lines: (typeof orderLines.$inferSelect)[],
+  pays: (typeof payments.$inferSelect)[],
+): LineShare[] | null {
+  const today = new Date().toISOString().slice(0, 10);
+  const costs = lines.map((l) => ({
+    id: l.id,
+    costMinor: l.lineTotalMinor + l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor,
+  }));
+  const refunds = lineRefunds(o, costs, pays);
+  const parts: { lineId: string | null; kind: LineShare['kind']; categoryId: string | null; minor: number }[] =
+    lines.length === 0
+      ? [{ lineId: null, kind: 'other', categoryId: null, minor: o.totalMinor - o.costRefundMinor }]
+      : lines.map((l, i) => ({
+          lineId: l.id,
+          kind: l.kind,
+          categoryId: l.expenseCategoryId,
+          minor: (costs[i]?.costMinor ?? 0) - (refunds.get(l.id) ?? 0),
+        }));
+  const sum = parts.reduce((a, x) => a + x.minor, 0);
+  if (o.currency === base) return parts.map(({ minor, ...x }) => ({ ...x, base: minor }));
+  // Converted once for the whole order: each line's exact base amount, rounded so the lines add
+  // up to the order's converted cost (rounding each line on its own drifted; sharing the rounded
+  // total by proportion broke down when lines nearly cancel out: Codex adversarial reviews
+  // 2026-12-09, batch 6).
+  const rate = o.fxRateToBase ?? findRate(db, o.currency, base, o.orderedOn ?? today);
+  if (rate === null) return null;
+  const ratio = rate * 10 ** (minorDigits(base) - minorDigits(o.currency));
+  const total = sum === 0 ? 0 : convertMinor(sum, o.currency, base, rate);
+  const shares = roundToTotal(
+    total,
+    parts.map((x) => x.minor * ratio),
+  );
+  return parts.map(({ minor, ...x }, i) => ({ ...x, base: shares[i] ?? 0 }));
+}
+
 export function spendingReport(db: Db, collectionId: string): SpendingReport {
   const base = baseCurrencyOf(db, collectionId);
   const today = new Date().toISOString().slice(0, 10);
@@ -122,12 +175,6 @@ export function spendingReport(db: Db, collectionId: string): SpendingReport {
     if (currency === base || minor === 0) return minor;
     const rate = ownRate ?? findRate(db, currency, base, onDate ?? today);
     return rate === null ? null : convertMinor(minor, currency, base, rate);
-  };
-  /** Base minor units per minor unit of `currency` (unrounded), or null when there's no rate. */
-  const ratioToBase = (currency: string, onDate: string | null, ownRate?: number | null) => {
-    if (currency === base) return 1;
-    const rate = ownRate ?? findRate(db, currency, base, onDate ?? today);
-    return rate === null ? null : rate * 10 ** (minorDigits(base) - minorDigits(currency));
   };
 
   // 1. Purchase and sale orders.
@@ -167,41 +214,14 @@ export function spendingReport(db: Db, collectionId: string): SpendingReport {
       else p.salesMinor += cash;
       continue;
     }
-    const lines = linesByOrder.get(o.id) ?? [];
-    const costs = lines.map((l) => ({
-      id: l.id,
-      costMinor: l.lineTotalMinor + l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor,
-    }));
-    const refunds = lineRefunds(o, costs, paysByOrder.get(o.id) ?? []);
-    const parts: { kind: 'item' | 'parts' | 'expense' | 'other'; categoryId: string | null; minor: number }[] =
-      lines.length === 0
-        ? [{ kind: 'other', categoryId: null, minor: o.totalMinor - o.costRefundMinor }]
-        : lines.map((l, i) => ({
-            kind: l.kind,
-            categoryId: l.expenseCategoryId,
-            minor: (costs[i]?.costMinor ?? 0) - (refunds.get(l.id) ?? 0),
-          }));
-    // Converted once for the whole order: each line's exact base amount, rounded so the lines add
-    // up to the order's converted cost (rounding each line on its own drifted; sharing the rounded
-    // total by proportion broke down when lines nearly cancel out: Codex adversarial reviews
-    // 2026-12-09, batch 6).
-    const ratio = ratioToBase(o.currency, o.orderedOn, o.fxRateToBase);
-    const total = convert(parts.reduce((a, x) => a + x.minor, 0));
-    const shares =
-      ratio === null || total === null
-        ? null
-        : roundToTotal(
-            total,
-            parts.map((x) => x.minor * ratio),
-          );
-    const converted = parts.map((x, i) => ({ ...x, base: shares ? (shares[i] ?? null) : null }));
+    const converted = purchaseLineShares(db, base, o, linesByOrder.get(o.id) ?? [], paysByOrder.get(o.id) ?? []);
     const owed = convert(Math.max(0, o.balanceDueMinor));
-    if (converted.some((x) => x.base === null) || owed === null) {
+    if (converted === null || owed === null) {
       leftOut++;
       continue;
     }
     for (const x of converted) {
-      const amount = x.base ?? 0;
+      const amount = x.base;
       if (x.kind === 'item') p.itemsMinor += amount;
       else if (x.kind === 'parts') p.partsMinor += amount;
       else if (x.kind === 'other') p.otherMinor += amount;

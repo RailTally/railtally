@@ -4,11 +4,22 @@
 // rows, and a ZIP holding both plus a photos folder (one subfolder per item, numbered like
 // the PDF rows) and a receipts folder (item receipts and the receipts on each order).
 //
+// Other costs (expense lines: benchwork, paint, supplies…, 2026-12-18) follow the items: a
+// section of their own in the PDF with a subtotal and a line in the summary, and rows typed
+// "Other cost" at the end of the CSV. Their orders' receipts are in the ZIP like the items'.
+//
 // The PDF uses pdfkit's built-in Helvetica, which covers Windows-1252 (Latin-1 plus €, curly
 // quotes, dashes, …, ™, Œ, Š and a few more); anything else is shown as "?" (cleanText). Thumbnails are stored as WebP, which PDFs can't hold, so
 // they are converted to small JPEGs with sharp.
 
-import type { InsuranceFile, InsuranceReport, InsuranceRow, InsuranceValue, InsuranceValueKind } from '@railtally/core';
+import type {
+  InsuranceFile,
+  InsuranceOtherCost,
+  InsuranceReport,
+  InsuranceRow,
+  InsuranceValue,
+  InsuranceValueKind,
+} from '@railtally/core';
 import { messageMap, messageTextAny, messageText as T } from '@railtally/core';
 import { toCsv } from '@railtally/importers';
 import { CATEGORIES, type ConditionScale, conditionPickerValue } from '@railtally/shared';
@@ -119,6 +130,11 @@ export function safeName(s: string, max = 60): string {
 
 const pad = (n: number, width: number) => String(n).padStart(width, '0');
 
+/** "L-girder kit (Benchwork)", or just the one when they're the same. */
+function otherCostText(o: InsuranceOtherCost): string {
+  return o.category && o.category !== o.description ? `${o.description} (${o.category})` : o.description;
+}
+
 // --- CSV ---------------------------------------------------------------------------------
 
 export function insuranceCsv(ctx: ExportContext): string {
@@ -166,6 +182,27 @@ export function insuranceCsv(ctx: ExportContext): string {
     }),
     r.photos.length,
   ]);
+  for (const o of report.otherCosts.rows) {
+    const amount = plain(o.amountMinor, report.currency);
+    rows.push([
+      null,
+      otherCostText(o),
+      T('server.insurance.otherCost'),
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      o.orderedOn,
+      amount,
+      ...report.kinds.flatMap(() => [amount, report.currency, T('server.insurance.purchaseCost')]),
+      null,
+    ]);
+  }
   return toCsv(header, rows);
 }
 
@@ -223,6 +260,9 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
       }),
     ),
   );
+  // The summary's Items column counts other costs too, so say so here (Antigravity review of 8fbc115).
+  if (report.otherCosts.rows.length > 0)
+    doc.text(cleanText(T('server.insurance.includesOtherCosts', { count: report.otherCosts.rows.length })));
   doc.moveDown(1).fillColor('#000');
 
   const sumCols = [
@@ -258,11 +298,18 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
       ...report.kinds.map((k) => money(t.byKind[k]?.totalMinor ?? 0)),
     ]);
   }
+  const other = report.otherCosts;
+  if (other.rows.length > 0)
+    sumRow([
+      cleanText(T('server.insurance.otherCosts')),
+      String(other.rows.length),
+      ...report.kinds.map(() => money(other.totalMinor)),
+    ]);
   sumRow(
     [
       cleanText(T('server.insurance.total')),
-      String(report.totals.items),
-      ...report.kinds.map((k) => money(report.totals.byKind[k]?.totalMinor ?? 0)),
+      String(report.totals.items + other.rows.length),
+      ...report.kinds.map((k) => money(report.grandTotalMinor[k] ?? 0)),
     ],
     true,
   );
@@ -285,8 +332,14 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
       { width },
     );
   }
+  if (other.leftOut > 0)
+    doc.text(cleanText(T('server.insurance.otherCostsLeftOut', { count: other.leftOut })), left, doc.y, { width });
   doc.moveDown(0.5);
   doc.text(cleanText(T('server.insurance.explainer')), left, doc.y, { width });
+  if (other.rows.length > 0) {
+    doc.moveDown(0.5);
+    doc.text(cleanText(T('server.insurance.otherCostsExplainer')), left, doc.y, { width });
+  }
   doc.fillColor('#000');
 
   // Item table.
@@ -383,7 +436,8 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
   };
 
   doc.addPage();
-  header();
+  // With only other costs (no items), no empty item-table header (Antigravity review of 8fbc115).
+  if (report.rows.length > 0) header();
   let section: string | null = null;
   for (const r of report.rows) {
     if (r.category !== section) {
@@ -489,6 +543,108 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
     subtotal(section);
   }
 
+  // Other costs: one line each, then their subtotal.
+  if (other.rows.length > 0) {
+    const OTHER_H = 20;
+    const oc = [
+      { label: T('server.insurance.col.date'), w: 76 },
+      { label: T('server.insurance.col.description'), w: 0 },
+      { label: T('server.insurance.col.kind'), w: 130 },
+      { label: T('server.insurance.col.boughtFrom'), w: 170 },
+      { label: T('server.insurance.col.quantity'), w: 36, right: true },
+      { label: T('server.insurance.col.amount'), w: 96, right: true },
+    ];
+    (oc[1] as { w: number }).w = width - oc.reduce((a, c) => a + c.w, 0);
+    const line = (cells: string[], y: number, bold = false) => {
+      let x = left;
+      doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9);
+      cells.forEach((cell, i) => {
+        const c = oc[i] as { w: number; right?: boolean };
+        doc.text(cleanText(cell), x + 3, y + 4, {
+          width: c.w - 6,
+          height: OTHER_H - 4,
+          ellipsis: true,
+          lineBreak: false,
+          align: c.right ? 'right' : 'left',
+        });
+        x += c.w;
+      });
+    };
+    const otherHeading = (continued: boolean) => {
+      const y = doc.y + 2;
+      doc
+        .rect(left, y, width, SECTION_H - 6)
+        .fillColor('#eef2ee')
+        .fill();
+      doc
+        .fillColor('#000')
+        .font('Helvetica-Bold')
+        .fontSize(11)
+        .text(
+          cleanText(
+            continued
+              ? T('server.insurance.continued', { category: T('server.insurance.otherCosts') })
+              : T('server.insurance.otherCostsCount', { count: other.rows.length }),
+          ),
+          left + 6,
+          y + 4,
+          { width: width - 12, lineBreak: false },
+        );
+      doc.y = y + SECTION_H;
+      line(
+        oc.map((c) => c.label),
+        doc.y,
+        true,
+      );
+      doc.y += OTHER_H;
+    };
+    // The heading starts 2pt down: keep it, the column header and the first row together.
+    if (doc.y + 2 + SECTION_H + 2 * OTHER_H > bottom()) doc.addPage();
+    otherHeading(false);
+    for (const o of other.rows) {
+      if (doc.y + OTHER_H > bottom()) {
+        doc.addPage();
+        otherHeading(true);
+      }
+      const y = doc.y;
+      line(
+        [
+          o.orderedOn ?? '',
+          o.description,
+          o.category ?? '',
+          [o.retailer, o.orderNumber && `#${o.orderNumber}`].filter(Boolean).join(' '),
+          String(o.quantity),
+          pretty(o.amountMinor, report.currency),
+        ],
+        y,
+      );
+      doc
+        .moveTo(left, y + OTHER_H)
+        .lineTo(left + width, y + OTHER_H)
+        .strokeColor('#ddd')
+        .stroke();
+      doc.y = y + OTHER_H + 2;
+    }
+    if (doc.y + SUBTOTAL_H > bottom()) doc.addPage();
+    const y = doc.y + 2;
+    const amountW = (oc[5] as { w: number }).w;
+    const amountX = left + width - amountW;
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9)
+      .text(cleanText(T('server.insurance.otherCostsSubtotal')), left + 3, y + 3, {
+        width: amountX - left - 6,
+        align: 'right',
+      })
+      .text(pretty(other.totalMinor, report.currency), amountX + 3, y + 3, { width: amountW - 6, align: 'right' });
+    doc
+      .moveTo(left, y + SUBTOTAL_H - 4)
+      .lineTo(left + width, y + SUBTOTAL_H - 4)
+      .strokeColor('#999')
+      .stroke();
+    doc.y = y + SUBTOTAL_H + 6;
+  }
+
   // Page footers.
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {
@@ -560,8 +716,16 @@ export async function insuranceZip(ctx: ExportContext): Promise<Uint8Array<Array
     for (const [i, f] of r.photos.entries()) await put(`photos/${folderOf(r)}/${fileName(f, i)}`, f);
     for (const [i, f] of r.receipts.entries()) await put(`receipts/items/${folderOf(r)}/${fileName(f, i)}`, f);
   }
+  // Two orders can share a label (same day and shop, no order number: two hardware-store runs
+  // for benchwork), so a repeated folder name gets " (2)", " (3)"…; otherwise their receipts
+  // would land in one folder and same-named files would overwrite each other (Codex adversarial
+  // review of 8fbc115).
+  const usedFolders = new Set<string>();
   for (const o of report.orders) {
-    const folder = safeName(o.label || 'order', 70);
+    const name = safeName(o.label || 'order', 70);
+    let folder = name;
+    for (let n = 2; usedFolders.has(folder.toLowerCase()); n++) folder = `${name} (${n})`;
+    usedFolders.add(folder.toLowerCase());
     for (const [i, f] of o.files.entries()) await put(`receipts/orders/${folder}/${fileName(f, i)}`, f);
   }
   zip.end();

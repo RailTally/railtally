@@ -27,5 +27,13 @@
   "zip": "Download package (ZIP)",
   "pdf": "PDF only",
   "csv": "CSV only",
-  "noItems": "No items match these choices."
+  "noItems": "No items match these choices.",
+  "otherCosts": "Include other costs",
+  "otherCostsHint": "Benchwork, paint, supplies, tools and other expense lines on your orders, at what they cost (with their share of shipping and tax).",
+  "otherCostsNarrowed": "Left out when the report is narrowed to one category or location.",
+  "otherCostsRow": "Other costs",
+  "otherCostsBasis_one": "Other costs: {{count}} expense line at what you paid.",
+  "otherCostsBasis_other": "Other costs: {{count}} expense lines at what you paid.",
+  "otherCostsLeftOut_one": "{{count}} other cost is in a currency with no exchange rate and isn't in the total.",
+  "otherCostsLeftOut_other": "{{count}} other costs are in a currency with no exchange rate and aren't in the total."
 }

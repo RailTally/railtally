@@ -9,7 +9,7 @@
 //                                                                      &title=&contact=&paper=letter|a4
 //   GET /api/collections/:collectionId/export/insurance-summary         same query; counts + totals (JSON)
 //   GET /api/collections/:collectionId/export/insurance.(pdf|csv|zip)  ?values=replacement|actual_cash|both
-//                                                                      &preordered=1&category=&locationId=
+//                                                                      &preordered=1&category=&locationId=&other=0
 
 import {
   CoreError,
@@ -116,12 +116,20 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
         includePreordered: c.req.query('preordered') === '1',
         ...(c.req.query('category') ? { category: c.req.query('category') } : {}),
         ...(c.req.query('locationId') ? { locationId: c.req.query('locationId') } : {}),
+        otherCosts: c.req.query('other') !== '0',
       });
       return c.json({
         currency: r.currency,
         kinds: r.kinds,
         totals: r.totals,
         byCategory: r.byCategory,
+        otherCosts: {
+          included: r.otherCosts.included,
+          count: r.otherCosts.rows.length,
+          totalMinor: r.otherCosts.totalMinor,
+          leftOut: r.otherCosts.leftOut,
+        },
+        grandTotalMinor: r.grandTotalMinor,
         photos: r.rows.reduce((a, row) => a + row.photos.length, 0),
         receipts:
           r.rows.reduce((a, row) => a + row.receipts.length, 0) + r.orders.reduce((a, o) => a + o.files.length, 0),
@@ -146,6 +154,7 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
           includePreordered: c.req.query('preordered') === '1',
           ...(c.req.query('category') ? { category: c.req.query('category') } : {}),
           ...(c.req.query('locationId') ? { locationId: c.req.query('locationId') } : {}),
+          otherCosts: c.req.query('other') !== '0',
         });
       } catch (err) {
         if (err instanceof CoreError) return c.json({ error: err.code, message: err.message }, 400);

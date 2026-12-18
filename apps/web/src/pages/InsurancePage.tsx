@@ -2,6 +2,8 @@
 // (replacement, actual cash or both), optionally add preorders or narrow to one category or
 // location, see the totals, then download the package (ZIP: PDF + CSV + photos + receipts)
 // or the PDF or CSV alone. Items without a valuation use what they cost, marked as such.
+// With spend tracking on, other costs (expense lines: benchwork, paint, supplies…) are added
+// at what they cost, unless switched off (2026-12-18).
 
 import {
   Alert,
@@ -29,6 +31,7 @@ import { api, inCollection } from '../lib/api.ts';
 import { CATEGORY_PLURALS, categoryOptions } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { usePageTitle } from '../lib/page-title.ts';
+import { useSettings } from '../lib/queries.ts';
 
 type Values = 'replacement' | 'actual_cash' | 'both';
 type Kind = 'replacement' | 'actual_cash';
@@ -48,6 +51,8 @@ interface Summary {
   kinds: Kind[];
   totals: Totals;
   byCategory: Record<string, Totals>;
+  otherCosts: { included: boolean; count: number; totalMinor: number; leftOut: number };
+  grandTotalMinor: Partial<Record<Kind, number>>;
   photos: number;
   receipts: number;
 }
@@ -63,12 +68,16 @@ export function InsurancePage() {
   const [preordered, setPreordered] = useState(false);
   const [category, setCategory] = useState<string | null>(null);
   const [locationId, setLocationId] = useState<string | null>(null);
+  const [otherCosts, setOtherCosts] = useState(true);
+  const settings = useSettings(collectionId);
+  const spendOn = settings.data?.settings['spend_tracking.enabled'] ?? false;
 
   const query = new URLSearchParams({
     values,
     ...(preordered ? { preordered: '1' } : {}),
     ...(category ? { category } : {}),
     ...(locationId ? { locationId } : {}),
+    ...(otherCosts ? {} : { other: '0' }),
   }).toString();
   const summary = useQuery({
     queryKey: [collectionId, 'insurance-summary', query],
@@ -135,6 +144,15 @@ export function InsurancePage() {
             checked={preordered}
             onChange={(e) => setPreordered(e.currentTarget.checked)}
           />
+          {spendOn && (
+            <Switch
+              label={t('otherCosts')}
+              description={category || locationId ? t('otherCostsNarrowed') : t('otherCostsHint')}
+              checked={otherCosts && !category && !locationId}
+              disabled={!!category || !!locationId}
+              onChange={(e) => setOtherCosts(e.currentTarget.checked)}
+            />
+          )}
         </Stack>
       </Paper>
 
@@ -167,14 +185,25 @@ export function InsurancePage() {
                   ))}
                 </Table.Tr>
               ))}
+              {s.otherCosts.count > 0 && (
+                <Table.Tr>
+                  <Table.Td>{t('otherCostsRow')}</Table.Td>
+                  <Table.Td ta="right">{s.otherCosts.count}</Table.Td>
+                  {s.kinds.map((k) => (
+                    <Table.Td key={k} ta="right">
+                      {money(s.otherCosts.totalMinor)}
+                    </Table.Td>
+                  ))}
+                </Table.Tr>
+              )}
               <Table.Tr>
                 <Table.Td fw={600}>{t('total')}</Table.Td>
                 <Table.Td ta="right" fw={600}>
-                  {s.totals.items}
+                  {s.totals.items + s.otherCosts.count}
                 </Table.Td>
                 {s.kinds.map((k) => (
                   <Table.Td key={k} ta="right" fw={600}>
-                    {money(s.totals.byKind[k]?.totalMinor ?? 0)}
+                    {money(s.grandTotalMinor[k] ?? 0)}
                   </Table.Td>
                 ))}
               </Table.Tr>
@@ -192,6 +221,16 @@ export function InsurancePage() {
                 </Text>
               );
             })}
+            {s.otherCosts.count > 0 && (
+              <Text size="sm" c="dimmed">
+                {t('otherCostsBasis', { count: s.otherCosts.count })}
+              </Text>
+            )}
+            {s.otherCosts.leftOut > 0 && (
+              <Text size="sm" c="dimmed">
+                {t('otherCostsLeftOut', { count: s.otherCosts.leftOut })}
+              </Text>
+            )}
             <Text size="sm" c="dimmed">
               {t('files', { photos: s.photos, receipts: s.receipts })}
             </Text>
@@ -213,7 +252,7 @@ export function InsurancePage() {
           href={file('zip')}
           download
           leftSection={<IconDownload size={16} />}
-          disabled={!s?.totals.items}
+          disabled={!s || s.totals.items + s.otherCosts.count === 0}
         >
           {t('zip')}
         </Button>
@@ -223,7 +262,7 @@ export function InsurancePage() {
           download
           variant="default"
           leftSection={<IconFileTypePdf size={16} />}
-          disabled={!s?.totals.items}
+          disabled={!s || s.totals.items + s.otherCosts.count === 0}
         >
           {t('pdf')}
         </Button>
@@ -233,12 +272,12 @@ export function InsurancePage() {
           download
           variant="default"
           leftSection={<IconFileTypeCsv size={16} />}
-          disabled={!s?.totals.items}
+          disabled={!s || s.totals.items + s.otherCosts.count === 0}
         >
           {t('csv')}
         </Button>
       </Group>
-      {s && s.totals.items === 0 && (
+      {s && s.totals.items + s.otherCosts.count === 0 && (
         <Text size="sm" c="dimmed">
           {t('noItems')}
         </Text>
