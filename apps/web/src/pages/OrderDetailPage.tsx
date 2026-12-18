@@ -54,11 +54,20 @@ import { type ItemSummary, useItemSummaries, useReferenceList } from '../lib/que
 import { uuidv7 } from '../lib/uuid.ts';
 import { roadLabel } from './ItemsPage.tsx';
 
+/**
+ * An item as order lines name it: maker and product number first, as invoices list them, so a
+ * line can be checked against the invoice ("Kato 20-150 · 718mm Radius 15° Curve Track"). A part
+ * the name already holds isn't repeated.
+ */
 export function itemLabel(i: ItemSummary | undefined): string {
   if (!i) return i18n.t('orders:detail.item');
   const name = i.displayName ?? i.productName ?? i18n.t('orders:detail.unnamed');
+  const lower = name.toLowerCase();
+  const product = [i.manufacturerName, i.catalogNumber]
+    .filter((p): p is string => !!p && !lower.includes(p.toLowerCase()))
+    .join(' ');
   const road = roadLabel(i);
-  return road && !name.includes(road) ? `${name} · ${road}` : name;
+  return [product, name, road && !name.includes(road) ? road : null].filter(Boolean).join(' · ');
 }
 
 export function OrderDetailPage() {

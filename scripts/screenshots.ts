@@ -470,6 +470,8 @@ async function main() {
       await page.getByLabel('Order #').fill('MM-24415');
       await page.getByRole('button', { name: 'Existing item' }).click();
       await page.getByPlaceholder('Pick an item…').first().click();
+      // Names start with maker and number now, so it may be past the first 50: type to find it.
+      await page.getByPlaceholder('Pick an item…').first().fill('SD40-2');
       await page.getByRole('option', { name: /SD40-2 · CP 5683/ }).click();
       await page.getByPlaceholder('Price').first().fill('319.99');
       await page.getByText(/saving moves it to this order/).waitFor();

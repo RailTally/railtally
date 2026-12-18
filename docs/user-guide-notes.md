@@ -893,6 +893,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   set**, **+ Parts** (and **+ Expense**) add them (since 0.5.6; before, it started with one
   empty Existing item line). Starting from an item ("Put it on an order") still starts with
   that item.
+- **Line names (from 0.9.5):** an item's line, in the order form's picker and on the order page,
+  starts with its maker and product number, the way invoices list them ("Kato 20-150 · 718mm
+  Radius 15° Curve Track"), so each line is easy to check against the invoice. A maker or number
+  the name already contains isn't repeated. Typing a product number in the picker finds the item.
 - **Cancel after making items (since 0.5.7):** items and sets made with + New item, + New set
   or from an invoice line are saved as soon as they're made. Cancel then asks **Leave without
   saving?** and lists them, all ticked: **Trash N and leave** moves the ticked ones to the trash

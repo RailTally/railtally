@@ -3,8 +3,9 @@
 // a Packs box, filled from the invoice's quantity.
 
 import type { ParsedInvoice } from '@railtally/core/invoice';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ItemSummary } from '../src/lib/queries.ts';
 import { renderApp } from './render.tsx';
 
 const pdf = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ vi.mock('@railtally/core/invoice', async (actual) => ({
 }));
 
 const { OrderFormPage, trackLineFields } = await import('../src/pages/OrderFormPage.tsx');
+const { itemLabel } = await import('../src/pages/OrderDetailPage.tsx');
 
 const invoice = (over: Partial<ParsedInvoice>): ParsedInvoice => ({
   orderNumber: null,
@@ -122,6 +124,25 @@ describe('order form: counted track', () => {
     });
     const packs = (await screen.findByLabelText('Packs')) as HTMLInputElement;
     expect(packs.value).toBe('2');
+  });
+
+  it('a line names the maker and product number, as the invoice does', async () => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+    renderApp(<OrderFormPage />);
+    await screen.findByLabelText('Order #');
+    fireEvent.click(screen.getByRole('button', { name: 'Existing item' }));
+    const pick = (await screen.findByRole('combobox', { name: 'Line 1: item' })) as HTMLInputElement;
+    fireEvent.click(pick);
+    fireEvent.click(await screen.findByRole('option', { name: 'Kato 20-000 · Unitrack 248mm straight', hidden: true }));
+    await waitFor(() => expect(pick.value).toBe('Kato 20-000 · Unitrack 248mm straight'));
+  });
+
+  it('a part the name already holds is not repeated', () => {
+    expect(itemLabel({ ...lot, productName: 'Kato 20-000 straight' } as ItemSummary)).toBe('Kato 20-000 straight');
+    expect(itemLabel({ ...lot, productName: 'Unitrack 20-000' } as ItemSummary)).toBe('Kato · Unitrack 20-000');
+    expect(itemLabel({ ...lot, manufacturerName: null, catalogNumber: null } as ItemSummary)).toBe(
+      'Unitrack 248mm straight',
+    );
   });
 
   it('a loose line stays loose when its track piece is swapped (Codex review of ac40968)', () => {
