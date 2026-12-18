@@ -300,9 +300,9 @@ describe('invoice rules', () => {
       row(50, ['Total', 260], ['$27.00', 320]),
       row(60, ['Rewards', 230], ['-$2.00', 320]),
       row(70, ['Amount charged', 230], ['$25.00', 320]),
-      // The totals block printed again on page two.
-      { ...row(80, ['Total', 260], ['$27.00', 320]), page: 2 },
-      { ...row(90, ['Rewards', 230], ['-$2.00', 320]), page: 2 },
+      // The totals block printed again.
+      row(80, ['Total', 260], ['$27.00', 320]),
+      row(90, ['Rewards', 230], ['-$2.00', 320]),
     ]);
     expect(parsed).toMatchObject({
       discountMinor: 300,
@@ -425,6 +425,18 @@ describe('invoice rules', () => {
         totalMinor: 10000,
         credits: [{ kind: 'reward', amountMinor: 2000 }],
       });
+    });
+
+    it('keeps a card printed on the next page after the total (Codex review of f8aa0e9)', () => {
+      const parsed = parseInvoice([
+        row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+        row(20, ['Atlas 50005 Hopper', 10], ['1', 200], ['$100.00', 260], ['$100.00', 320]),
+        row(30, ['Subtotal', 230], ['$100.00', 320]),
+        row(40, ['Order Total', 230], ['$100.00', 320]),
+        { ...row(10, ['Gift Card', 230], ['-$25.00', 320]), page: 2 },
+        { ...row(20, ['Amount charged', 230], ['$75.00', 320]), page: 2 },
+      ]);
+      expect(parsed).toMatchObject({ totalMinor: 10000, credits: [{ kind: 'gift_card', amountMinor: 2500 }] });
     });
 
     it('reads discount words anywhere on the line as a discount, and other ways of writing a card', () => {

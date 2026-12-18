@@ -404,8 +404,8 @@ export function parseInvoice(
   const credits: (InvoiceCredit & { beforeTotal: boolean })[] = [];
   // The totals block printed again (on the next page): its credits are already counted.
   let repeated = false;
-  // The page the total was printed on: the block again on a later page is the repeat.
-  let totalPage: number | null = null;
+  // The total line as first printed: the same line again means the block starts over.
+  let firstTotal: string | null = null;
   const items: { name: string[]; sku: string[]; qty: number | null; amounts: number[] }[] = [];
   let current: (typeof items)[number] | null = null;
 
@@ -433,10 +433,12 @@ export function parseInvoice(
     }
     if (label && amounts.length > 0) {
       const seenTotal = totals.has('total');
-      // The block printed again: on a later page, or starting over with a Subtotal. A second
-      // total on the same page ("Total paid") is part of the same block (Codex review of bbe1f2d).
-      if (seenTotal && (line.page !== totalPage || label === 'subtotal')) repeated = true;
-      if (label === 'total' && !seenTotal) totalPage = line.page;
+      // The block printed again: starting over with a Subtotal, or the same total line again. A
+      // different total after it ("Total paid") and a card carried onto the next page are part of
+      // the same block (Codex reviews of bbe1f2d and f8aa0e9).
+      const totalLine = label === 'total' ? `${rowText.toLowerCase().replace(/\s+/g, ' ')}` : null;
+      if (seenTotal && (label === 'subtotal' || (totalLine !== null && totalLine === firstTotal))) repeated = true;
+      if (totalLine !== null && !seenTotal) firstTotal = totalLine;
       if (label === 'credit') {
         // Printed after the total too ("Total $100, Gift card -$20, Charged $80"). Two cards of
         // the same amount are two payments; the block printed again is skipped.
