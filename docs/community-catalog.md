@@ -42,7 +42,7 @@ A shared, openly licensed list of **products**: what manufacturers made, by cata
 
 Separate database (`catalog.sqlite`). Same conventions as RailTally (UUIDv7, epoch-ms instants, `YYYY-MM-DD` dates with a precision, money as integer minor units + currency).
 
-Schema changes are forward-only migrations in `apps/catalog/src/db.ts`, counted by `PRAGMA user_version`: 1 products, barcodes, set contents, uploads, audit log; 2 staff accounts and sessions; 3 the scenery, vehicle and figure categories (rebuilds `products` and `product_contents` with the wider category CHECK; data-model §13 2026-12-09); 4 an index on `product_contents.child_id`, so a changed piece finds its packs (2026-12-11, T7); 5 `submitter_keys`, `submission_batches`, `submissions` and `api_tokens`, for sending from RailTally (2026-12-11, D4 S1). Foreign keys are off while migrating and checked before each migration is recorded. Before migrating a catalog that already has a schema, the server copies it to `backups/pre-migration-v<from>-<time>.sqlite` (not pruned by the nightly backups) and refuses to start if that copy fails (2026-12-09, adversarial review #12).
+Schema changes are forward-only migrations in `apps/catalog/src/db.ts`, counted by `PRAGMA user_version`: 1 products, barcodes, set contents, uploads, audit log; 2 staff accounts and sessions; 3 the scenery, vehicle and figure categories (rebuilds `products` and `product_contents` with the wider category CHECK; data-model §13 2026-12-09); 4 an index on `product_contents.child_id`, so a changed piece finds its packs (2026-12-11, T7); 5 `submitter_keys`, `submission_batches`, `submissions` and `api_tokens`, for sending from RailTally (2026-12-11, D4 S1); 9 `submitter_keys.trusted_at`, for trusted keys (2026-12-18, §6.4). Foreign keys are off while migrating and checked before each migration is recorded. Before migrating a catalog that already has a schema, the server copies it to `backups/pre-migration-v<from>-<time>.sqlite` (not pruned by the nightly backups) and refuses to start if that copy fails (2026-12-09, adversarial review #12).
 
 ### `products`
 
@@ -115,8 +115,9 @@ One per RailTally install that chose to send to the catalog (decided 2026-12-11,
 | `display_name`                     | Typed by the person; shown to reviewers only, never published or exported         |
 | `agreed_cc0_at`                    | When the person agreed that what they send is CC0 (§10)                           |
 | `created_at`, `last_used_at`       |                                                                                   |
-| `approved_count`, `rejected_count` | For the reviewer, and for trusted keys later (§6.4)                               |
+| `approved_count`, `rejected_count` | For the reviewer, and to help the maintainer decide whom to trust (§6.4)          |
 | `blocked_at`, `blocked_note`       | A blocked key's sends are refused; what it sent before stays as it was decided    |
+| `trusted_at`                       | Set while the key is trusted: its sends are approved as they arrive (§6.4)        |
 
 ### `uploads`
 
@@ -218,7 +219,7 @@ The **Review** page in `/admin` (maintainer and moderators; built 2026-12-12, `a
 - **Licence on approval** (Codex adversarial review of 3cf3da5): a new product made only from community facts is published as `source = community`, licence CC0, no credit line. A correction or a duplicate merged into an existing product keeps that product's licence and every credit it needs (§10: community corrections to a CC BY product stay CC BY; a merge keeps the stricter licence), so approval can never relicense manufacturer data. Each decision is in the audit log, and its note goes back to the install.
 - **Keys:** each batch shows its key's display name and counts; the maintainer can block a key from the send's page (its sends are refused from then on) and unblock it, or block anyone from Senders → All contributors.
 - **Telling the maintainer something is waiting** (2026-12-11): the dashboard shows "Waiting for review (N)". For a phone notification, Home Assistant at the maintainer's home asks `GET /admin/api/pending` every 10 minutes with a `pending:read` token and pushes a notification when the number goes up. The maintainer makes and revokes these tokens on the Account page (shown once, stored as a hash); the dashboard and the menu show the count too. The answer is `{ pending, oldestAt }` only: no facts, no names. The catalog never calls out, so nothing on the server can reach the home network (the same direction as backups, §3). Setting up the sensor and the automation is done in Home Assistant, not in this repository.
-- **Trusted keys** (phase 4): after, say, 50 approved submissions and no rejections, a maintainer can let a key's corrections publish straight away. Off until the volume needs it.
+- **Trusted keys** (built 2026-12-18, catalog migration 9; the maintainer chose new products, corrections and series alike): the maintainer trusts a key on Senders (its **Trusted** tab lists them; **All contributors** has **Trust** and **Stop trusting**). The approval counts help decide; nothing trusts a key by itself. What a trusted key sends is approved the moment it arrives (`apps/catalog/src/trusted.ts`), through the same approval a reviewer's click runs, with no edits and no note, group by group, so one flagged group doesn't hold up the rest. It waits in the queue as usual when a check flags it: probably already in the catalog (`duplicate_of`), a list entry the catalog doesn't know (`unlisted`, someone has to pick it or leave it out), a correction to a product whose revision moved since the sender's copy, or anything the approval refuses (a natural key taken meanwhile, a series changed since). The submission's `reviewed_by` stays empty and the audit log names the key by its reference (`trusted key RTK-…`); the key's approved count goes up as for any approval. The install learns the outcome the usual way, by asking for the status. Trusting and taking trust away are in the audit log. Blocking a key takes its trust away, unblocking doesn't give it back, and a blocked key can't be trusted. The send's page shows "trusted" beside the key when one of its sends waits.
 
 ### 6.5 Corrections and withdrawals
 
@@ -322,7 +323,7 @@ Search and product pages have their own per-address limit (the same number as th
 - Manufacturer uploads skip review: the bulk of the data arrives with no moderator work.
 - Batches turn hundreds of rows into a handful of decisions.
 - The duplicate check does the tedious comparison.
-- Trusted contributors (phase 4) remove routine corrections from the queue entirely.
+- Trusted keys (§6.4, built 2026-12-18) remove a proven contributor's routine sends from the queue entirely.
 - The maintainer reviews alone at first; volunteer moderators can be added after going public if people are interested, with a Discussions category or a channel for them when needed.
 
 ## 10. Licensing
@@ -349,7 +350,7 @@ Policy (maintainer, 2026-11-30, changed 2026-12-02): **manufacturer data is CC B
    1.5. **Admin web interface** (decided 2026-11-30, before going live). Staff accounts with password sign-in made on the command line, and the pages in §6.6: dashboard, upload with dry run and Publish, upload history, products (search, edit, withdraw), export and backup on demand, change password.
 2. ~~**Contributions.**~~ Dropped 2026-12-11: no contributor accounts, email sign-in or web form. The review queue, batches, diffs, duplicate check and moderator role moved to phase 3.
 3. **Sending from RailTally** (designed 2026-12-11, §6.2 and §6.4): submit keys, the submissions and bulk lookup API, the Review page and Home Assistant's waiting count in the catalog; in RailTally Send / Link to the catalog's copy / Dismiss on the item page, the bulk page, suggested corrections and linking after approval. Then "Check for updates" in RailTally, the offline copy per scale, lookup in show mode. (Manufacturer self-service dropped, 2026-11-30: manufacturers send their catalog and the maintainer uploads it.)
-4. **Scale-ups when needed.** Trusted keys, series checklists.
+4. **Scale-ups when needed.** Trusted keys (built 2026-12-18), series checklists (built 2026-12-15).
 
 ## 12. Decisions taken (2026-11-30)
 

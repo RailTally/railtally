@@ -421,6 +421,11 @@ export const MIGRATIONS: string[] = [
     ('0193f0a0-0000-7000-8000-000000000004', '4949727', 13, 'mfr:kato', '["scale:n","scale:ho"]', NULL, NULL, NULL, '4949727678535', 'Kato USA 106-102 (retailer listing); the number is not in the code', 'maintainer', 1797379200000),
     ('0193f0a0-0000-7000-8000-000000000005', '0724771', 13, 'mfr:woodland-scenics', '[]', NULL, NULL, NULL, '724771000419', 'Woodland Scenics Fine Turf (retailer listing)', 'maintainer', 1797379200000);
   `,
+  // 9: trusted keys (the maintainer, 2026-12-18; docs/community-catalog.md §6.4). A trusted key's
+  // products, corrections and series are approved as they arrive, unless a check flags them.
+  `
+  ALTER TABLE submitter_keys ADD COLUMN trusted_at INTEGER;
+  `,
 ];
 
 /**

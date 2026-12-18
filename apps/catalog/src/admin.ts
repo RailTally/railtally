@@ -44,6 +44,7 @@ import {
   reviewQueue,
   type SubmissionRow,
   setKeyBlocked,
+  setKeyTrusted,
   waitingEntries,
 } from './review.ts';
 import {
@@ -660,9 +661,23 @@ export function adminRoutes(opts: AdminOptions) {
       return c.notFound();
     const back = String(f.back ?? '');
     // Back to the page it came from: a review page, or a Senders view (its own query only).
-    const sendersView = /^\/admin\/senders\?show=all(&q=[^&#]{0,300})?(&after=[0-9a-f-]{1,60})?$/.test(back);
+    const sendersView = /^\/admin\/senders\?show=(all|trusted)(&q=[^&#]{0,300})?(&after=[0-9a-f-]{1,60})?$/.test(back);
     const to = /^\/admin\/(review(\/[^?#]*)?|senders)$/.test(back) || sendersView ? back : '/admin/review';
     return c.redirect(`${to}${to.includes('?') ? '&' : '?'}msg=${blocked ? 'blocked' : 'unblocked'}`, 303);
+  });
+
+  // Trusting a key (maintainer only, above; the maintainer 2026-12-18): its sends are approved as
+  // they arrive, unless a check flags them (trusted.ts).
+  app.post('/admin/senders/:id/trust', async (c) => {
+    const f = await c.req.parseBody();
+    const trusted = f.trusted === 'on';
+    const done = setKeyTrusted(db(), c.req.param('id'), trusted, c.get('staff').username);
+    if (done === 'missing') return c.notFound();
+    const back = String(f.back ?? '');
+    const sendersView = /^\/admin\/senders\?show=(all|trusted)(&q=[^&#]{0,300})?(&after=[0-9a-f-]{1,60})?$/.test(back);
+    const to = back === '/admin/senders' || sendersView ? back : '/admin/senders?show=trusted';
+    const msg = done === 'blocked' ? 'trustBlocked' : trusted ? 'trusted' : 'untrusted';
+    return c.redirect(`${to}${to.includes('?') ? '&' : '?'}msg=${msg}`, 303);
   });
 
   // Senders (maintainer only): blocked keys, every contributor (to block anyone, the maintainer 2026-12-13),
@@ -671,21 +686,34 @@ export function adminRoutes(opts: AdminOptions) {
     const staff = c.get('staff');
     const ref = (c.req.query('ref') ?? '').slice(0, 20);
     const all = !ref && c.req.query('show') === 'all';
+    const trustedView = !ref && c.req.query('show') === 'trusted';
     const name = all ? (c.req.query('q') ?? '').slice(0, 100) : '';
     const afterQ = all ? (c.req.query('after') ?? '') : '';
     const after = /^[0-9a-f-]{1,60}$/.test(afterQ) ? afterQ : '';
-    const { rows, more } = listSenders(db(), { reference: ref || undefined, all, name, after: after || undefined });
+    const { rows, more } = listSenders(db(), {
+      reference: ref || undefined,
+      all,
+      trusted: trustedView,
+      name,
+      after: after || undefined,
+    });
     const msg = c.req.query('msg');
     // Where Block / Unblock comes back to: this same view.
     const here = all
       ? `/admin/senders?${new URLSearchParams({ show: 'all', ...(name ? { q: name } : {}), ...(after ? { after } : {}) })}`
-      : '/admin/senders';
+      : trustedView
+        ? '/admin/senders?show=trusted'
+        : '/admin/senders';
     const pageLink = (from: string | null, text: string) =>
       `<a href="/admin/senders?${h(String(new URLSearchParams({ show: 'all', ...(name ? { q: name } : {}), ...(from ? { after: from } : {}) })))}">${text}</a>`;
-    const tabs = `<p>${all ? '<a href="/admin/senders">Blocked</a> · <strong>All contributors</strong>' : '<strong>Blocked</strong> · <a href="/admin/senders?show=all">All contributors</a>'}</p>`;
-    const search = all
-      ? `<form method="get" action="/admin/senders"><input type="hidden" name="show" value="all"><input type="text" name="q" value="${h(name)}" maxlength="100" placeholder="Name"> <button class="secondary">Search</button>${name ? ' <a href="/admin/senders?show=all">Show everyone</a>' : ''}</form>`
-      : `<p class="muted">A blocked install shows its reference (RTK-…) on its Settings → Admin page and is asked to email info@railtally.com quoting it. Look it up here.</p>
+    const tab = (on: boolean, href: string, text: string) =>
+      on ? `<strong>${text}</strong>` : `<a href="${href}">${text}</a>`;
+    const tabs = `<p>${tab(!all && !trustedView, '/admin/senders', 'Blocked')} · ${tab(trustedView, '/admin/senders?show=trusted', 'Trusted')} · ${tab(all, '/admin/senders?show=all', 'All contributors')}</p>`;
+    const search = trustedView
+      ? '<p class="muted">What a trusted key sends (new products, corrections and series) is published as it arrives. Anything a check flags still waits for review: probably already in the catalog, a list entry the catalog doesn’t know, a correction to a product that changed since, or anything approving would refuse. Blocking a key takes its trust away.</p>'
+      : all
+        ? `<form method="get" action="/admin/senders"><input type="hidden" name="show" value="all"><input type="text" name="q" value="${h(name)}" maxlength="100" placeholder="Name"> <button class="secondary">Search</button>${name ? ' <a href="/admin/senders?show=all">Show everyone</a>' : ''}</form>`
+        : `<p class="muted">A blocked install shows its reference (RTK-…) on its Settings → Admin page and is asked to email info@railtally.com quoting it. Look it up here.</p>
       <form method="get" action="/admin/senders"><input type="text" name="ref" value="${h(ref)}" maxlength="20" placeholder="RTK-3F9A21C0"> <button class="secondary">Find</button>${ref ? ' <a href="/admin/senders">Show all blocked</a>' : ''}</form>`;
     const empty = ref
       ? 'No key has that reference.'
@@ -693,16 +721,26 @@ export function adminRoutes(opts: AdminOptions) {
         ? name
           ? 'No contributor has that name.'
           : 'No contributors yet.'
-        : 'No blocked keys.';
+        : trustedView
+          ? 'No trusted keys.'
+          : 'No blocked keys.';
     const body = `<h1>Senders</h1>
-      ${msg === 'unblocked' ? '<p class="good">Unblocked.</p>' : msg === 'blocked' ? '<p class="good">Blocked.</p>' : ''}
+      ${
+        {
+          unblocked: '<p class="good">Unblocked.</p>',
+          blocked: '<p class="good">Blocked.</p>',
+          trusted: '<p class="good">Trusted: its sends are published as they arrive.</p>',
+          untrusted: '<p class="good">No longer trusted: its sends wait for review.</p>',
+          trustBlocked: '<p class="bad">A blocked key can’t be trusted. Unblock it first.</p>',
+        }[msg ?? ''] ?? ''
+      }
       ${tabs}
       ${all ? '<p class="muted">Every install that asked for a submit key, newest first. Names are what the contributor typed and may repeat; the reference tells installs apart.</p>' : ''}
       ${search}
       ${
         rows.length === 0
           ? `<p>${empty}</p>`
-          : `<table><thead><tr><th>Reference</th><th>Name</th><th>Approved / rejected</th><th>Made</th><th>Last used</th><th>Blocked</th><th></th></tr></thead><tbody>
+          : `<table><thead><tr><th>Reference</th><th>Name</th><th>Approved / rejected</th><th>Made</th><th>Last used</th><th>Blocked</th><th>Trusted</th><th></th></tr></thead><tbody>
         ${rows
           .map(
             (
@@ -710,7 +748,15 @@ export function adminRoutes(opts: AdminOptions) {
             ) => `<tr><td><code>${h(r.reference)}</code></td><td>${h(r.displayName)}</td><td>${r.approved} / ${r.rejected}</td>
               <td>${h(date(r.createdAt))}</td><td>${h(date(r.lastUsedAt))}</td>
               <td>${r.blocked ? `${h(date(r.blockedAt))}${r.blockedNote ? `<br><span class="muted">${h(r.blockedNote)}</span>` : ''}` : 'No'}</td>
-              <td><form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/block" class="inline">${csrfField(staff)}
+              <td>${r.trusted ? h(date(r.trustedAt)) : 'No'}</td>
+              <td>${
+                r.blocked
+                  ? ''
+                  : `<form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/trust" class="inline">${csrfField(staff)}
+                <input type="hidden" name="back" value="${h(here)}">
+                ${r.trusted ? `<button class="secondary" aria-label="Stop trusting ${h(r.displayName)}">Stop trusting</button>` : `<input type="hidden" name="trusted" value="on"><button class="secondary" aria-label="Trust ${h(r.displayName)}">Trust</button>`}
+              </form> `
+              }<form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/block" class="inline">${csrfField(staff)}
                 <input type="hidden" name="back" value="${h(here)}">
                 ${r.blocked ? '<button class="secondary">Unblock</button>' : `<input type="hidden" name="blocked" value="on"><input type="text" name="note" maxlength="500" placeholder="Why (kept privately)" aria-label="Why block ${h(r.displayName)} (kept privately)"> <button class="secondary">Block</button>`}
               </form></td></tr>`,
@@ -1244,7 +1290,7 @@ function batchPage(
       : '';
   return `<p><a href="/admin/review">← Review</a></p>
   <h1>Sent ${h(date(batch.createdAt))} UTC</h1>
-  <p>From <strong>${h(from.displayName)}</strong> (<code>${h(from.reference)}</code>) · ${from.approved} approved, ${from.rejected} rejected${from.blocked ? ' · <strong>blocked</strong>' : ''}</p>
+  <p>From <strong>${h(from.displayName)}</strong> (<code>${h(from.reference)}</code>) · ${from.approved} approved, ${from.rejected} rejected${from.blocked ? ' · <strong>blocked</strong>' : ''}${from.trusted ? ' · <strong>trusted</strong> (what waits here was flagged by a check)' : ''}</p>
   ${block}
   ${problems ? `<div class="bad">${problems.map((x) => `<p>${h(x)}</p>`).join('')}<p>Nothing was decided.</p></div>` : ''}
   <p class="muted">Untick what you'll decide later. The fields on the right are what will be published: change any before approving, and the sender is offered your changes. A list entry they wrote that isn't in the lists: pick one, or leave it empty and the product waits (not public) until you add the entry and publish it.</p>
