@@ -301,8 +301,8 @@ describe('invoice rules', () => {
       row(60, ['Rewards', 230], ['-$2.00', 320]),
       row(70, ['Amount charged', 230], ['$25.00', 320]),
       // The totals block printed again on page two.
-      row(80, ['Total', 260], ['$27.00', 320]),
-      row(90, ['Rewards', 230], ['-$2.00', 320]),
+      { ...row(80, ['Total', 260], ['$27.00', 320]), page: 2 },
+      { ...row(90, ['Rewards', 230], ['-$2.00', 320]), page: 2 },
     ]);
     expect(parsed).toMatchObject({
       discountMinor: 300,
@@ -401,6 +401,29 @@ describe('invoice rules', () => {
         depositMinor: 500,
         totalMinor: 20000,
         credits: [{ kind: 'gift_card', amountMinor: 500 }],
+      });
+    });
+
+    it('keeps the full cost of a deposit bill a card paid in full, a card after "Total paid", and "Total after rewards" (Codex review of bbe1f2d)', () => {
+      const paidByCard = parseInvoice([
+        row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+        row(20, ['Kato 176-1234 Diesel (Pre-Order)', 10], ['1', 200], ['$200.00', 260], ['$200.00', 320]),
+        row(30, ['Subtotal', 230], ['$200.00', 320]),
+        row(40, ['Preorder Discount', 230], ['-$190.00', 320]),
+        row(50, ['Total', 230], ['$10.00', 320]),
+        row(60, ['Gift Card', 230], ['-$10.00', 320]),
+      ]);
+      expect(paidByCard).toMatchObject({ depositMinor: null, totalMinor: 20000, credits: [{ amountMinor: 1000 }] });
+      expect(
+        bill(['Subtotal', '$100.00'], ['Order Total', '$100.00'], ['Total Paid', '$100.00'], ['Gift Card', '-$25.00']),
+      ).toMatchObject({
+        totalMinor: 10000,
+        credits: [{ kind: 'gift_card', amountMinor: 2500 }],
+      });
+      expect(bill(['Subtotal', '$100.00'], ['Rewards', '-$20.00'], ['Total after rewards', '$80.00'])).toMatchObject({
+        discountMinor: null,
+        totalMinor: 10000,
+        credits: [{ kind: 'reward', amountMinor: 2000 }],
       });
     });
 

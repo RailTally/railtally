@@ -170,6 +170,9 @@ function totalsLabel(text: string, row = text): Totals | null {
     // parseInvoice drops a credit line that says it's a balance or rewards earned.
     if (!DISCOUNT_WORDS.test(row) && (CREDIT.test(t) || NOT_PAID.test(row))) return 'credit';
   }
+  // "Total after rewards" is the total, not a rewards discount (Codex review of bbe1f2d); "Total
+  // discount" and "Total savings" are still discounts.
+  if (/^(grand |order |invoice )?total\b/i.test(t) && !DISCOUNT_WORDS.test(t)) return 'total';
   for (const [kind, re] of TOTAL_LABELS) {
     if (kind === 'credit') continue;
     if (re.test(t)) return kind;
@@ -401,6 +404,8 @@ export function parseInvoice(
   const credits: (InvoiceCredit & { beforeTotal: boolean })[] = [];
   // The totals block printed again (on the next page): its credits are already counted.
   let repeated = false;
+  // The page the total was printed on: the block again on a later page is the repeat.
+  let totalPage: number | null = null;
   const items: { name: string[]; sku: string[]; qty: number | null; amounts: number[] }[] = [];
   let current: (typeof items)[number] | null = null;
 
@@ -428,8 +433,10 @@ export function parseInvoice(
     }
     if (label && amounts.length > 0) {
       const seenTotal = totals.has('total');
-      // The block printed again on the next page starts over with a Subtotal or Total.
-      if (seenTotal && (label === 'subtotal' || label === 'total')) repeated = true;
+      // The block printed again: on a later page, or starting over with a Subtotal. A second
+      // total on the same page ("Total paid") is part of the same block (Codex review of bbe1f2d).
+      if (seenTotal && (line.page !== totalPage || label === 'subtotal')) repeated = true;
+      if (label === 'total' && !seenTotal) totalPage = line.page;
       if (label === 'credit') {
         // Printed after the total too ("Total $100, Gift card -$20, Charged $80"). Two cards of
         // the same amount are two payments; the block printed again is skipped.
@@ -498,25 +505,27 @@ export function parseInvoice(
   // A preorder deposit bill: one "discount" leaves a small part of the subtotal to pay now.
   let depositMinor: number | null = null;
   let realDiscounts = discounts;
+  let depositBill = false;
   if (preorder && base > 0) {
     const i = discounts.findIndex((d) => d >= 0.7 * base);
     if (i >= 0) {
+      depositBill = true;
       realDiscounts = discounts.filter((_, k) => k !== i);
-      // A card taken off after the total paid part of the deposit: the rest was charged.
+      // A card taken off after the total paid part of the deposit: the rest was charged (none,
+      // when the card paid it all; the order still costs its full price).
       const cardAfter = credits.filter((c) => !c.beforeTotal).reduce((s, c) => s + c.amountMinor, 0);
       depositMinor = grand === null ? null : Math.max(0, grand - cardAfter) || null;
     }
   }
   const discount = realDiscounts.length > 0 ? realDiscounts.reduce((a, b) => a + b, 0) : null;
   const worked = base + (shipping ?? 0) + (tax ?? 0) + (fees ?? 0) - (discount ?? 0);
-  const total =
-    depositMinor !== null
-      ? worked
-      : grand !== null
-        ? orderCost(grand, worked, credits)
-        : parsed.length > 0
-          ? worked
-          : null;
+  const total = depositBill
+    ? worked
+    : grand !== null
+      ? orderCost(grand, worked, credits)
+      : parsed.length > 0
+        ? worked
+        : null;
 
   const warnings: ParsedInvoice['warnings'] = [];
   if (parsed.length === 0) warnings.push('noLines');
