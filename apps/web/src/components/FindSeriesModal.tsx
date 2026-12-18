@@ -6,7 +6,7 @@ import { Alert, Anchor, Badge, Button, Group, Modal, Paper, Stack, Text, TextInp
 import { useDebouncedValue } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -45,6 +45,7 @@ export function FindSeriesModal({
   const [q, setQ] = useState(link?.name ?? '');
   const [debounced] = useDebouncedValue(q.trim(), 400);
   const [busy, setBusy] = useState<string | null>(null);
+  const uid = useId();
   const found = useQuery({
     queryKey: [collectionId, 'series-catalog', debounced],
     queryFn: () =>
@@ -101,9 +102,13 @@ export function FindSeriesModal({
         )}
         {results.map(({ series: s, here }) => (
           <Paper key={s.id} withBorder p="sm">
-            <Group justify="space-between" wrap="nowrap" align="flex-start">
-              <Stack gap={2}>
-                <Text fw={600}>{s.name}</Text>
+            {/* Same layout as the catalog search card: the details keep at least 12rem and wrap long
+                unbroken words; on a narrow phone the button or badge drops below them. */}
+            <Group justify="space-between" wrap="wrap" align="flex-start">
+              <Stack gap={2} style={{ flex: '1 1 12rem', minWidth: 0, overflowWrap: 'anywhere' }}>
+                <Text fw={600} id={`${uid}-${s.id}`}>
+                  {s.name}
+                </Text>
                 <Text size="xs" c="dimmed">
                   {makerName(s.manufacturerKey)}
                 </Text>
@@ -128,7 +133,7 @@ export function FindSeriesModal({
                 )}
               </Stack>
               {here.copiedAs ? (
-                <Stack gap={4} align="flex-end">
+                <Stack gap={4} align="flex-end" style={{ flexShrink: 0 }}>
                   <Badge variant="light">{t('find.youHaveIt')}</Badge>
                   <Anchor
                     size="sm"
@@ -140,12 +145,24 @@ export function FindSeriesModal({
                   </Anchor>
                 </Stack>
               ) : link ? (
-                <Button size="xs" loading={busy === s.id} onClick={() => act(s.id)}>
+                <Button
+                  size="xs"
+                  style={{ flexShrink: 0 }}
+                  aria-describedby={`${uid}-${s.id}`}
+                  loading={busy === s.id}
+                  onClick={() => act(s.id)}
+                >
                   {t('find.link')}
                 </Button>
               ) : (
                 !here.sameNameAs && (
-                  <Button size="xs" loading={busy === s.id} onClick={() => act(s.id)}>
+                  <Button
+                    size="xs"
+                    style={{ flexShrink: 0 }}
+                    aria-describedby={`${uid}-${s.id}`}
+                    loading={busy === s.id}
+                    onClick={() => act(s.id)}
+                  >
                     {t('find.copy')}
                   </Button>
                 )
