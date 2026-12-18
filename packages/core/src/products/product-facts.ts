@@ -20,6 +20,7 @@ import {
   type KeyField,
   nextOverrides,
   SENT_IDENTIFIER_KINDS,
+  sameFact,
   sortIdentifiers,
 } from './catalog-facts.ts';
 
@@ -103,7 +104,8 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
   // mark blank when the catalog has it (catalog-send.ts `outgoingFacts`).
   let roadOwnMark: ProductFacts['roadOwnMark'] = null;
   const ownMark = road && !privateRoad ? cleanText(road.reportingMark as string | null) : null;
-  if (!reportingMark && ownMark) reportingMark = ownMark;
+  // The road's own mark typed in any case reads as the road's spelling (Codex review of ee3c75d).
+  if (!reportingMark || sameMark(reportingMark, ownMark)) reportingMark = ownMark ?? reportingMark;
   if (road && ownMark && sameMark(reportingMark, ownMark)) {
     const catalogHasIt = !!road.globalKey && road.origin !== 'user' && road.userModified === false;
     roadOwnMark = { mark: ownMark, catalogHasIt };
@@ -168,7 +170,7 @@ function sameMark(a: string | null | undefined, b: string | null | undefined): b
  * kept private is never read: its mark stays here (catalog-send.ts).
  */
 export function withRoadMark(db: Db, collectionId: string, p: ProductRow, facts: CatalogFacts): CatalogFacts {
-  if (cleanText(facts.reportingMark)) return facts;
+  const given = cleanText(facts.reportingMark);
   const key = currentSeedKey(facts.roadNameKey ?? null);
   let road: { reportingMark: string | null; shareWithCommunity: boolean | null } | undefined = key
     ? db
@@ -194,7 +196,9 @@ export function withRoadMark(db: Db, collectionId: string, p: ProductRow, facts:
     }
   }
   const mark = road && road.shareWithCommunity !== false ? cleanText(road.reportingMark) : null;
-  return mark ? { ...facts, reportingMark: mark } : facts;
+  // A blank is the road's mark; the road's mark written out in any case reads as its spelling.
+  if (mark && (!given || sameMark(given, mark))) return { ...facts, reportingMark: mark };
+  return facts;
 }
 
 /**
@@ -217,18 +221,29 @@ export function trackOverridesOf<T>(db: Db, ctx: Context, productIds: string[], 
     const copies = productIds
       .map((id) => productRow(t, ctx.collectionId, id))
       .filter((p) => p.source === 'community')
-      .map((p) => ({ id: p.id, factsBefore: productFacts(t, ctx.collectionId, p).facts }));
+      .map((p) => ({
+        id: p.id,
+        factsBefore: productFacts(t, ctx.collectionId, p).facts,
+        // The catalog's blank mark reads as a road's mark, which the change may edit too.
+        catalogBefore: p.communityFacts
+          ? withRoadMark(t, ctx.collectionId, p, p.communityFacts as unknown as CatalogFacts)
+          : null,
+      }));
     const result = change(t);
-    for (const { id, factsBefore } of copies) {
+    for (const { id, factsBefore, catalogBefore } of copies) {
       const after = productRow(t, ctx.collectionId, id);
       const current = [...after.localOverrides].sort();
-      const catalog = (after.communityFacts as CatalogFacts | null) ?? null;
-      const next = nextOverrides(
-        current,
-        factsBefore,
-        productFacts(t, ctx.collectionId, after).facts,
-        catalog && withRoadMark(t, ctx.collectionId, after, catalog),
-      );
+      const kept = (after.communityFacts as CatalogFacts | null) ?? null;
+      const catalog = kept && withRoadMark(t, ctx.collectionId, after, kept);
+      const factsAfter = productFacts(t, ctx.collectionId, after).facts;
+      let next = nextOverrides(current, factsBefore, factsAfter, catalog);
+      // The catalog's mark as read changed (a road's mark edited) while the product's didn't:
+      // whether they differ is worked out again (Codex review of ee3c75d).
+      if (catalog && catalogBefore && !sameFact(catalogBefore, catalog, 'reportingMark')) {
+        const set = new Set(next.filter((f) => f !== 'reportingMark'));
+        if (!sameFact(factsAfter, catalog, 'reportingMark')) set.add('reportingMark');
+        next = [...set].sort();
+      }
       if (JSON.stringify(next) === JSON.stringify(current)) continue;
       t.update(products).set({ localOverrides: next }).where(eq(products.id, id)).run();
       writeAudit(t, {

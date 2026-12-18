@@ -599,7 +599,9 @@ export function catalogCard(db: Db, collectionId: string, productId: string, now
   const lookup = usableLookup(db, collectionId, p, now);
   const corrections = correctionsOffered(db, collectionId, productId);
   const offers: CatalogOffer[] = [];
-  const catalog = p.communityFacts as CatalogFacts | null;
+  const kept = p.communityFacts as CatalogFacts | null;
+  // A blank mark shows as the road's own, which Apply writes (W41; Codex review of ee3c75d).
+  const catalog = kept && withRoadMark(db, collectionId, p, kept);
   if (p.source === 'community' && catalog && p.catalogOffers?.length) {
     const { facts: mine, keep: withheld } = privateRoadFields(db, collectionId, p);
     for (const field of p.catalogOffers) {

@@ -428,6 +428,27 @@ describe('after review', () => {
     });
     editMark('CN');
     expect(overrides()).toEqual([]);
+    // The road's mark typed in any case is still the road's own.
+    let v = getProduct(w.db, w.collectionId, p.id).version;
+    updateProduct(w.db, w.ctx, p.id, { version: v, factoryReportingMark: 'cn' });
+    expect(overrides()).toEqual([]);
+    v = getProduct(w.db, w.collectionId, p.id).version;
+    updateProduct(w.db, w.ctx, p.id, { version: v, factoryReportingMark: null });
+
+    // The other way round: the product writes CN out, the catalog leaves it blank on CN.
+    const c = w.product({ factoryReportingMark: 'CN', catalogNumber: '9' });
+    linkToCatalogProduct(
+      w.db,
+      w.ctx,
+      c.id,
+      catalogHopper({ id: '01a22ce3-0000-7000-8000-000000000009', catalogNumber: '9' }),
+    );
+    const cOverrides = () => getProduct(w.db, w.collectionId, c.id).localOverrides;
+    expect(cOverrides()).toEqual([]);
+    editMark('CNA');
+    expect(cOverrides()).toEqual(['reportingMark']);
+    editMark('CN');
+    expect(cOverrides()).toEqual([]);
 
     // A blank on another road is that road's mark, not this one's.
     const bnsf = w.keyed('road_name', { name: 'BNSF Railway', reportingMark: 'BNSF', kind: 'class1' }, 'road:bnsf');
@@ -457,6 +478,8 @@ describe('after review', () => {
       'roadNameKey',
       'reportingMark',
     ]);
+    // The mark offered is the one Apply writes: the catalog road's own.
+    expect(catalogCard(w.db, w.collectionId, q.id).offers[1]).toMatchObject({ mine: null, catalog: 'CN' });
     answerCatalogOffer(w.db, w.ctx, q.id, 'roadNameKey', 'apply');
     expect(catalogCard(w.db, w.collectionId, q.id).offers).toEqual([]);
     expect(getProduct(w.db, w.collectionId, q.id).localOverrides).toEqual([]);
