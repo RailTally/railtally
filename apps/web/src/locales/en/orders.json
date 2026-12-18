@@ -294,6 +294,13 @@
       "skip": "Leave this line out",
       "deposit": "Charged now: {{amount}}. It's recorded as a deposit when you save.",
       "noDeposit": "Don't record it",
+      "paidWith": "Paid with {{what}}: {{amount}}. It's recorded as a payment when you save.",
+      "noCredit": "Don't record the {{what}}",
+      "credit": {
+        "gift_card": "Gift card",
+        "store_credit": "Store credit",
+        "reward": "Rewards"
+      },
       "addLinesFirst": "Add or leave out each line read from the invoice first.",
       "attachFailed": "The order is saved, but the invoice PDF couldn't be attached. Add it on the order page."
     }

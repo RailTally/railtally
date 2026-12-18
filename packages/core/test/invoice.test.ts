@@ -14,7 +14,7 @@ import {
 } from '../src/invoice/index.ts';
 
 // Text pieces as pdf.js reads them from two real invoices, with the buyer's details, order
-// numbers and coupon code replaced by made-up ones.
+// numbers and coupon code replaced by made-up ones, and one made up whole (gift-card.json).
 const fixture = (name: string): PdfTextItem[] =>
   JSON.parse(readFileSync(join(import.meta.dirname, '../../../test-fixtures/invoices', name), 'utf8'));
 
@@ -98,6 +98,29 @@ describe('reading a Midwest Model Railroad preorder deposit bill', () => {
       discountMinor: 1400,
       totalMinor: 64898,
       depositMinor: 1915,
+      warnings: [],
+    });
+  });
+});
+
+describe('reading an invoice paid partly with a gift card and store credit (made up, W33)', () => {
+  const parsed = parseInvoice(groupTextLines(fixture('gift-card.json')));
+
+  it('fills the card and the credit as payments, and the total as the order cost before them', () => {
+    expect(parsed.lines.map((l) => l.lineTotalMinor)).toEqual([12900, 4990]);
+    expect(parsed).toMatchObject({
+      orderNumber: '700123',
+      orderedOn: '2026-03-02',
+      subtotalMinor: 17890,
+      shippingMinor: 1250,
+      taxMinor: 1431,
+      discountMinor: null,
+      depositMinor: null,
+      totalMinor: 20571,
+      credits: [
+        { kind: 'gift_card', amountMinor: 5000 },
+        { kind: 'store_credit', amountMinor: 571 },
+      ],
       warnings: [],
     });
   });
@@ -242,6 +265,50 @@ describe('invoice rules', () => {
     ]);
     expect(parsed.lines[0]).toMatchObject({ quantity: 3, unitPriceMinor: 1995, lineTotalMinor: 5985 });
     expect(parsed).toMatchObject({ discountMinor: 599, totalMinor: 5386, depositMinor: null, status: null });
+  });
+
+  it('reads a gift card, store credit or rewards as a payment, not a discount (W33)', () => {
+    // The printed total is what was left to pay after the card: the order costs that plus it.
+    const parsed = parseInvoice([
+      row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+      row(20, ['Micro-Trains 99305 Boxcar', 10], ['2', 200], ['$19.95', 260], ['$39.90', 320]),
+      row(30, ['Subtotal', 250], ['$39.90', 320]),
+      row(40, ['Shipping', 250], ['$8.00', 320]),
+      row(50, ['Coupon (SAVE5)', 230], ['-$5.00', 320]),
+      row(60, ['Gift Card ****1234', 230], ['-$25.00', 320]),
+      row(70, ['Store Credit', 230], ['-$7.90', 320]),
+      row(80, ['Order Total', 260], ['$10.00', 320]),
+    ]);
+    expect(parsed).toMatchObject({
+      discountMinor: 500,
+      totalMinor: 4290,
+      credits: [
+        { kind: 'gift_card', amountMinor: 2500 },
+        { kind: 'store_credit', amountMinor: 790 },
+      ],
+    });
+    // Lines + shipping - coupon = the order's total, before the card and the credit.
+    expect(3990 + 800 - 500).toBe(parsed.totalMinor);
+  });
+
+  it('keeps a total printed before the gift card, counts a repeated one once, and leaves reward discounts alone', () => {
+    const parsed = parseInvoice([
+      row(10, ['Item', 10], ['Price', 260], ['Total', 320]),
+      row(20, ['Atlas 50005 Hopper', 10], ['$30.00', 260], ['$30.00', 320]),
+      row(30, ['Subtotal', 250], ['$30.00', 320]),
+      row(40, ['Rewards Discount', 230], ['-$3.00', 320]),
+      row(50, ['Total', 260], ['$27.00', 320]),
+      row(60, ['Rewards', 230], ['-$2.00', 320]),
+      row(70, ['Amount charged', 230], ['$25.00', 320]),
+      // The totals block printed again on page two.
+      row(80, ['Total', 260], ['$27.00', 320]),
+      row(90, ['Rewards', 230], ['-$2.00', 320]),
+    ]);
+    expect(parsed).toMatchObject({
+      discountMinor: 300,
+      totalMinor: 2700,
+      credits: [{ kind: 'reward', amountMinor: 200 }],
+    });
   });
 
   it('reads yen invoices when the order is in a currency without decimals', () => {

@@ -860,7 +860,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   read as that many packs of Kato 20-000, so the maker and number come from the name rather than
   the shop's code (from 0.9.5). The new item or set goes on the order at the invoice's price. A preorder deposit bill (a "discount" bringing the bill down to the
   deposit, as Midwest Model Railroad does) keeps the full prices, puts only the coupon in
-  Discount, and records the amount charged as a deposit ("Don't record it" undoes that). Nothing
+  Discount, and records the amount charged as a deposit ("Don't record it" undoes that). A gift
+  card, store credit or rewards line is a payment, not a discount (from 0.9.5): the form shows
+  "Paid with Gift card: $50.00" and records it as a payment for the whole order when you save
+  ("Don't record it" takes it off), and the order's total is what it cost before the card. Nothing
   is saved until **Add order**; the PDF is then attached under Receipts and invoices.
   From 0.9.0, an order in a currency without decimals (Japanese yen) reads the
   invoice's whole amounts ("¥4,180", "4,180 JPY", "4180円"; one alone counts only with a

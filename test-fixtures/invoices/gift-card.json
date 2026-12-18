@@ -1,0 +1,218 @@
+[
+  {
+    "page": 1,
+    "x": 40,
+    "y": 60,
+    "width": 92.0,
+    "height": 10.5,
+    "str": "Example Hobby Supply"
+  },
+  {
+    "page": 1,
+    "x": 40,
+    "y": 80,
+    "width": 64.4,
+    "height": 10.5,
+    "str": "Order # 700123"
+  },
+  {
+    "page": 1,
+    "x": 360,
+    "y": 80,
+    "width": 115.0,
+    "height": 10.5,
+    "str": "Order Date: March 2, 2026"
+  },
+  {
+    "page": 1,
+    "x": 40,
+    "y": 120,
+    "width": 32.2,
+    "height": 10.5,
+    "str": "Product"
+  },
+  {
+    "page": 1,
+    "x": 330,
+    "y": 120,
+    "width": 13.8,
+    "height": 10.5,
+    "str": "Qty"
+  },
+  {
+    "page": 1,
+    "x": 400,
+    "y": 120,
+    "width": 23.0,
+    "height": 10.5,
+    "str": "Price"
+  },
+  {
+    "page": 1,
+    "x": 480,
+    "y": 120,
+    "width": 23.0,
+    "height": 10.5,
+    "str": "Total"
+  },
+  {
+    "page": 1,
+    "x": 40,
+    "y": 140,
+    "width": 133.4,
+    "height": 10.5,
+    "str": "Kato 106-2001 PA-1 Diesel Set"
+  },
+  {
+    "page": 1,
+    "x": 330,
+    "y": 140,
+    "width": 4.6,
+    "height": 10.5,
+    "str": "1"
+  },
+  {
+    "page": 1,
+    "x": 400,
+    "y": 140,
+    "width": 32.2,
+    "height": 10.5,
+    "str": "$129.00"
+  },
+  {
+    "page": 1,
+    "x": 480,
+    "y": 140,
+    "width": 32.2,
+    "height": 10.5,
+    "str": "$129.00"
+  },
+  {
+    "page": 1,
+    "x": 40,
+    "y": 160,
+    "width": 82.8,
+    "height": 10.5,
+    "str": "Atlas 50005 Hopper"
+  },
+  {
+    "page": 1,
+    "x": 330,
+    "y": 160,
+    "width": 4.6,
+    "height": 10.5,
+    "str": "2"
+  },
+  {
+    "page": 1,
+    "x": 400,
+    "y": 160,
+    "width": 27.6,
+    "height": 10.5,
+    "str": "$24.95"
+  },
+  {
+    "page": 1,
+    "x": 480,
+    "y": 160,
+    "width": 27.6,
+    "height": 10.5,
+    "str": "$49.90"
+  },
+  {
+    "page": 1,
+    "x": 360,
+    "y": 200,
+    "width": 36.8,
+    "height": 10.5,
+    "str": "Subtotal"
+  },
+  {
+    "page": 1,
+    "x": 480,
+    "y": 200,
+    "width": 32.2,
+    "height": 10.5,
+    "str": "$178.90"
+  },
+  {
+    "page": 1,
+    "x": 360,
+    "y": 215,
+    "width": 36.8,
+    "height": 10.5,
+    "str": "Shipping"
+  },
+  {
+    "page": 1,
+    "x": 480,
+    "y": 215,
+    "width": 27.6,
+    "height": 10.5,
+    "str": "$12.50"
+  },
+  {
+    "page": 1,
+    "x": 360,
+    "y": 230,
+    "width": 41.4,
+    "height": 10.5,
+    "str": "Sales Tax"
+  },
+  {
+    "page": 1,
+    "x": 480,
+    "y": 230,
+    "width": 27.6,
+    "height": 10.5,
+    "str": "$14.31"
+  },
+  {
+    "page": 1,
+    "x": 360,
+    "y": 245,
+    "width": 105.8,
+    "height": 10.5,
+    "str": "Gift Card (ending 0000)"
+  },
+  {
+    "page": 1,
+    "x": 480,
+    "y": 245,
+    "width": 32.2,
+    "height": 10.5,
+    "str": "-$50.00"
+  },
+  {
+    "page": 1,
+    "x": 360,
+    "y": 260,
+    "width": 55.2,
+    "height": 10.5,
+    "str": "Store Credit"
+  },
+  {
+    "page": 1,
+    "x": 480,
+    "y": 260,
+    "width": 27.6,
+    "height": 10.5,
+    "str": "-$5.71"
+  },
+  {
+    "page": 1,
+    "x": 360,
+    "y": 275,
+    "width": 50.6,
+    "height": 10.5,
+    "str": "Order Total"
+  },
+  {
+    "page": 1,
+    "x": 480,
+    "y": 275,
+    "width": 32.2,
+    "height": 10.5,
+    "str": "$150.00"
+  }
+]

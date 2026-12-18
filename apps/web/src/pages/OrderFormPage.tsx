@@ -31,7 +31,7 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { expectedOrderTotal } from '@railtally/core/amount';
-import { groupTextLines, type InvoiceLine, parseInvoice } from '@railtally/core/invoice';
+import { groupTextLines, type InvoiceCredit, type InvoiceLine, parseInvoice } from '@railtally/core/invoice';
 import { IconFileInvoice, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -303,6 +303,9 @@ export function OrderFormPage() {
     discount?: number;
   }>({});
   const [orderDeposit, setOrderDeposit] = useState<number | null>(null);
+  // Gift cards, store credit and rewards the invoice was paid with: payments, not discounts
+  // (Ben, 2026-12-18), recorded when the order is saved unless taken off.
+  const [orderCredits, setOrderCredits] = useState<(InvoiceCredit & { key: string })[]>([]);
   const [fromInvoice, setFromInvoice] = useState<{
     key: string;
     priceMinor: number;
@@ -435,6 +438,7 @@ export function OrderFormPage() {
     notes,
     pendingDeposits,
     orderDeposit,
+    orderCredits,
     createdHere,
     totalTouched,
     currencyTouched,
@@ -586,6 +590,7 @@ export function OrderFormPage() {
     keptCurrency.current = amountLeft ? (currency ?? base) : null;
     invoiceFields.current = {};
     setOrderDeposit(null);
+    setOrderCredits([]);
     setLines(kept);
     invoiceAdded.current = new Map();
     setInvoiceLines([]);
@@ -658,6 +663,7 @@ export function OrderFormPage() {
         return;
       }
       setOrderDeposit(parsed.depositMinor);
+      setOrderCredits(parsed.credits.map((c) => ({ ...c, key: uuidv7() })));
       // The lines as they are now: the last invoice's are already out, edits made meanwhile are in.
       const taken = new Set(linesNow.current.map((l) => l.itemId).filter((x): x is string => !!x));
       const matched: LineState[] = [];
@@ -889,7 +895,13 @@ export function OrderFormPage() {
     // (what it was for and how much) and says to check the order page before adding it by hand.
     let latest = saved;
     const unconfirmed: string[] = [];
-    const deposits = [
+    const deposits: {
+      amountMinor: number;
+      orderLineId: string | null;
+      what: string;
+      kind?: string;
+      method?: string;
+    }[] = [
       ...saved.lines
         .filter((line) => line.itemId && pendingDeposits[line.itemId])
         .map((line) => ({
@@ -899,6 +911,14 @@ export function OrderFormPage() {
         })),
       // A preorder deposit bill: what was charged now, for the whole order.
       ...(orderDeposit ? [{ amountMinor: orderDeposit, orderLineId: null, what: t('form.wholeOrder') }] : []),
+      // A gift card, store credit or rewards the invoice was paid with: a payment for the whole order.
+      ...orderCredits.map((c) => ({
+        amountMinor: c.amountMinor,
+        orderLineId: null,
+        kind: 'payment',
+        method: t(`form.invoice.credit.${c.kind}`),
+        what: t(`form.invoice.credit.${c.kind}`),
+      })),
     ];
     for (const { what, ...d } of deposits) {
       // The currency it was typed in, even if the order's changes meanwhile (another tab).
@@ -919,6 +939,7 @@ export function OrderFormPage() {
     }
     setPendingDeposits({});
     setOrderDeposit(null);
+    setOrderCredits([]);
     if (unconfirmed.length) {
       notifications.show({
         color: 'red',
@@ -1300,6 +1321,25 @@ export function OrderFormPage() {
                 </Anchor>
               </Group>
             )}
+            {orderCredits.map((c) => (
+              <Group gap="xs" key={c.key}>
+                <Text size="sm" c="dimmed">
+                  {t('form.invoice.paidWith', {
+                    what: t(`form.invoice.credit.${c.kind}`),
+                    amount: formatMoney(c.amountMinor, cur),
+                  })}
+                </Text>
+                <Anchor
+                  component="button"
+                  type="button"
+                  size="xs"
+                  aria-label={t('form.invoice.noCredit', { what: t(`form.invoice.credit.${c.kind}`) })}
+                  onClick={() => setOrderCredits((all) => all.filter((o) => o.key !== c.key))}
+                >
+                  {t('form.invoice.noDeposit')}
+                </Anchor>
+              </Group>
+            ))}
             {isSale && (
               <Text size="xs" c="dimmed">
                 {t('form.sellMore')}

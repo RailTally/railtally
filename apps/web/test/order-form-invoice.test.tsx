@@ -32,6 +32,7 @@ const invoice = (over: Partial<ParsedInvoice>): ParsedInvoice => ({
   discountMinor: null,
   totalMinor: null,
   depositMinor: null,
+  credits: [],
   text: '',
   warnings: [],
   ...over,

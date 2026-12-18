@@ -14,6 +14,8 @@
 //  - A preorder whose "discount" brings the bill down to a small part of the subtotal (Midwest
 //    Model Railroad charges a 5% deposit that way) isn't a discount: the order keeps its full
 //    prices, the amount charged is a deposit, and any other discount (a coupon) is the real one.
+//  - A gift card, store credit or reward line is a payment, not a discount (Ben, 2026-12-18):
+//    it's read apart (`credits`), and the order's total is the amount before it.
 //
 // Browser-safe (no Node imports).
 
@@ -43,6 +45,12 @@ export interface InvoiceLine {
   setCount: number | null;
 }
 
+/** What paid part of the order other than money: a gift card, store credit or rewards. */
+export interface InvoiceCredit {
+  kind: 'gift_card' | 'store_credit' | 'reward';
+  amountMinor: number;
+}
+
 export interface ParsedInvoice {
   orderNumber: string | null;
   /** YYYY-MM-DD. */
@@ -60,6 +68,8 @@ export interface ParsedInvoice {
   totalMinor: number | null;
   /** What was charged now on a preorder (its deposit), when the invoice is a deposit bill. */
   depositMinor: number | null;
+  /** Gift card, store credit and reward lines: payments toward the order, not discounts. */
+  credits: InvoiceCredit[];
   /** All the invoice's text, for matching the shop against the sellers list. */
   text: string;
   /** Things worth checking: `linesDontAddUp` (the lines miss the subtotal), `noLines`. */
@@ -106,19 +116,31 @@ export function moneyCell(text: string, decimals = 2, currency?: string): number
 const QTY_NOISE = /^(ordered|shipped|refunded|cancel+ed|back-?ordered|invoiced)\s*:?\s*\d+$/i;
 const PLAIN_QTY = /^(?:qty\s*:?\s*)?(\d{1,4})$/i;
 
-type Totals = 'subtotal' | 'shipping' | 'tax' | 'fees' | 'discount' | 'total';
+type Totals = 'subtotal' | 'shipping' | 'tax' | 'fees' | 'discount' | 'credit' | 'total';
 const TOTAL_LABELS: [Totals, RegExp][] = [
   ['subtotal', /^sub[- ]?total\b/i],
   ['shipping', /^(shipping|postage|delivery|freight|s\s*&\s*h)\b/i],
   ['tax', /^((sales|state|county) )?(tax|vat|gst|hst|pst)\b/i],
-  ['discount', /(discount|coupon|promo|savings|reward|gift card|store credit)/i],
+  // Before discount: "Gift card" is a payment. A "reward discount" or "rewards coupon" is a
+  // discount like any other (totalsLabel).
+  ['credit', /\b(gift ?cards?|gift certificates?|store credit|rewards?)\b/i],
+  ['discount', /(discount|coupon|promo|savings|reward)/i],
   ['fees', /^(handling|fees?|surcharge|insurance)\b/i],
   ['total', /^(grand total|order total|invoice total|total( due| paid| charged)?)\b/i],
 ];
 
+function creditKind(text: string): InvoiceCredit['kind'] {
+  if (/store credit/i.test(text)) return 'store_credit';
+  if (/reward/i.test(text)) return 'reward';
+  return 'gift_card';
+}
+
 function totalsLabel(text: string): Totals | null {
   const t = text.replace(/:\s*$/, '').trim();
-  for (const [kind, re] of TOTAL_LABELS) if (re.test(t)) return kind;
+  for (const [kind, re] of TOTAL_LABELS) {
+    if (kind === 'credit' && /\b(discount|coupon|promo)\b|% off\b/i.test(t)) continue;
+    if (re.test(t)) return kind;
+  }
   return null;
 }
 
@@ -342,6 +364,8 @@ export function parseInvoice(
   let inTable = false;
   const totals = new Map<Totals, number>();
   const discounts: number[] = [];
+  // Each with whether it came before the total (then the printed total is what was left to pay).
+  const credits: (InvoiceCredit & { beforeTotal: boolean })[] = [];
   const items: { name: string[]; sku: string[]; qty: number | null; amounts: number[] }[] = [];
   let current: (typeof items)[number] | null = null;
 
@@ -359,7 +383,14 @@ export function parseInvoice(
     const amounts = line.cells.map((c) => money(c.text)).filter((a): a is number => a !== null);
     if (label && amounts.length > 0) {
       const seenTotal = totals.has('total');
-      if (!seenTotal) {
+      if (label === 'credit') {
+        // Printed after the total too ("Total $100, Gift card -$20, Charged $80"). A totals
+        // block repeated on the next page repeats it: the same one is counted once.
+        const cell = line.cells.find((c) => totalsLabel(c.text) === 'credit')?.text ?? '';
+        const credit = { kind: creditKind(cell), amountMinor: Math.abs(amounts.at(-1) as number) };
+        const again = credits.some((c) => c.kind === credit.kind && c.amountMinor === credit.amountMinor);
+        if (credit.amountMinor > 0 && !(seenTotal && again)) credits.push({ ...credit, beforeTotal: !seenTotal });
+      } else if (!seenTotal) {
         const amount = Math.abs(amounts.at(-1) as number);
         if (label === 'discount') discounts.push(amount);
         else if (!totals.has(label)) totals.set(label, amount);
@@ -429,10 +460,16 @@ export function parseInvoice(
     }
   }
   const discount = realDiscounts.length > 0 ? realDiscounts.reduce((a, b) => a + b, 0) : null;
+  // A total printed after a gift card is what was left to pay: the order costs that plus the card.
+  const paidBefore = credits.filter((c) => c.beforeTotal).reduce((s, c) => s + c.amountMinor, 0);
   const total =
     depositMinor !== null
       ? base + (shipping ?? 0) + (tax ?? 0) + (fees ?? 0) - (discount ?? 0)
-      : (grand ?? (parsed.length > 0 ? base + (shipping ?? 0) + (tax ?? 0) + (fees ?? 0) - (discount ?? 0) : null));
+      : grand !== null
+        ? grand + paidBefore
+        : parsed.length > 0
+          ? base + (shipping ?? 0) + (tax ?? 0) + (fees ?? 0) - (discount ?? 0)
+          : null;
 
   const warnings: ParsedInvoice['warnings'] = [];
   if (parsed.length === 0) warnings.push('noLines');
@@ -458,6 +495,7 @@ export function parseInvoice(
     discountMinor: discount,
     totalMinor: total,
     depositMinor,
+    credits: credits.map(({ kind, amountMinor }) => ({ kind, amountMinor })),
     text,
     warnings,
   };

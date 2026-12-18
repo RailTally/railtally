@@ -3,6 +3,7 @@ export {
   describeProduct,
   findDate,
   findOrderNumber,
+  type InvoiceCredit,
   type InvoiceLine,
   moneyCell,
   type ParsedInvoice,
