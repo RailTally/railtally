@@ -196,7 +196,7 @@ export function OrderFormPage() {
   const [tax, setTax] = useState<number | null>(null);
   const [fees, setFees] = useState<number | null>(null);
   const [discount, setDiscount] = useState<number | null>(null);
-  const [allocation, setAllocation] = useState<'even' | 'by_price'>('by_price');
+  const [allocation, setAllocation] = useState<'even' | 'by_price'>('even');
   const [postage, setPostage] = useState<number | null>(null);
   const [netReceived, setNetReceived] = useState<number | null>(null);
   const [total, setTotal] = useState<number | null>(null);
@@ -1319,13 +1319,14 @@ export function OrderFormPage() {
           <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
             <Select
               label={t('form.split')}
+              description={t('form.splitHint')}
               data={[
-                { value: 'by_price', label: t('form.byPrice') },
                 { value: 'even', label: t('form.evenly') },
+                { value: 'by_price', label: t('form.byPrice') },
               ]}
               value={allocation}
               allowDeselect={false}
-              onChange={(v) => setAllocation((v ?? 'by_price') as 'even' | 'by_price')}
+              onChange={(v) => setAllocation((v ?? 'even') as 'even' | 'by_price')}
             />
             <div>
               <MoneyInput

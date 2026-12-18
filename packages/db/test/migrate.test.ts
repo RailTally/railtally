@@ -208,6 +208,28 @@ describe('runMigrations', () => {
     expect(sql.prepare('select item_id as i from search_pending').all()).toEqual([{ i: 'lot' }]);
   });
 
+  it('sets every order to spread shipping evenly (0043, data-model §13 2026-12-18)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0043_order_split_rules');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+      )
+      .run();
+    const order = sql.prepare(
+      "insert into orders (id, collection_id, created_at, updated_at, direction, ordered_on, currency, allocation_method) values (?, 'c1', 0, 0, 'purchase', '2026-12-01', 'USD', ?)",
+    );
+    order.run('o1', 'by_price');
+    order.run('o2', 'even');
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.prepare('select id, allocation_method as m from orders order by id').all()).toEqual([
+      { id: 'o1', m: 'even' },
+      { id: 'o2', m: 'even' },
+    ]);
+  });
+
   it('copies a length sub-type into Length (scale ft) only where it is empty (0042, data-model §13 2026-12-17)', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

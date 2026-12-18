@@ -36,7 +36,7 @@ The item also takes its share of the preorder's discount, shipping, tax and fees
 Two things to know:
 
 - If you later change that item's price on the new order, the share isn't added again. Type the price after the share.
-- If the new order splits its own shipping or tax by price, the share slightly changes how that splits between its items (usually a few cents).
+- The new order splits its own tax, fees and discount by price (and shipping too, if you set it to), so the share slightly changes how those split between its items (usually a few cents).
 
 ### Coupons on a deposit
 
