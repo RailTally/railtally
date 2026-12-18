@@ -156,4 +156,14 @@ describe('payment amounts', () => {
     // The corrected values with that id are another request, still refused.
     expect(() => addPayment(t.db, t.ctx, order.id, { ...first, amountMinor: 1200, paidOn: '2026-03-03' })).toThrow();
   });
+
+  it('takes an edit with nothing in it as nothing to do (Codex review of 02f85bb)', () => {
+    const t = setup();
+    const order = createOrder(t.db, t.ctx, { orderedOn: '2026-03-01', currency: 'USD', status: 'open', lines: [] });
+    const id =
+      addPayment(t.db, t.ctx, order.id, { kind: 'deposit', paidOn: '2026-03-01', amountMinor: 1000 }).payments[0]?.id ??
+      '';
+    const res = updatePayment(t.db, t.ctx, order.id, id, {});
+    expect(res.payments[0]).toMatchObject({ amountMinor: 1000, paidOn: '2026-03-01' });
+  });
 });

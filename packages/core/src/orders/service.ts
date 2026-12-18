@@ -1439,6 +1439,9 @@ export function updatePayment(db: Db, ctx: Context, orderId: string, paymentId: 
   if (!before) throw new CoreError('not_found', msg('orders.suchPaymentOrder'));
   checkReceiptLink(db, orderId, data.receiptLinkId);
   checkPaymentLine(db, orderId, data.orderLineId);
+  // Nothing sent (the dialog sends only what changed, so Save with no change): nothing to do
+  // (Codex review of 02f85bb).
+  if (Object.values(data).every((v) => v === undefined)) return getOrder(db, ctx.collectionId, orderId);
   const amountChanged = data.amountMinor !== undefined && data.amountMinor !== before.amountMinor;
   const dateChanged = data.paidOn !== undefined && data.paidOn !== before.paidOn;
   // A payment recorded before request keys were kept is matched on its date and amount: keep
