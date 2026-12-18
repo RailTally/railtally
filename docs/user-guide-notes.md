@@ -897,6 +897,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   set**, **+ Parts** (and **+ Expense**) add them (since 0.5.6; before, it started with one
   empty Existing item line). Starting from an item ("Put it on an order") still starts with
   that item.
+- **Price per pack or total (from 0.9.5):** the price box is the line's total. Lines with a
+  quantity box (counted track's Packs, parts) have a **Total / Each** switch under it: on Each,
+  type the price of one pack and the form works out the total (shown under the box as "Total
+  …"), again whenever the packs change. Switching keeps the total as it was, so an invoice total
+  that doesn't split evenly stays exact. Only the total is saved; the switch isn't remembered.
 - **Line names (from 0.9.5):** an item's line, in the order form's picker and on the order page,
   starts with its maker and product number, the way invoices list them ("Kato 20-150 · 718mm
   Radius 15° Curve Track"), so each line is easy to check against the invoice. A maker or number

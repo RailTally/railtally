@@ -19,7 +19,9 @@ vi.mock('@railtally/core/invoice', async (actual) => ({
   parseInvoice: pdf.parse,
 }));
 
-const { OrderFormPage, trackLineFields } = await import('../src/pages/OrderFormPage.tsx');
+const { OrderFormPage, trackLineFields, withPrice, withPriceEach, withQuantity } = await import(
+  '../src/pages/OrderFormPage.tsx'
+);
 const { itemLabel } = await import('../src/pages/OrderDetailPage.tsx');
 
 const invoice = (over: Partial<ParsedInvoice>): ParsedInvoice => ({
@@ -195,6 +197,48 @@ describe('order form: counted track', () => {
     expect(await firstButton('Kato 20-092 Short Straight Track Assortment Set B')).toBe('New item');
     expect(await firstButton('Kato 10-1767 4-Car Set')).toBe('As set');
     expect(await firstButton('Bachmann 00691 Freight Train Set with E-Z Track')).toBe('As set');
+  });
+
+  it('takes the price of one pack, and works out the total from the packs', async () => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+    renderApp(<OrderFormPage />);
+    await screen.findByLabelText('Order #');
+    fireEvent.click(screen.getByRole('button', { name: 'Existing item' }));
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Line 1: item' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Unitrack 248mm straight/, hidden: true }));
+    const packs = (await screen.findByLabelText('Packs')) as HTMLInputElement;
+    fireEvent.change(packs, { target: { value: '3' } });
+    await waitFor(() => expect(packs.value).toBe('3'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Each' }));
+    const one = (await screen.findByLabelText('Price of one')) as HTMLInputElement;
+    fireEvent.change(one, { target: { value: '9.00' } });
+    fireEvent.blur(one);
+    expect(await screen.findByText('Total $27.00')).toBeTruthy();
+    fireEvent.change(packs, { target: { value: '4' } });
+    expect(await screen.findByText('Total $36.00')).toBeTruthy();
+    // Back to the total: the box shows it, and it stays as it was.
+    fireEvent.click(screen.getByRole('radio', { name: 'Total' }));
+    await waitFor(() => expect((screen.getByLabelText('Price') as HTMLInputElement).value).toBe('36.00'));
+  });
+
+  it('price each: quantity and price carry the total, switching keeps it', () => {
+    const l = {
+      key: 'a',
+      kind: 'item' as const,
+      itemId: 'lot1',
+      expenseCategoryId: null,
+      description: '',
+      quantity: 10,
+      totalMinor: 7605,
+    };
+    // Switching to each keeps the invoice's total, even when it doesn't split evenly.
+    expect(withPriceEach(l, true)).toEqual({ priceEach: true, eachMinor: 761 });
+    const each = { ...l, priceEach: true, eachMinor: 761 };
+    expect(withPrice(each, 800)).toEqual({ eachMinor: 800, totalMinor: 8000 });
+    expect(withQuantity({ ...each, eachMinor: 800 }, 3)).toEqual({ quantity: 3, totalMinor: 2400 });
+    expect(withQuantity(l, 3)).toEqual({ quantity: 3 });
+    expect(withPrice(l, 500)).toEqual({ totalMinor: 500 });
+    expect(withPriceEach(each, false)).toEqual({ priceEach: false, eachMinor: null });
   });
 
   it('a loose line stays loose when its track piece is swapped (Codex review of ac40968)', () => {

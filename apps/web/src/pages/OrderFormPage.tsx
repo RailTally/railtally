@@ -20,6 +20,7 @@ import {
   Modal,
   NumberInput,
   Paper,
+  SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
@@ -75,6 +76,31 @@ export interface LineState {
   arrivesLoose?: boolean;
   /** Line total (price for the whole line), minor units. */
   totalMinor: number | null;
+  /**
+   * The price box takes the price of one pack (or piece) instead of the line total: the total
+   * is then that times the quantity, worked out again when either changes. Form only, not saved.
+   */
+  priceEach?: boolean;
+  /** The price of one, while priceEach is on. */
+  eachMinor?: number | null;
+}
+
+/** A line's quantity changed: a price given for each one carries the total along. */
+export function withQuantity(l: LineState, quantity: number): Partial<LineState> {
+  return l.priceEach && l.eachMinor != null ? { quantity, totalMinor: l.eachMinor * quantity } : { quantity };
+}
+
+/** Switching the price box between the line total and the price of one. The total stays as it is. */
+export function withPriceEach(l: LineState, each: boolean): Partial<LineState> {
+  if (!each) return { priceEach: false, eachMinor: null };
+  const q = Math.max(1, l.quantity);
+  return { priceEach: true, eachMinor: l.totalMinor == null ? null : Math.round(l.totalMinor / q) };
+}
+
+/** The price box took an amount: a total as it is, or the price of one times the quantity. */
+export function withPrice(l: LineState, minor: number | null): Partial<LineState> {
+  if (!l.priceEach) return { totalMinor: minor };
+  return { eachMinor: minor, totalMinor: minor == null ? null : minor * Math.max(1, l.quantity) };
 }
 
 /**
@@ -103,6 +129,9 @@ export function withMadeItem(
             ...l,
             quantity: l.quantity + made.quantity,
             totalMinor: made.totalMinor == null ? l.totalMinor : (l.totalMinor ?? 0) + made.totalMinor,
+            // The added packs may cost something else: the box goes back to the line total.
+            priceEach: false,
+            eachMinor: null,
           }
         : l,
     );
@@ -1019,6 +1048,8 @@ export function OrderFormPage() {
                         setLine(l.key, {
                           itemId: v,
                           ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}),
+                          priceEach: false,
+                          eachMinor: null,
                           // Only counted track has a Packs box: a unit item is always one, or a
                           // hidden old quantity would split its price. (arrivesLoose is only sent
                           // for counted track, so it can stay.)
@@ -1041,7 +1072,7 @@ export function OrderFormPage() {
                         allowDecimal={false}
                         w={80}
                         value={l.quantity}
-                        onChange={(v) => setLine(l.key, { quantity: typeof v === 'number' && v >= 1 ? v : 1 })}
+                        onChange={(v) => setLine(l.key, withQuantity(l, typeof v === 'number' && v >= 1 ? v : 1))}
                       />
                     )}
                   </Group>
@@ -1061,18 +1092,44 @@ export function OrderFormPage() {
                       max={100000}
                       w={80}
                       value={l.quantity}
-                      onChange={(v) => setLine(l.key, { quantity: typeof v === 'number' && v >= 1 ? v : 1 })}
+                      onChange={(v) => setLine(l.key, withQuantity(l, typeof v === 'number' && v >= 1 ? v : 1))}
                     />
                   </Group>
                 )}
-                <MoneyInput
-                  aria-label={t('form.price')}
-                  placeholder={t('form.price')}
-                  currency={cur}
-                  w={{ base: 96, sm: 140 }}
-                  value={asMoney(l.totalMinor)}
-                  onChange={(m) => setLine(l.key, { totalMinor: money(m) })}
-                />
+                {(() => {
+                  // Lines with a quantity box (counted track, parts) can take the price of one.
+                  const counted = (l.kind === 'item' && !isSale && isLot(l.itemId)) || l.kind === 'parts';
+                  const each = counted && l.priceEach === true;
+                  return (
+                    <Stack gap={4} w={{ base: 96, sm: 140 }}>
+                      <MoneyInput
+                        aria-label={each ? t('form.priceEach') : t('form.price')}
+                        placeholder={t('form.price')}
+                        currency={cur}
+                        value={asMoney(each ? (l.eachMinor ?? null) : l.totalMinor)}
+                        onChange={(m) => setLine(l.key, withPrice({ ...l, priceEach: each }, money(m)))}
+                        description={
+                          each && l.totalMinor != null
+                            ? t('form.priceTotalIs', { amount: formatMoney(l.totalMinor, cur) })
+                            : undefined
+                        }
+                        inputWrapperOrder={['input', 'description', 'error']}
+                      />
+                      {counted && (
+                        <SegmentedControl
+                          size="xs"
+                          aria-label={t('form.priceIs')}
+                          value={each ? 'each' : 'total'}
+                          data={[
+                            { value: 'total', label: t('form.priceModeTotal') },
+                            { value: 'each', label: t('form.priceModeEach') },
+                          ]}
+                          onChange={(v) => setLine(l.key, withPriceEach(l, v === 'each'))}
+                        />
+                      )}
+                    </Stack>
+                  );
+                })()}
                 {!(isSale && l.kind === 'item') && (
                   <ActionIcon
                     variant="subtle"
