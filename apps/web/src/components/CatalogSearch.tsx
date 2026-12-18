@@ -127,7 +127,8 @@ export function CatalogSearch({
         {hits?.map((h) => (
           <Paper key={h.id} withBorder p="sm" radius="md">
             <Group justify="space-between" wrap="nowrap" align="flex-start">
-              <Stack gap={2}>
+              {/* minWidth 0 lets a long name wrap instead of squeezing the button off the card. */}
+              <Stack gap={2} align="flex-start" style={{ flex: 1, minWidth: 0 }}>
                 <Text size="sm" fw={500}>
                   {h.name}
                 </Text>
@@ -146,17 +147,21 @@ export function CatalogSearch({
                     {h.credit}
                   </Text>
                 )}
-              </Stack>
-              <Group gap="xs" wrap="nowrap">
                 {h.localProductId && (
-                  <Badge size="sm" variant="light">
+                  <Badge size="sm" variant="light" mt={4}>
                     {t('catalog.inYours')}
                   </Badge>
                 )}
-                <Button size="xs" variant="light" loading={using === h.id} onClick={() => use(h)}>
-                  {t('catalog.use')}
-                </Button>
-              </Group>
+              </Stack>
+              <Button
+                size="xs"
+                variant="light"
+                style={{ flexShrink: 0 }}
+                loading={using === h.id}
+                onClick={() => use(h)}
+              >
+                {t('catalog.use')}
+              </Button>
             </Group>
           </Paper>
         ))}
