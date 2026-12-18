@@ -105,6 +105,7 @@ describe("Claude's drafts never create catalog products (rule 11, Codex review #
     expect(listProducts(w.db, w.collectionId)).toHaveLength(1);
   });
 
+  // Makes 500 items before refusing: over 5 s when other tests run at the same time (2026-12-18).
   it('refuses one that would make more than 500 items, before making any (pre-beta review 2026-12-10)', () => {
     const w = world();
     const many = { ...receipt, lines: Array.from({ length: 6 }, (_, i) => ({ name: `Car ${i}`, quantity: 100 })) };
@@ -118,5 +119,5 @@ describe("Claude's drafts never create catalog products (rule 11, Codex review #
     expect(listOrderSummaries(w.db, w.collectionId, {})).toHaveLength(0);
     const fine = { ...receipt, lines: Array.from({ length: 5 }, (_, i) => ({ name: `Car ${i}`, quantity: 100 })) };
     expect(createDraftOrder(w.db, w.ctx, fine).itemIds).toHaveLength(500);
-  });
+  }, 30_000);
 });
