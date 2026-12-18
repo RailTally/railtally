@@ -1,4 +1,4 @@
-import { auditLog } from '@railtally/db/schema';
+import { auditLog, payments } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -137,5 +137,23 @@ describe('payment amounts', () => {
     expect(
       addPayment(t.db, t.ctx, o.id, { kind: 'deposit', paidOn: '2026-03-01', amountMinor: 1 }).payments,
     ).toHaveLength(1);
+  });
+
+  it('keeps matching a repeat of a payment recorded before request keys were kept, after an edit', () => {
+    const t = setup();
+    const order = createOrder(t.db, t.ctx, { orderedOn: '2026-03-01', currency: 'USD', status: 'open', lines: [] });
+    const first = {
+      kind: 'deposit' as const,
+      paidOn: '2026-03-01',
+      amountMinor: 1000,
+      requestId: '01937000-0000-7000-8000-000000000002',
+    };
+    const id = addPayment(t.db, t.ctx, order.id, first).payments[0]?.id ?? '';
+    // As recorded before migration 0028: a request id, no request key.
+    t.db.update(payments).set({ requestKey: null }).where(eq(payments.id, id)).run();
+    updatePayment(t.db, t.ctx, order.id, id, { amountMinor: 1200, paidOn: '2026-03-03' });
+    expect(addPayment(t.db, t.ctx, order.id, first).payments).toHaveLength(1);
+    // The corrected values with that id are another request, still refused.
+    expect(() => addPayment(t.db, t.ctx, order.id, { ...first, amountMinor: 1200, paidOn: '2026-03-03' })).toThrow();
   });
 });

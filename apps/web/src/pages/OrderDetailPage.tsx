@@ -649,6 +649,13 @@ function PaymentReceipt({ collectionId, orderId, linkId }: { collectionId: strin
  * item change; the amount stays as recorded (remove and re-add to correct it). On an order with
  * more than one line, a payment can be for one item (a preorder's deposit) or the whole order.
  */
+/** The fields of `next` that differ from the payment as it was when the dialog opened. */
+export function changedFrom(payment: Payment, next: Partial<Payment>): Partial<Payment> {
+  return Object.fromEntries(
+    Object.entries(next).filter(([k, v]) => payment[k as keyof Payment] !== v),
+  ) as Partial<Payment>;
+}
+
 export function PaymentModal({
   opened,
   order,
@@ -762,14 +769,16 @@ export function PaymentModal({
             method: 'PATCH',
             body: {
               // Only what was changed here, so a save from a dialog opened earlier doesn't put back
-              // a date or amount someone corrected meanwhile (Codex review of the payment edit).
-              ...(paidOn !== payment.paidOn ? { paidOn } : {}),
-              ...(amount.amountMinor !== payment.amountMinor ? { amountMinor: amount.amountMinor } : {}),
-              reference: reference.trim() || null,
-              receiptLinkId,
-              method: method.trim() || null,
-              note: note.trim() || null,
-              orderLineId: lineId,
+              // anything someone corrected meanwhile (Codex reviews of the payment edit).
+              ...changedFrom(payment, {
+                paidOn,
+                amountMinor: amount.amountMinor,
+                reference: reference.trim() || null,
+                receiptLinkId,
+                method: method.trim() || null,
+                note: note.trim() || null,
+                orderLineId: lineId,
+              }),
             },
           },
         );
@@ -860,18 +869,18 @@ export function PaymentModal({
               description={kind === 'refund' ? t('payment.refundHint') : undefined}
             />
           )}
-          {
-            <Group grow align="flex-start">
-              <DayInput label={t('payment.date')} value={paidOn} onChange={setPaidOn} />
-              <MoneyInput
-                key={amountBox}
-                label={t('payment.amount')}
-                currency={order.currency}
-                value={amount}
-                onChange={setAmount}
-              />
-            </Group>
-          }
+          <Group grow align="flex-start">
+            <DayInput label={t('payment.date')} value={paidOn} onChange={setPaidOn} />
+            <MoneyInput
+              key={amountBox}
+              label={t('payment.amount')}
+              // A payment in another currency is edited in its own (Codex adversarial and
+              // Antigravity reviews of 24178a5).
+              currency={payment?.currency ?? order.currency}
+              value={amount}
+              onChange={setAmount}
+            />
+          </Group>
           {order.lines.length > 1 && (
             <Select
               label={t('payment.for')}

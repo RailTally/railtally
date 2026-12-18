@@ -546,8 +546,11 @@ export const PreorderHistoryInput = z.strictObject({
   addDepositToPrice: z.boolean().optional(),
 });
 
-/** Audit target type marking a balance payment addPreorderHistory recorded itself. */
-const MADE_UP_BALANCE = 'preorder_history_balance';
+/**
+ * Audit target type marking a balance payment addPreorderHistory recorded itself ('create'). A
+ * 'delete' entry means the person changed its amount since: it is theirs, no longer made up.
+ */
+export const MADE_UP_BALANCE = 'preorder_history_balance';
 
 const BOUGHT = new Set(['owned', 'sold', 'traded', 'given_away', 'lost', 'disposed']);
 
@@ -635,14 +638,14 @@ export function addPreorderHistory(db: Db, ctx: Context, itemId: string, input: 
   // Balance payments this made up for an earlier item on the same order (marked in the audit log,
   // never ones the person entered): worked out again with this deposit, so money isn't counted
   // twice when a second item's deposit comes in (Codex review of 28ba957).
-  const madeUp = new Set(
-    db
-      .select({ id: auditLog.targetId })
-      .from(auditLog)
-      .where(and(eq(auditLog.collectionId, ctx.collectionId), eq(auditLog.targetType, MADE_UP_BALANCE)))
-      .all()
-      .map((r) => r.id),
-  );
+  const marks = db
+    .select({ id: auditLog.targetId, action: auditLog.action })
+    .from(auditLog)
+    .where(and(eq(auditLog.collectionId, ctx.collectionId), eq(auditLog.targetType, MADE_UP_BALANCE)))
+    .all();
+  // Less those whose amount the person changed since (updatePayment): theirs now.
+  const released = new Set(marks.filter((m) => m.action === 'delete').map((m) => m.id));
+  const madeUp = new Set(marks.filter((m) => m.action === 'create' && !released.has(m.id)).map((m) => m.id));
   const earlier = billing.payments.filter((p) => p.kind === 'balance' && madeUp.has(p.id));
 
   return db.transaction((tx) => {

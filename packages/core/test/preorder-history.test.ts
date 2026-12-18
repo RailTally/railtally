@@ -135,6 +135,22 @@ describe('adding a preorder to an item already bought', () => {
     expect(res.balanceDueMinor).toBe(0);
   });
 
+  it('leaves a made-up balance alone once the person changed its amount (Antigravity review of 24178a5)', () => {
+    const { db, ctx, loco, caboose, billing } = bought();
+    const first = addPreorderHistory(db, ctx, loco.id, {
+      preorder: { kind: 'new', orderNumber: '558184', orderedOn: '2025-03-02' },
+      deposit: { amountMinor: 2700 },
+    });
+    const made = first.payments.find((p) => p.kind === 'balance');
+    // What they actually paid, as the shop's receipt says (the order stays paid off).
+    updatePayment(db, ctx, billing.id, made?.id ?? '', { amountMinor: 28394 });
+    const res = addPreorderHistory(db, ctx, caboose.id, {
+      preorder: { kind: 'new', orderNumber: '558190', orderedOn: '2025-03-05' },
+      deposit: { amountMinor: 500 },
+    });
+    expect(res.payments.find((p) => p.id === made?.id)?.amountMinor).toBe(28394);
+  });
+
   it('works the made-up balance out again right when the order has a refund', () => {
     const { db, ctx, loco, caboose, billing } = bought();
     addPreorderHistory(db, ctx, loco.id, {

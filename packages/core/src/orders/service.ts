@@ -22,6 +22,7 @@
 import type { Db } from '@railtally/db';
 import {
   attachmentLinks,
+  auditLog,
   collections,
   items,
   modifications,
@@ -53,7 +54,7 @@ import { getProduct } from '../products/service.ts';
 import { reindexItems } from '../search.ts';
 import { dropOrderLineTrack, recordTrackMovement, syncOrderTrack } from '../track/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
-import { billItems } from './billing.ts';
+import { billItems, MADE_UP_BALANCE } from './billing.ts';
 import { convertMinor, itemCost, lotCostOfPieces, minorDigits, packCostAtSale } from './cost.ts';
 import { lineRefunds, orderRefunds } from './refunds.ts';
 
@@ -1377,13 +1378,19 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
     if (recorded) {
       // The same id for another payment is a mistake, never a quiet "saved". Payments recorded
       // before request keys were kept are compared on what never changes: kind, date, amount.
-      const same =
-        recorded.requestKey !== null
-          ? recorded.requestKey === requestKey
-          : recorded.kind === data.kind &&
-            recorded.paidOn === data.paidOn &&
-            recorded.amountMinor === data.amountMinor &&
-            (data.currency === undefined || recorded.currency === data.currency);
+      // A legacy one whose date or amount was edited later keeps what it had (updatePayment).
+      const legacy: [string, string, string, number, string] | null =
+        recorded.requestKey?.startsWith('["legacy",') === true
+          ? (JSON.parse(recorded.requestKey) as [string, string, string, number, string])
+          : recorded.requestKey === null
+            ? ['legacy', recorded.kind, recorded.paidOn, recorded.amountMinor, recorded.currency]
+            : null;
+      const same = legacy
+        ? legacy[1] === data.kind &&
+          legacy[2] === data.paidOn &&
+          legacy[3] === data.amountMinor &&
+          (data.currency === undefined || legacy[4] === data.currency)
+        : recorded.requestKey === requestKey;
       if (!same) throw new CoreError('validation_failed', msg('orders.paymentRequestReused'));
       return getOrder(db, ctx.collectionId, orderId);
     }
@@ -1432,8 +1439,46 @@ export function updatePayment(db: Db, ctx: Context, orderId: string, paymentId: 
   if (!before) throw new CoreError('not_found', msg('orders.suchPaymentOrder'));
   checkReceiptLink(db, orderId, data.receiptLinkId);
   checkPaymentLine(db, orderId, data.orderLineId);
+  const amountChanged = data.amountMinor !== undefined && data.amountMinor !== before.amountMinor;
+  const dateChanged = data.paidOn !== undefined && data.paidOn !== before.paidOn;
+  // A payment recorded before request keys were kept is matched on its date and amount: keep
+  // those as first recorded, so a repeat of its first request is still the same payment
+  // (Codex adversarial and Antigravity reviews of 24178a5).
+  const legacyKey =
+    before.requestId !== null && before.requestKey === null && (amountChanged || dateChanged)
+      ? JSON.stringify(['legacy', before.kind, before.paidOn, before.amountMinor, before.currency])
+      : undefined;
   db.transaction((tx) => {
-    tx.update(payments).set(data).where(eq(payments.id, paymentId)).run();
+    tx.update(payments)
+      .set({ ...data, ...(legacyKey ? { requestKey: legacyKey } : {}) })
+      .where(eq(payments.id, paymentId))
+      .run();
+    // A balance payment addPreorderHistory made up is the person's own once they change its
+    // amount: a later preorder added to the order no longer resets or deletes it (Antigravity
+    // review of 24178a5).
+    if (amountChanged) {
+      const madeUp = tx
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(
+          and(
+            eq(auditLog.collectionId, ctx.collectionId),
+            eq(auditLog.targetType, MADE_UP_BALANCE),
+            eq(auditLog.targetId, paymentId),
+          ),
+        )
+        .all();
+      if (madeUp.length > 0) {
+        writeAudit(tx as unknown as Db, {
+          collectionId: ctx.collectionId,
+          actor: ctx.actor,
+          action: 'delete',
+          targetType: MADE_UP_BALANCE,
+          targetId: paymentId,
+          changes: { amountMinor: [before.amountMinor, data.amountMinor] },
+        });
+      }
+    }
     const changes: Record<string, [unknown, unknown]> = {};
     for (const [k, v] of Object.entries(data)) {
       if (before[k as keyof typeof before] !== v) changes[`payment.${k}`] = [before[k as keyof typeof before], v];
