@@ -60,8 +60,13 @@ describe('setup page script', () => {
     expect($('username-hint').hidden).toBe(true);
   });
 
-  it('hides the community catalog choices on a demo install (R6)', async () => {
+  it('hides the online lookup choices on a demo install (R6)', async () => {
     await run({ '/api/auth/status': { ok: true, body: setupStatus({ demo: { enabled: true, sandbox: null } }) } });
-    expect($('catalog').hidden).toBe(true);
+    expect($('online').hidden).toBe(true);
+  });
+
+  it('shows the online lookup choices on a normal install', async () => {
+    await run({ '/api/auth/status': { ok: true, body: setupStatus() } });
+    expect($('online').hidden).toBe(false);
   });
 });

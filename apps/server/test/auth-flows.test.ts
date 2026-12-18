@@ -98,6 +98,44 @@ describe('first-run setup with a local password', () => {
     expect((await testApp().app.request('/api/setup', json(setupBody({ catalogLookup: 'yes' })))).status).toBe(400);
   });
 
+  it('turns Wikidata lookups and the release check on only when ticked at setup', async () => {
+    const page = await (await testApp().app.request('/setup')).text();
+    expect(page).toContain('<input type="checkbox" name="wikidataLookup" value="1">');
+    expect(page).toContain('<input type="checkbox" name="updateCheck" value="1">');
+
+    const forced: unknown[] = [];
+    const updates = {
+      tick: async (options?: { force?: boolean }) => {
+        forced.push(options);
+      },
+      status: () => ({ enabled: false, current: '0.0.0-test', latest: null, checkedAt: null, checking: false }),
+    };
+    const both = testApp({}, { updates });
+    expect(
+      (await both.app.request('/api/setup', json(setupBody({ wikidataLookup: true, updateCheck: true })))).status,
+    ).toBe(201);
+    expect(getInstallSetting(both.db, 'lookup.online')).toBe(true);
+    expect(getInstallSetting(both.db, 'update.check')).toBe(true);
+    // Asks GitHub right away rather than within the hour.
+    expect(forced).toEqual([{ force: true }]);
+    // The catalog stays off: each switch is its own choice.
+    expect(getInstallSetting(both.db, 'catalog.lookup')).toBe(false);
+
+    const wikidataOnly = testApp({}, { updates });
+    await wikidataOnly.app.request('/api/setup', json(setupBody({ wikidataLookup: true })));
+    expect(getInstallSetting(wikidataOnly.db, 'lookup.online')).toBe(true);
+    expect(getInstallSetting(wikidataOnly.db, 'update.check')).toBe(false);
+    expect(forced).toHaveLength(1);
+
+    const none = testApp();
+    await none.app.request('/api/setup', json(setupBody()));
+    expect(getInstallSetting(none.db, 'lookup.online')).toBe(false);
+    expect(getInstallSetting(none.db, 'update.check')).toBe(false);
+
+    expect((await testApp().app.request('/api/setup', json(setupBody({ updateCheck: 'yes' })))).status).toBe(400);
+    expect((await testApp().app.request('/api/setup', json(setupBody({ wikidataLookup: 1 })))).status).toBe(400);
+  });
+
   it('saves the catalog choices with the account: if one fails, setup can be tried again', async () => {
     const { app, db } = testApp();
     // Fail the second catalog write only (Codex adversarial review of 1e7c1ae).

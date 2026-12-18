@@ -107,13 +107,17 @@ export const SETUP_PAGE = `<!doctype html>
     </div>
   </fieldset>
 
-  <fieldset class="box" id="catalog">
-    <legend><strong>${h('catalog')}</strong></legend>
-    <p class="muted">${h('catalogHint')}</p>
+  <fieldset class="box" id="online">
+    <legend><strong>${h('online')}</strong></legend>
+    <p class="muted">${h('onlineHint')}</p>
+    <label class="check"><input type="checkbox" name="wikidataLookup" value="1"> ${h('wikidataLookup')}</label>
+    <p class="muted indent">${h('wikidataLookupHint')}</p>
     <label class="check"><input type="checkbox" name="catalogLookup" value="1"> ${h('catalogLookup')}</label>
     <p class="muted indent">${h('catalogLookupHint')}</p>
     <label class="check indent"><input type="checkbox" name="catalogSubmit" value="1" disabled> ${h('catalogSubmit')}</label>
     <p class="muted indent">${h('catalogSubmitHint')}</p>
+    <label class="check"><input type="checkbox" name="updateCheck" value="1"> ${h('updateCheck')}</label>
+    <p class="muted indent">${h('updateCheckHint')}</p>
   </fieldset>
 
   <p id="error" class="error" hidden></p>
@@ -245,8 +249,8 @@ export const SETUP_PAGE = `<!doctype html>
   const langRegion = ((navigator.language || '').split(/[-_]/)[1] || '').toUpperCase();
   form.elements.units.value = ['US', 'LR', 'MM'].includes(langRegion) ? 'imperial' : 'metric';
 
-  // The demo never uses the community catalog: the server ignores these (Antigravity review R6).
-  if (status.demo && status.demo.enabled) $('catalog').hidden = true;
+  // The demo keeps its own online settings: the server ignores these (Antigravity review R6).
+  if (status.demo && status.demo.enabled) $('online').hidden = true;
 
   // Sending needs lookups on (as in Settings → Admin): greyed out and unticked until then.
   const catalogBoxes = () => {
@@ -268,7 +272,8 @@ export const SETUP_PAGE = `<!doctype html>
     }
     const catalogLookup = form.elements.catalogLookup.checked;
     const body = { method, collectionName: data.collectionName, baseCurrency: data.baseCurrency.toUpperCase(), units: data.units, regions,
-      catalogLookup, catalogSubmit: catalogLookup && form.elements.catalogSubmit.checked };
+      catalogLookup, catalogSubmit: catalogLookup && form.elements.catalogSubmit.checked,
+      wikidataLookup: form.elements.wikidataLookup.checked, updateCheck: form.elements.updateCheck.checked };
     if (data.setupToken && data.setupToken.trim()) body.setupToken = data.setupToken.trim();
     if (data.displayName) body.displayName = data.displayName;
     if (method === 'local') { body.username = data.username; body.password = data.password; }

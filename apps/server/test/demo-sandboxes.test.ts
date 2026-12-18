@@ -271,7 +271,7 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
   });
 
   it('first-run setup works with a visitor cookie, and only with the token (Codex adversarial review of 1fff24c)', async () => {
-    const { app, start } = demoApp();
+    const { app, db, start } = demoApp();
     const cookie = cookieHeader(cookiesFrom(await start()));
     const setup = (setupToken?: string) =>
       app.request(
@@ -284,6 +284,10 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
             password: 'a long enough password',
             collectionName: 'Trains',
             baseCurrency: 'USD',
+            // The demo keeps its own online settings, whatever is ticked.
+            catalogLookup: true,
+            wikidataLookup: true,
+            updateCheck: true,
           },
           { ...ORIGIN, cookie },
         ),
@@ -297,6 +301,9 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     );
     expect(big.status).toBe(413);
     expect((await setup(SETUP_TOKEN)).status).toBe(201);
+    expect(getInstallSetting(db, 'catalog.lookup')).toBe(false);
+    expect(getInstallSetting(db, 'lookup.online')).toBe(false);
+    expect(getInstallSetting(db, 'update.check')).toBe(false);
     expect((await setup(SETUP_TOKEN)).status).toBe(409);
   });
 

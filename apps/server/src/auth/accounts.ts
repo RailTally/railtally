@@ -109,6 +109,10 @@ export interface InitialSetup {
    * on; sending only with lookups. Saved with the account, so setup never ends half-chosen.
    */
   catalog?: { lookup: boolean; submit: boolean };
+  /** Road name lookups on Wikidata ticked at setup (lookup.online). Only turns it on. */
+  wikidataLookup?: boolean;
+  /** Checking GitHub for new releases ticked at setup (update.check). Only turns it on. */
+  updateCheck?: boolean;
 }
 
 /**
@@ -146,6 +150,8 @@ export function createInitialSetup(db: Db, input: InitialSetup) {
       setInstallSetting(tx as unknown as Db, 'catalog.lookup', true);
       if (input.catalog.submit) setInstallSetting(tx as unknown as Db, 'catalog.submit', true);
     }
+    if (input.wikidataLookup) setInstallSetting(tx as unknown as Db, 'lookup.online', true);
+    if (input.updateCheck) setInstallSetting(tx as unknown as Db, 'update.check', true);
     return { user: toAuthUser(user), collection: { id: collection.id, name: collection.name } };
   });
 }

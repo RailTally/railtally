@@ -145,6 +145,8 @@ export interface AuthDeps {
   onCollectionCreated?: (db: Db, collectionId: string) => void;
   /** Demo install only (RAILTALLY_DEMO): visitor sandboxes. */
   demo?: Demo | null;
+  /** Called when setup turned the release check on, so it asks now rather than within the hour. */
+  onUpdateCheckOn?: () => void;
 }
 
 export type AuthEnv = {
@@ -211,6 +213,10 @@ const SetupBody = z.object({
    */
   catalogLookup: z.boolean().optional(),
   catalogSubmit: z.boolean().optional(),
+  /** Opt in to road name lookups on Wikidata at setup (lookup.online; off unless ticked). */
+  wikidataLookup: z.boolean().optional(),
+  /** Opt in to checking GitHub for new releases at setup (update.check; off unless ticked). */
+  updateCheck: z.boolean().optional(),
 });
 
 /** A single sign-on round trip in progress: which provider, and whether it links to an account. */
@@ -571,7 +577,13 @@ export function createAuth(deps: AuthDeps) {
         // Saved with the account, so a setup can't end with no password and no way in.
         openWithoutSignIn,
         // The demo keeps its own settings.
-        ...(deps.demo ? {} : { catalog: { lookup: body.catalogLookup === true, submit: body.catalogSubmit === true } }),
+        ...(deps.demo
+          ? {}
+          : {
+              catalog: { lookup: body.catalogLookup === true, submit: body.catalogSubmit === true },
+              wikidataLookup: body.wikidataLookup === true,
+              updateCheck: body.updateCheck === true,
+            }),
       });
     } catch (err) {
       if (err instanceof SetupAlreadyDoneError) return c.json({ error: 'setup_already_done' }, 409);
@@ -579,6 +591,7 @@ export function createAuth(deps: AuthDeps) {
     }
     deps.setup.token = null;
     deps.setup.windowEndsAt = null;
+    if (!deps.demo && body.updateCheck === true) deps.onUpdateCheckOn?.();
     deleteCookie(c, PENDING, cookieOpts);
     if (!openWithoutSignIn && identity && (identity.provider === 'local' || identity.provider === 'oidc'))
       startSession(c, db, result.user, identity.provider);

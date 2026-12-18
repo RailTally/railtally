@@ -23,4 +23,11 @@ describe('setup page', () => {
     expect(SETUP_PAGE).toContain('<input type="checkbox" name="catalogSubmit" value="1" disabled>');
     expect(SETUP_PAGE).toContain('Allow sending products to the community catalog');
   });
+
+  it('offers Wikidata lookups and the release check unticked, in the online lookups box', () => {
+    const box = SETUP_PAGE.split('<fieldset class="box" id="online">')[1]?.split('</fieldset>')[0] ?? '';
+    expect(box).toContain('<input type="checkbox" name="wikidataLookup" value="1"> Look up road names on Wikidata');
+    expect(box).toContain('<input type="checkbox" name="updateCheck" value="1"> Check for new RailTally releases');
+    expect(box).toContain('name="catalogLookup"');
+  });
 });

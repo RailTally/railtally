@@ -217,6 +217,8 @@ export function createApp(deps: AppDeps) {
     limiter: deps.limiter,
     onCollectionCreated: deps.onCollectionCreated,
     demo: deps.demo ?? null,
+    // In the background; the answer is cached (as when an admin turns it on in Settings).
+    onUpdateCheckOn: () => void deps.updates?.tick({ force: true }),
   });
   app.use('*', auth.identify);
   // Nobody signed in: requests carry at most a small JSON body (sign-in, setup, accepting an
