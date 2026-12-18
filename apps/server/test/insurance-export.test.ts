@@ -151,6 +151,38 @@ describe('insurance export', () => {
     expect(Object.keys(zip).some((n) => /^receipts\/orders\/2026-05-02 #B-7\/01 lumber\.jpg$/.test(n))).toBe(true);
   });
 
+  it("keeps two orders' receipts apart in the ZIP when the orders share a date and no order number", async () => {
+    const t = await running();
+    expect((await t.call('PATCH', '/settings', { 'spend_tracking.enabled': true })).status).toBe(200);
+    const benchwork = await body(t.call('POST', '/reference/expense_category', { name: 'Benchwork' }));
+    const scan = (background: string) =>
+      sharp({ create: { width: 40, height: 60, channels: 3, background } })
+        .jpeg()
+        .toBuffer();
+    for (const [price, colour] of [
+      [5000, '#ffffff'],
+      [7000, '#000000'],
+    ] as const) {
+      const order = await body(
+        t.call('POST', '/orders', {
+          orderedOn: '2026-06-01',
+          currency: 'USD',
+          totalMinor: price,
+          lines: [{ kind: 'expense', expenseCategoryId: benchwork.id, description: 'Lumber', unitPriceMinor: price }],
+        }),
+      );
+      await t.upload('order', order.id, new File([new Uint8Array(await scan(colour))], 'receipt.jpg'), 'invoice');
+    }
+    const zip = unzipSync(new Uint8Array(await (await t.call('GET', '/export/insurance.zip')).arrayBuffer()));
+    const receipts = Object.keys(zip)
+      .filter((n) => n.startsWith('receipts/orders/'))
+      .sort();
+    expect(receipts).toEqual([
+      'receipts/orders/2026-06-01 (2)/01 receipt.jpg',
+      'receipts/orders/2026-06-01/01 receipt.jpg',
+    ]);
+  });
+
   it('refuses a bad value choice', async () => {
     const t = await running();
     expect((await t.call('GET', '/export/insurance.csv?values=market')).status).toBe(400);

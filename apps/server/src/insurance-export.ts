@@ -711,8 +711,16 @@ export async function insuranceZip(ctx: ExportContext): Promise<Uint8Array<Array
     for (const [i, f] of r.photos.entries()) await put(`photos/${folderOf(r)}/${fileName(f, i)}`, f);
     for (const [i, f] of r.receipts.entries()) await put(`receipts/items/${folderOf(r)}/${fileName(f, i)}`, f);
   }
+  // Two orders can share a label (same day and shop, no order number: two hardware-store runs
+  // for benchwork), so a repeated folder name gets " (2)", " (3)"…; otherwise their receipts
+  // would land in one folder and same-named files would overwrite each other (Codex adversarial
+  // review of 8fbc115).
+  const usedFolders = new Set<string>();
   for (const o of report.orders) {
-    const folder = safeName(o.label || 'order', 70);
+    const name = safeName(o.label || 'order', 70);
+    let folder = name;
+    for (let n = 2; usedFolders.has(folder.toLowerCase()); n++) folder = `${name} (${n})`;
+    usedFolders.add(folder.toLowerCase());
     for (const [i, f] of o.files.entries()) await put(`receipts/orders/${folder}/${fileName(f, i)}`, f);
   }
   zip.end();

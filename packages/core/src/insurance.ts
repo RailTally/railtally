@@ -352,8 +352,20 @@ function otherCostRows(db: Db, collectionId: string, orders: Map<string, Insuran
   const orderIds = [...new Set(lines.map((l) => l.orderId))];
   const summaries = listOrderSummaries(db, collectionId, { ids: orderIds });
   // Every line of these orders, since shipping, tax and refunds are shared across all of them.
-  const allLines = db.select().from(orderLines).where(inArray(orderLines.orderId, orderIds)).all();
-  const allPays = db.select().from(payments).where(inArray(payments.orderId, orderIds)).all();
+  // Grouped by order once, so a long order history isn't searched again for every order (Codex
+  // adversarial review of 8fbc115).
+  const byOrder = <T extends { orderId: string }>(rows: T[]) => {
+    const m = new Map<string, T[]>();
+    for (const r of rows) {
+      const list = m.get(r.orderId);
+      if (list) list.push(r);
+      else m.set(r.orderId, [r]);
+    }
+    return m;
+  };
+  const ownLines = byOrder(lines);
+  const allLines = byOrder(db.select().from(orderLines).where(inArray(orderLines.orderId, orderIds)).all());
+  const allPays = byOrder(db.select().from(payments).where(inArray(payments.orderId, orderIds)).all());
   const catIds = [...new Set(lines.map((l) => l.expenseCategoryId).filter((x): x is string => x !== null))];
   const catNames = new Map(
     catIds.length
@@ -369,14 +381,8 @@ function otherCostRows(db: Db, collectionId: string, orders: Map<string, Insuran
     (a, b) => (a.orderedOn ?? '').localeCompare(b.orderedOn ?? '') || a.id.localeCompare(b.id),
   );
   for (const o of sorted) {
-    const own = lines.filter((l) => l.orderId === o.id);
-    const shares = purchaseLineShares(
-      db,
-      base,
-      o,
-      allLines.filter((l) => l.orderId === o.id),
-      allPays.filter((p) => p.orderId === o.id),
-    );
+    const own = ownLines.get(o.id) ?? [];
+    const shares = purchaseLineShares(db, base, o, allLines.get(o.id) ?? [], allPays.get(o.id) ?? []);
     if (shares === null) {
       out.leftOut += own.length;
       continue;
