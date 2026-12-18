@@ -126,19 +126,25 @@ export function FindSeriesModal({
                 {!link && here.sameNameAs && !here.copiedAs && (
                   <Text size="sm">
                     {t('find.sameName')}{' '}
-                    <Anchor component={Link} to={`/c/${collectionId}/series/${here.sameNameAs}`} onClick={onClose}>
+                    <Anchor
+                      component={Link}
+                      to={`/c/${collectionId}/series/${here.sameNameAs}`}
+                      aria-describedby={`${uid}-${s.id}`}
+                      onClick={onClose}
+                    >
                       {t('find.openYours')}
                     </Anchor>
                   </Text>
                 )}
               </Stack>
               {here.copiedAs ? (
-                <Stack gap={4} align="flex-end" style={{ flexShrink: 0 }}>
+                <Stack gap={4} align="flex-start" style={{ flexShrink: 0, maxWidth: '100%' }}>
                   <Badge variant="light">{t('find.youHaveIt')}</Badge>
                   <Anchor
                     size="sm"
                     component={Link}
                     to={`/c/${collectionId}/series/${here.copiedAs}`}
+                    aria-describedby={`${uid}-${s.id}`}
                     onClick={onClose}
                   >
                     {t('find.openYours')}
@@ -147,7 +153,7 @@ export function FindSeriesModal({
               ) : link ? (
                 <Button
                   size="xs"
-                  style={{ flexShrink: 0 }}
+                  style={{ flexShrink: 0, maxWidth: '100%' }}
                   aria-describedby={`${uid}-${s.id}`}
                   loading={busy === s.id}
                   onClick={() => act(s.id)}
@@ -158,7 +164,7 @@ export function FindSeriesModal({
                 !here.sameNameAs && (
                   <Button
                     size="xs"
-                    style={{ flexShrink: 0 }}
+                    style={{ flexShrink: 0, maxWidth: '100%' }}
                     aria-describedby={`${uid}-${s.id}`}
                     loading={busy === s.id}
                     onClick={() => act(s.id)}

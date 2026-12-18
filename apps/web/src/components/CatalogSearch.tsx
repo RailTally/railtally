@@ -159,7 +159,7 @@ export function CatalogSearch({
               <Button
                 size="xs"
                 variant="light"
-                style={{ flexShrink: 0 }}
+                style={{ flexShrink: 0, maxWidth: '100%' }}
                 aria-describedby={`${uid}-${h.id}`}
                 loading={using === h.id}
                 onClick={() => use(h)}
