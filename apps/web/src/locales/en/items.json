@@ -860,6 +860,7 @@
     "neverSent": "Never sent: what you paid, values, notes, photos, locations, members, serial numbers or shops.",
     "asSold": "What goes is the product as it was sold, not this item. Your changes to it (repaints, new numbers, weathering) stay here.",
     "deliveredDiffers": "This item arrived as {{delivered}}, but the product says {{product}}. If the product is wrong, fix it before sending.",
+    "roadOwnMark": "{{mark}} (the road name's own, which the catalog already has)",
     "sourceNote": "Where these facts come from (optional)",
     "sourceNoteHint": "For the reviewer, for example \"From the box\" or \"Manufacturer's 2026 catalog, page 12\".",
     "displayName": "Name the reviewer sees",

@@ -24,6 +24,7 @@ import {
   showDismissedAgain,
   suggestedCorrections,
   updateProduct,
+  updateReference,
   useCatalogProduct,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -49,6 +50,8 @@ function world() {
   const atlas = keyed('manufacturer', { name: 'Atlas' }, 'mfr:atlas');
   const backyard = keyed('manufacturer', { name: 'Backyard Works' }, null);
   const cn = keyed('road_name', { name: 'Canadian National', reportingMark: 'CN', kind: 'class1' }, 'road:cn');
+  // As the built-in list has it: the catalog has this road and its mark.
+  db.$client.prepare("update road_names set origin = 'seed' where id = ?").run(cn.id);
   const valley = keyed('road_name', { name: 'Willow Valley', reportingMark: 'WVLY', kind: 'class1' }, null);
   db.$client.prepare('update road_names set share_with_community = 0 where id = ?').run(valley.id);
   const ownRoad = keyed('road_name', { name: 'Pine Ridge Short Line', kind: 'class1' }, null);
@@ -323,6 +326,64 @@ describe('what is sent (the privacy filter)', () => {
     expect(second?.unlisted).toEqual([{ field: 'roadNameKey', text: 'Pine Ridge Short Line' }]);
     // Shared road, so its paint goes, as text (the catalog keeps paint as text).
     expect(second?.facts.paintScheme).toBe('Willow Valley stripes');
+  });
+
+  it('leaves a blank mark for the catalog to fill from its road list, and sends it when the catalog can’t know it (the maintainer, 2026-12-18)', () => {
+    const { db, ctx, collectionId, product, cn, valley } = world();
+    // A road the catalog has, as the built-in list has it: blank means the road's own mark.
+    const listed = product({ factoryRoadNameId: cn.id });
+    const first = buildCatalogSubmission(db, collectionId, { productIds: [listed.id] });
+    expect(first.batch.items[0]?.facts.reportingMark).toBeNull();
+    expect(first.roadMarks).toEqual({ [listed.id]: 'CN' });
+    expect(productFacts(db, collectionId, listed.id).roadOwnMark).toEqual({ mark: 'CN', catalogHasIt: true });
+
+    // A road the catalog doesn't have yet: its mark goes with the product.
+    const ic = createReference(db, ctx, 'road_name', { name: 'Gulf Coast Line', reportingMark: 'GCL', kind: 'class1' });
+    const unlisted = product({ factoryRoadNameId: ic.id });
+    const second = buildCatalogSubmission(db, collectionId, { productIds: [unlisted.id] });
+    expect(second.batch.items[0]?.facts.reportingMark).toBe('GCL');
+    expect(second.batch.items[0]?.unlisted).toEqual([{ field: 'roadNameKey', text: 'Gulf Coast Line' }]);
+    expect(second.roadMarks).toEqual({});
+    // The record of what was sent has it too, so a rejected send can go again once the road's
+    // mark is put right (Codex review of 1a4bac3).
+    expect(second.sent[unlisted.id]?.reportingMark).toBe('GCL');
+    const turnedDown = product({ factoryRoadNameId: ic.id, catalogNumber: '7' });
+    markSentToCatalog(db, ctx, buildCatalogSubmission(db, collectionId, { productIds: [turnedDown.id] }), {
+      p1: 's-gcl',
+    });
+    db.update(products).set({ catalogSendState: 'rejected' }).where(eq(products.id, turnedDown.id)).run();
+    const codes = () => canSendToCatalog(db, collectionId, turnedDown.id).problems.map((x) => x.code);
+    expect(codes()).toEqual(['rejected_unchanged']);
+    updateReference(db, ctx, 'road_name', ic.id, { reportingMark: 'GCLX', version: ic.version });
+    expect(codes()).toEqual([]);
+
+    // A road made here and linked to the catalog later keeps its own mark, which may differ: sent.
+    db.$client.prepare('update road_names set global_key = ? where id = ?').run('road:gcl', ic.id);
+    expect(
+      buildCatalogSubmission(db, collectionId, { productIds: [unlisted.id] }).batch.items[0]?.facts.reportingMark,
+    ).toBe('GCLX');
+
+    // A mark typed on the product always goes as typed.
+    const lettered = product({ factoryRoadNameId: cn.id, factoryReportingMark: 'GATX' });
+    expect(
+      buildCatalogSubmission(db, collectionId, { productIds: [lettered.id] }).batch.items[0]?.facts.reportingMark,
+    ).toBe('GATX');
+
+    // A private road's mark never goes, nor shows as the road's own.
+    const secret = product({ factoryRoadNameId: valley.id });
+    const hidden = buildCatalogSubmission(db, collectionId, { productIds: [secret.id] });
+    expect(hidden.batch.items[0]?.facts.reportingMark).toBeNull();
+    expect(hidden.roadMarks).toEqual({});
+    expect(JSON.stringify(hidden.batch)).not.toMatch(/WVLY/);
+
+    // A listed road edited here may carry a mark the catalog's list lacks: sent too.
+    updateReference(db, ctx, 'road_name', cn.id, { aliases: ['Canadian National Railway'], version: cn.version });
+    const edited = buildCatalogSubmission(db, collectionId, { productIds: [listed.id] });
+    expect(edited.batch.items[0]?.facts.reportingMark).toBe('CN');
+    expect(edited.roadMarks).toEqual({});
+    // The product's own facts never take the road's mark, so editing a road can't make a copy of a
+    // catalog product look changed (reviews of f734df0).
+    expect(productFacts(db, collectionId, listed.id).facts.reportingMark).toBeNull();
   });
 
   it('sends a release by quarter as its year, which the catalog takes (never claiming more)', () => {

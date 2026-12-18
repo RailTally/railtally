@@ -45,6 +45,7 @@ const PREVIEW = {
   items: [{ ref: 'p1', facts: { name: 'Covered hopper', catalogNumber: '50005840', roadNameKey: null } }],
   refs: { p1: 'p1' },
   withheld: { p1: ['roadNameKey'] },
+  roadMarks: {},
 };
 
 /** Stands in for the item page's own product and item queries, so a test can see them refetch. */
@@ -166,6 +167,21 @@ describe('the community catalog card', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Send to the community catalog' }));
     expect(await screen.findByText(/Run 3 · \$32\.95/)).toBeTruthy();
+  });
+
+  it('shows a blank mark as the road name’s own, which the catalog fills in (2026-12-18)', async () => {
+    const preview = {
+      ...PREVIEW,
+      items: [{ ref: 'p1', facts: { name: 'Covered hopper', roadNameKey: 'road:icg', reportingMark: null } }],
+      withheld: {},
+      roadMarks: { p1: 'ICG' },
+    };
+    const fetch = render(CARD, () => json(CARD));
+    fetch.mockImplementation((url: string) =>
+      url.endsWith('/catalog/preview') ? json(preview) : url.endsWith('/catalog') ? json(CARD) : json({ items: [] }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to the community catalog' }));
+    expect(await screen.findByText(/ICG \(the road name's own, which the catalog already has\)/)).toBeTruthy();
   });
 
   it('offers a fact the catalog has differently, and sends Apply', async () => {

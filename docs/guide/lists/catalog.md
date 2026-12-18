@@ -92,6 +92,8 @@ Don't want to send a product? Press **Don't send** and the card stops asking. **
 
 What goes is the product **as it was sold**: category, maker, product line, product number, name, scale, the factory road name, number, reporting mark and paint, car type, model, track system, release, list price (MSRP), pieces per pack, kit, other details, and the product's UPC, EAN and JAN barcodes and manufacturer's numbers.
 
+If you leave the reporting mark blank, it means the road name's own mark. The catalog already knows the marks of RailTally's road names, so the Send window shows it as the road name's own instead of sending it. For a road name you added or edited yourself, its mark is sent with the product.
+
 **Never sent:** what you paid, values, the product's description, notes, photos, locations, members, serial numbers, shops and private sellers, a shop's own codes (or a barcode noted with the shop it came from), box barcodes you haven't confirmed with **This barcode is right**, or anything about your own item. Your repaints, new numbers and weathering stay in your RailTally.
 
 A road name you keep private is left blank, with its reporting mark and paint scheme. A road name you add as **Fictional / freelanced** is kept private. A product whose name mentions a private road name can't be sent.

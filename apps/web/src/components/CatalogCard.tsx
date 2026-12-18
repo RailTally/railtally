@@ -61,6 +61,8 @@ interface Preview {
   }[];
   refs: Record<string, string>;
   withheld: Record<string, string[]>;
+  /** A blank mark the catalog fills in with the road name's own, per product id. */
+  roadMarks: Record<string, string>;
 }
 
 const KEY_KINDS: Record<string, string> = {
@@ -577,6 +579,7 @@ function SendModal({
   // List entries the catalog doesn't have yet (a new maker): suggested for a reviewer to add.
   const suggested = mine?.unlisted ?? [];
   const withheld = preview.data?.withheld[product.id] ?? [];
+  const roadMark = preview.data?.roadMarks[product.id] ?? null;
   const others = (preview.data?.items.length ?? 1) - 1;
 
   return (
@@ -610,6 +613,14 @@ function SendModal({
                     {valueText(k, v)}
                   </Text>
                 ))}
+              {roadMark && (
+                <Text size="sm">
+                  <Text span c="dimmed">
+                    {t('catalogCard.fields.reportingMark')}:
+                  </Text>{' '}
+                  {t('catalogCard.roadOwnMark', { mark: roadMark })}
+                </Text>
+              )}
             </Stack>
             {suggested.length > 0 && (
               <Text size="sm">
