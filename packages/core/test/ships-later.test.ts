@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   addPayment,
   allocateExtras,
+  billItems,
   createItem,
   createOrder,
   getOrder,
@@ -168,5 +169,43 @@ describe('a whole-order payment on an order with lines that ship later', () => {
     // The box cars owe 3617 + 3616; the other 2767 goes on the locomotive.
     expect(res.lines.map((l) => l.balanceDueMinor)).toEqual([0, 0, 18000 - 2767]);
     expect(res.lines.find((l) => l.itemId === loco.id)?.paidMinor).toBe(2767);
+  });
+});
+
+describe('a preorder with no order yet, billed on an order with items in stock', () => {
+  it('ships with that order: it takes its share of the shipping (Codex adversarial review of 10468b1)', () => {
+    const { db, ctx } = setup();
+    const car = createItem(db, ctx, { category: 'rolling_stock' });
+    const loco = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-12-10',
+      currency: 'USD',
+      subtotalMinor: 3000,
+      shippingMinor: 1000,
+      totalMinor: 4000,
+      lines: [{ kind: 'item', itemId: car.id, unitPriceMinor: 3000 }],
+    });
+    const billed = billItems(db, ctx, {
+      items: [{ itemId: loco.id, priceMinor: 18000 }],
+      target: { kind: 'existing', orderId: order.id },
+    });
+    const line = billed.lines.find((l) => l.itemId === loco.id);
+    expect(line).toMatchObject({ shipsLater: false, allocShippingMinor: 500 });
+  });
+});
+
+describe('a preorder billed on the order it is on', () => {
+  it('ships now when shipping is charged for it, and keeps shipping later when none is', () => {
+    const { db, ctx, order, loco } = mixedOrder();
+    let billed = billItems(db, ctx, { items: [{ itemId: loco.id }], target: { kind: 'same' } });
+    expect(billed.lines.find((l) => l.itemId === loco.id)).toMatchObject({ shipsLater: true, allocShippingMinor: 0 });
+    billed = billItems(db, ctx, { items: [{ itemId: loco.id }], target: { kind: 'same', shippingMinor: 1500 } });
+    // 12.33 + 15.00 now spread over all three lines (Antigravity review of 10468b1).
+    expect(billed.id).toBe(order.id);
+    expect(billed.lines.map((l) => [l.shipsLater, l.allocShippingMinor])).toEqual([
+      [false, 911],
+      [false, 911],
+      [false, 911],
+    ]);
   });
 });

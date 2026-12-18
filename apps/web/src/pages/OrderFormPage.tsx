@@ -486,11 +486,16 @@ export function OrderFormPage() {
   };
   // Ships later: as ticked, or (a new line) on for an item still preordered here, as core sets it
   // when the line is saved without it. A preorder billed from another order ships now.
+  const shipsLaterDefault = (itemId: string | null): boolean | undefined => {
+    const it = items.data?.find((i) => i.id === itemId);
+    return it ? it.status === 'preordered' && preorderNote(itemId) === undefined : undefined;
+  };
   const shipsLaterOf = (l: LineState): boolean | undefined => {
-    if (isSale || l.kind !== 'item') return undefined;
+    // A preorder billed here from another order ships with this one: core clears it, so the box
+    // isn't offered (Codex adversarial review of 10468b1).
+    if (isSale || l.kind !== 'item' || preorderNote(l.itemId) !== undefined) return undefined;
     if (l.shipsLater !== undefined || l.id) return l.shipsLater;
-    const it = items.data?.find((i) => i.id === l.itemId);
-    return it ? it.status === 'preordered' && preorderNote(l.itemId) === undefined : undefined;
+    return shipsLaterDefault(l.itemId);
   };
   // Once the list has an item the dialog made, the list is the one to trust: a later refresh
   // that leaves it out (trashed meanwhile) must not bring it back (review of 32a56e1).
@@ -1116,6 +1121,9 @@ export function OrderFormPage() {
                           setLine(l.key, {
                             itemId: v,
                             ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}),
+                            // Another item starts from its own default, not the old item's tick
+                            // (Antigravity review of 10468b1).
+                            shipsLater: shipsLaterDefault(v),
                             priceEach: false,
                             eachMinor: null,
                             eachBasis: null,
@@ -1130,7 +1138,7 @@ export function OrderFormPage() {
                         inputWrapperOrder={['input', 'description', 'error']}
                       />
                       {/* A preorder beside in-stock items: the shipping charged now skips it. */}
-                      {l.itemId && !isSale && (
+                      {l.itemId && !isSale && preorderNote(l.itemId) === undefined && (
                         <Checkbox
                           size="xs"
                           label={t('form.shipsLater')}

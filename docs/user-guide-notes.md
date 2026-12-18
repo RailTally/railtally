@@ -960,7 +960,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   an invoice line marked as a preorder (Choose PDF); untick it if the shop charged shipping for
   it now. When every line ships later (a preorder-only order), shipping spreads over all of
   them as before. A preorder billed on a later order ships with that order, so its line there
-  isn't ticked. The order page shows a **Ships later** tag on the line. Payments for the whole
+  isn't ticked (and a preorder from another order picked on the form shows no tick). Marked
+  arrived on the same order with shipping charged then, it stops shipping later and the order's
+  whole shipping is spread again. The order page shows a **Ships later** tag on the line. Payments for the whole
   order pay off the lines shipping now first; only what's left goes on the ones shipping later
   (so a box car paid for today owes nothing, and the locomotive owes its price minus its
   deposit). Updating ticks existing purchase lines whose item is still preordered and re-splits

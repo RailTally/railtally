@@ -235,7 +235,16 @@ describe('runMigrations', () => {
     line.run('l2', 'buy', 2, 'item', 'own', null);
     line.run('l3', 'buy', 3, 'parts', null, 'Couplers');
     line.run('l4', 'sell', 1, 'item', 'pre', null);
+    // A row pointing at the rebuilt table (CLAUDE.md: test rebuilds with references).
+    sql
+      .prepare(
+        "insert into payments (id, collection_id, order_id, order_line_id, kind, paid_on, amount_minor, currency, created_at) values ('pay1', 'c1', 'buy', 'l1', 'deposit', '2026-12-01', 935, 'USD', 0)",
+      )
+      .run();
     runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.pragma('foreign_key_check')).toEqual([]);
+    expect(sql.pragma('foreign_keys', { simple: true })).toBe(1);
+    expect(sql.prepare("select order_line_id as l from payments where id = 'pay1'").get()).toEqual({ l: 'l1' });
     expect(sql.prepare('select id, ships_later as s from order_lines order by id').all()).toEqual([
       { id: 'l1', s: 1 },
       { id: 'l2', s: 0 },
