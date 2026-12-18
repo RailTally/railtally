@@ -311,6 +311,124 @@ describe('invoice rules', () => {
     });
   });
 
+  describe('gift cards and store credit, cases from the reviews of c9f58cb', () => {
+    /** One $100 item, then these totals lines (label, amount). */
+    const bill = (...totals: [string, string][]) =>
+      parseInvoice([
+        row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+        row(20, ['Atlas 50005 Hopper', 10], ['1', 200], ['$100.00', 260], ['$100.00', 320]),
+        ...totals.map(([label, amount], i) => row(30 + i * 10, [label, 230], [amount, 320])),
+      ]);
+
+    it('takes no payment from rewards earned, a balance left or a card bought as an item', () => {
+      expect(bill(['Subtotal', '$100.00'], ['Order Total', '$100.00'], ['Rewards earned', '$5.00'])).toMatchObject({
+        credits: [],
+        discountMinor: null,
+        totalMinor: 10000,
+      });
+      expect(
+        bill(
+          ['Subtotal', '$100.00'],
+          ['Gift Card', '-$40.00'],
+          ['Total', '$60.00'],
+          ['Gift card balance remaining', '$25.00'],
+        ),
+      ).toMatchObject({ credits: [{ kind: 'gift_card', amountMinor: 4000 }], totalMinor: 10000 });
+      const bought = parseInvoice([
+        row(5, ['Your Rewards balance: $15.00', 10]),
+        row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+        row(20, ['Gift Card', 10], ['1', 200], ['$50.00', 260], ['$50.00', 320]),
+        row(30, ['Atlas 50005 Hopper', 10], ['1', 200], ['$20.00', 260], ['$20.00', 320]),
+        row(40, ['Subtotal', 230], ['$70.00', 320]),
+        row(50, ['Order Total', 230], ['$70.00', 320]),
+      ]);
+      expect(bought.lines.map((l) => l.lineTotalMinor)).toEqual([5000, 2000]);
+      expect(bought).toMatchObject({ credits: [], totalMinor: 7000, warnings: [] });
+    });
+
+    it('keeps two cards of the same amount', () => {
+      expect(
+        bill(
+          ['Subtotal', '$100.00'],
+          ['Order Total', '$100.00'],
+          ['Gift Card ****1111', '-$25.00'],
+          ['Gift Card ****2222', '-$25.00'],
+          ['Amount charged', '$50.00'],
+        ).credits,
+      ).toEqual([
+        { kind: 'gift_card', amountMinor: 2500 },
+        { kind: 'gift_card', amountMinor: 2500 },
+      ]);
+    });
+
+    it('works out from the charges whether the printed total is before or after the card', () => {
+      // Printed after the card, but the full cost.
+      expect(
+        bill(
+          ['Subtotal', '$100.00'],
+          ['Gift Card', '-$20.00'],
+          ['Order Total', '$100.00'],
+          ['Amount charged', '$80.00'],
+        ),
+      ).toMatchObject({ totalMinor: 10000 });
+      expect(
+        bill(['Subtotal', '$100.00'], ['Shipping', '$10.00'], ['Gift card', '-$50.00'], ['Order Total', '$110.00']),
+      ).toMatchObject({ totalMinor: 11000 });
+      // Printed before the card, but what was left to pay.
+      expect(
+        bill(['Subtotal', '$100.00'], ['Shipping', '$10.00'], ['Total Due', '$60.00'], ['Gift card', '-$50.00']),
+      ).toMatchObject({ totalMinor: 11000 });
+      // "Total after store credit" is the total, not a second credit.
+      expect(
+        bill(['Subtotal', '$100.00'], ['Store credit', '-$20.00'], ['Total after store credit', '$80.00']),
+      ).toMatchObject({
+        totalMinor: 10000,
+        credits: [{ kind: 'store_credit', amountMinor: 2000 }],
+      });
+    });
+
+    it("takes a card used after the total off a deposit bill's deposit", () => {
+      const parsed = parseInvoice([
+        row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+        row(20, ['Kato 176-1234 Diesel (Pre-Order)', 10], ['1', 200], ['$200.00', 260], ['$200.00', 320]),
+        row(30, ['Subtotal', 230], ['$200.00', 320]),
+        row(40, ['Preorder Discount', 230], ['-$190.00', 320]),
+        row(50, ['Total', 230], ['$10.00', 320]),
+        row(60, ['Gift Card', 230], ['-$5.00', 320]),
+        row(70, ['Amount charged', 230], ['$5.00', 320]),
+      ]);
+      expect(parsed).toMatchObject({
+        depositMinor: 500,
+        totalMinor: 20000,
+        credits: [{ kind: 'gift_card', amountMinor: 500 }],
+      });
+    });
+
+    it('reads discount words anywhere on the line as a discount, and other ways of writing a card', () => {
+      for (const cells of [
+        [['Gift card 10% off', 230]],
+        [['Rewards savings', 230]],
+        [
+          ['Rewards', 200],
+          ['discount', 240],
+        ],
+      ] as [string, number][][]) {
+        const parsed = parseInvoice([
+          row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+          row(20, ['Atlas 50005 Hopper', 10], ['1', 200], ['$100.00', 260], ['$100.00', 320]),
+          row(30, ['Subtotal', 230], ['$100.00', 320]),
+          row(40, ...cells, ['-$5.00', 320]),
+          row(50, ['Total', 230], ['$95.00', 320]),
+        ]);
+        expect(parsed, JSON.stringify(cells)).toMatchObject({ discountMinor: 500, credits: [], totalMinor: 9500 });
+      }
+      const kinds = ['eGift Card', 'Store credits', 'Gift-card', 'Reward points', 'Applied store credit'].map(
+        (label) => bill(['Subtotal', '$100.00'], [label, '-$5.00'], ['Total', '$95.00']).credits[0]?.kind,
+      );
+      expect(kinds).toEqual(['gift_card', 'store_credit', 'gift_card', 'reward', 'store_credit']);
+    });
+  });
+
   it('reads yen invoices when the order is in a currency without decimals', () => {
     // Whole amounts count only with a currency, so quantities and part numbers stay out.
     expect([

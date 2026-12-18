@@ -15,7 +15,9 @@
 //    Model Railroad charges a 5% deposit that way) isn't a discount: the order keeps its full
 //    prices, the amount charged is a deposit, and any other discount (a coupon) is the real one.
 //  - A gift card, store credit or reward line is a payment, not a discount (Ben, 2026-12-18):
-//    it's read apart (`credits`), and the order's total is the amount before it.
+//    it's read apart (`credits`), and the order's total is the amount before it. Only a line in
+//    the totals block that starts with the credit's name counts ("Gift card ****1234  -$25.00"):
+//    a gift card bought as an item, a balance left or rewards earned are no payment.
 //
 // Browser-safe (no Node imports).
 
@@ -116,18 +118,40 @@ export function moneyCell(text: string, decimals = 2, currency?: string): number
 const QTY_NOISE = /^(ordered|shipped|refunded|cancel+ed|back-?ordered|invoiced)\s*:?\s*\d+$/i;
 const PLAIN_QTY = /^(?:qty\s*:?\s*)?(\d{1,4})$/i;
 
+/** A credit line's name, at the start ("Gift card", "eGift card ****12", "Applied store credit"). */
+const CREDIT =
+  /^((applied|redeemed|paid (with|by)|less)\s+)?(e-?)?(gift[- ]?cards?|gift certificates?|store credits?|rewards?( points?| credits?| dollars?)?|reward ?points)\b/i;
+/** Words that make a credit-looking line a discount instead. */
+const DISCOUNT_WORDS = /\b(discounts?|coupons?|promos?|promotional|promotion|savings|saved)\b|% off\b/i;
+/** Words that make it no payment at all: what's left on a card, rewards earned for next time. */
+const NOT_PAID = /\b(balance|remaining|available|earned|earn|left|expires?|purchased?|bought)\b/i;
+
 type Totals = 'subtotal' | 'shipping' | 'tax' | 'fees' | 'discount' | 'credit' | 'total';
 const TOTAL_LABELS: [Totals, RegExp][] = [
   ['subtotal', /^sub[- ]?total\b/i],
   ['shipping', /^(shipping|postage|delivery|freight|s\s*&\s*h)\b/i],
   ['tax', /^((sales|state|county) )?(tax|vat|gst|hst|pst)\b/i],
   // Before discount: "Gift card" is a payment. A "reward discount" or "rewards coupon" is a
-  // discount like any other (totalsLabel).
-  ['credit', /\b(gift ?cards?|gift certificates?|store credit|rewards?)\b/i],
-  ['discount', /(discount|coupon|promo|savings|reward)/i],
+  // discount like any other, and a balance or rewards earned is nothing (totalsLabel).
+  ['credit', CREDIT],
+  ['discount', /(discount|coupon|promo|savings|reward|% off\b)/i],
   ['fees', /^(handling|fees?|surcharge|insurance)\b/i],
   ['total', /^(grand total|order total|invoice total|total( due| paid| charged)?)\b/i],
 ];
+
+/**
+ * What the order cost, from the printed total: either the full cost, or what was left to pay
+ * after the cards (some or all of them). Checked against the cost worked out from the lines and
+ * charges, whichever the total was printed before or after; with no match, a total printed after
+ * a card is taken as what was left (Codex adversarial and Antigravity reviews of c9f58cb).
+ */
+function orderCost(grand: number, worked: number, credits: (InvoiceCredit & { beforeTotal: boolean })[]): number {
+  if (credits.length === 0 || grand === worked) return grand;
+  const all = credits.reduce((s, c) => s + c.amountMinor, 0);
+  const before = credits.filter((c) => c.beforeTotal).reduce((s, c) => s + c.amountMinor, 0);
+  for (const paid of [all, before]) if (paid > 0 && grand + paid === worked) return worked;
+  return grand + before;
+}
 
 function creditKind(text: string): InvoiceCredit['kind'] {
   if (/store credit/i.test(text)) return 'store_credit';
@@ -135,10 +159,19 @@ function creditKind(text: string): InvoiceCredit['kind'] {
   return 'gift_card';
 }
 
-function totalsLabel(text: string): Totals | null {
+/**
+ * The totals label of a cell. `row` is the whole line's text: a credit word with "discount" in
+ * another cell is still a discount, and one about a balance or rewards earned is a credit line
+ * for parseInvoice to drop (never a discount).
+ */
+function totalsLabel(text: string, row = text): Totals | null {
   const t = text.replace(/:\s*$/, '').trim();
+  if (/(gift[- ]?cards?|gift certificates?|store credits?|rewards?|reward ?points)\b/i.test(t)) {
+    // parseInvoice drops a credit line that says it's a balance or rewards earned.
+    if (!DISCOUNT_WORDS.test(row) && (CREDIT.test(t) || NOT_PAID.test(row))) return 'credit';
+  }
   for (const [kind, re] of TOTAL_LABELS) {
-    if (kind === 'credit' && /\b(discount|coupon|promo)\b|% off\b/i.test(t)) continue;
+    if (kind === 'credit') continue;
     if (re.test(t)) return kind;
   }
   return null;
@@ -364,8 +397,10 @@ export function parseInvoice(
   let inTable = false;
   const totals = new Map<Totals, number>();
   const discounts: number[] = [];
-  // Each with whether it came before the total (then the printed total is what was left to pay).
+  // Each with whether it came before the total (then the printed total may be what was left to pay).
   const credits: (InvoiceCredit & { beforeTotal: boolean })[] = [];
+  // The totals block printed again (on the next page): its credits are already counted.
+  let repeated = false;
   const items: { name: string[]; sku: string[]; qty: number | null; amounts: number[] }[] = [];
   let current: (typeof items)[number] | null = null;
 
@@ -379,17 +414,28 @@ export function parseInvoice(
       continue;
     }
     // Totals: a label and an amount on one line.
-    const label = line.cells.map((c) => totalsLabel(c.text)).find((k) => k !== null) ?? null;
+    const rowText = line.cells.map((c) => c.text).join(' ');
+    let label = line.cells.map((c) => totalsLabel(c.text, rowText)).find((k) => k !== null) ?? null;
     const amounts = line.cells.map((c) => money(c.text)).filter((a): a is number => a !== null);
+    if (label === 'credit') {
+      // Taken off the bill: printed as a minus, or in the totals block once it has begun. A gift
+      // card bought as an item ("Gift Card $50.00" in the table) is a line, not a payment.
+      const takenOff = amounts.some((a) => a < 0);
+      const started = totals.size > 0 || discounts.length > 0 || credits.length > 0;
+      if (!takenOff && !started) label = null;
+      // What's left on a card, rewards earned for next time: no payment, and no line.
+      else if (!takenOff && NOT_PAID.test(rowText)) continue;
+    }
     if (label && amounts.length > 0) {
       const seenTotal = totals.has('total');
+      // The block printed again on the next page starts over with a Subtotal or Total.
+      if (seenTotal && (label === 'subtotal' || label === 'total')) repeated = true;
       if (label === 'credit') {
-        // Printed after the total too ("Total $100, Gift card -$20, Charged $80"). A totals
-        // block repeated on the next page repeats it: the same one is counted once.
-        const cell = line.cells.find((c) => totalsLabel(c.text) === 'credit')?.text ?? '';
+        // Printed after the total too ("Total $100, Gift card -$20, Charged $80"). Two cards of
+        // the same amount are two payments; the block printed again is skipped.
+        const cell = line.cells.find((c) => totalsLabel(c.text, rowText) === 'credit')?.text ?? '';
         const credit = { kind: creditKind(cell), amountMinor: Math.abs(amounts.at(-1) as number) };
-        const again = credits.some((c) => c.kind === credit.kind && c.amountMinor === credit.amountMinor);
-        if (credit.amountMinor > 0 && !(seenTotal && again)) credits.push({ ...credit, beforeTotal: !seenTotal });
+        if (credit.amountMinor > 0 && !repeated) credits.push({ ...credit, beforeTotal: !seenTotal });
       } else if (!seenTotal) {
         const amount = Math.abs(amounts.at(-1) as number);
         if (label === 'discount') discounts.push(amount);
@@ -456,19 +502,20 @@ export function parseInvoice(
     const i = discounts.findIndex((d) => d >= 0.7 * base);
     if (i >= 0) {
       realDiscounts = discounts.filter((_, k) => k !== i);
-      depositMinor = grand;
+      // A card taken off after the total paid part of the deposit: the rest was charged.
+      const cardAfter = credits.filter((c) => !c.beforeTotal).reduce((s, c) => s + c.amountMinor, 0);
+      depositMinor = grand === null ? null : Math.max(0, grand - cardAfter) || null;
     }
   }
   const discount = realDiscounts.length > 0 ? realDiscounts.reduce((a, b) => a + b, 0) : null;
-  // A total printed after a gift card is what was left to pay: the order costs that plus the card.
-  const paidBefore = credits.filter((c) => c.beforeTotal).reduce((s, c) => s + c.amountMinor, 0);
+  const worked = base + (shipping ?? 0) + (tax ?? 0) + (fees ?? 0) - (discount ?? 0);
   const total =
     depositMinor !== null
-      ? base + (shipping ?? 0) + (tax ?? 0) + (fees ?? 0) - (discount ?? 0)
+      ? worked
       : grand !== null
-        ? grand + paidBefore
+        ? orderCost(grand, worked, credits)
         : parsed.length > 0
-          ? base + (shipping ?? 0) + (tax ?? 0) + (fees ?? 0) - (discount ?? 0)
+          ? worked
           : null;
 
   const warnings: ParsedInvoice['warnings'] = [];
