@@ -88,15 +88,26 @@ log "backups staged ($added new, $(find "$STAGE_DIR" -maxdepth 1 -name 'catalog-
 # instead of the container (for testing).
 photos_failed=0
 max_delete="${PHOTOS_MAX_DELETE:-100}"
-case "$max_delete" in '' | *[!0-9]*) fail "PHOTOS_MAX_DELETE must be a whole number, not '$max_delete'" ;; esac
 photos_here=""
-if [ -n "${PHOTOS_SRC:-}" ]; then
+case "$max_delete" in
+'' | *[!0-9]*)
+  # Only the photos stop: the export below still goes out.
+  echo "catalog-nightly: PHOTOS_MAX_DELETE must be a whole number, not '$max_delete'; the photos were not staged" >&2
+  photos_failed=1
+  photos_here=skip
+  ;;
+esac
+if [ "$photos_here" = skip ]; then
+  :
+elif [ -n "${PHOTOS_SRC:-}" ]; then
   if [ -d "$PHOTOS_SRC" ]; then photos_here=yes; else photos_here=no; fi
 else
   # Prints yes or no; a failure to ask (a container that is restarting) prints nothing.
   photos_here="$(docker compose -f "$COMPOSE_FILE" exec -T catalog sh -c 'if [ -d /data/photos ]; then echo yes; else echo no; fi' 2>/dev/null | tr -d '\r' || true)"
 fi
-if [ "$photos_here" = no ]; then
+if [ "$photos_here" = skip ]; then
+  :
+elif [ "$photos_here" = no ]; then
   log "no photos folder yet"
 elif [ "$photos_here" != yes ]; then
   echo "catalog-nightly: could not ask the catalog container whether it has photos; the staged copy is unchanged" >&2
