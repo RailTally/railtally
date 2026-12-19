@@ -54,14 +54,14 @@
       "net": "Spent less sales"
     },
     "stillOwed": "Spent includes {{amount}} still owed on open orders.",
-    "paidSoFar": "Paid so far: {{amount}} (spent less what's still owed). Home's collection value plus preorders owed won't match Spent: Home values what you own now (replacement value, else cost) and counts only the balance still owed on preorders.",
+    "paidSoFar": "Spent less what's still owed: {{amount}}. Home's collection value plus preorders owed won't match Spent: Home values what you own now (replacement value, else cost) and counts only the balance still owed on preorders.",
     "adds": "All time: {{parts}} = {{spent}} spent.",
     "showList": "Show what's in it",
     "detail": {
       "title": "Spending: {{period}}",
       "back": "Back to Spending",
       "intro": "Every order line, item price and piece of paid work that adds up to this figure on the Spending report, in the collection's currency.",
-      "introNoDate": "Items with a price paid but no date bought, and not on an order, so there's no year to put them in. Open one and fill in the date bought to move it into its year.",
+      "introNoDate": "Items with a price paid but no date bought (and not on an order), and paid work with no date done, so there's no year to put them in. For an item, open it and edit its date bought. For paid work, open the item and edit the modification's date done. Either moves it into its year.",
       "none": "Nothing here.",
       "date": "Date",
       "what": "What",

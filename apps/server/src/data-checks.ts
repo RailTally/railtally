@@ -21,7 +21,7 @@ import {
   retailers,
   trackMovements,
 } from '@railtally/db/schema';
-import { and, asc, eq, isNotNull, isNull, notInArray } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, notInArray } from 'drizzle-orm';
 
 export interface DataFinding {
   /** What looks odd, as a heading. */
@@ -232,7 +232,8 @@ export function checkCollection(db: Db, collectionId: string, attachmentsDir?: s
       and(
         eq(items.collectionId, collectionId),
         isNull(items.deletedAt),
-        isNotNull(items.pricePaidMinor),
+        // A $0 gift isn't spending, so Spending doesn't list it either.
+        gt(items.pricePaidMinor, 0),
         isNull(items.acquiredOn),
         notInArray(items.status, ['draft', 'wishlist']),
       ),

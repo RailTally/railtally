@@ -57,10 +57,10 @@ describe('Spending detail', () => {
     expect(screen.getByRole('link', { name: /: 2025/ }).getAttribute('href')).toBe('/c/c1/reports/spending/2025');
     expect(screen.getByRole('link', { name: /All time/ }).getAttribute('href')).toBe('/c/c1/reports/spending/all');
     expect(screen.getByText('All time: Items $30.00 + Expenses $5.00 = $35.00 spent.')).toBeTruthy();
-    expect(screen.getByText(/Paid so far: \$32\.00/)).toBeTruthy();
+    expect(screen.getByText(/Spent less what's still owed: \$32\.00/)).toBeTruthy();
   });
 
-  it('lists the undated items with a link to edit them', async () => {
+  it('lists the undated items, and shows a year-only date as the year', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => {
@@ -69,15 +69,29 @@ describe('Spending detail', () => {
             baseCurrency: 'USD',
             year: null,
             all: false,
-            totalMinor: 4500,
+            totalMinor: 4600,
             rows: [
               {
                 origin: 'item',
                 kind: 'item',
                 date: null,
+                datePrecision: 'day',
                 amountMinor: 4500,
                 itemId: 'i1',
                 itemName: 'Hopper #42',
+                orderId: null,
+                orderLabel: null,
+                description: null,
+                expenseCategory: null,
+              },
+              {
+                origin: 'item',
+                kind: 'item',
+                date: '2025-01-01',
+                datePrecision: 'year',
+                amountMinor: 100,
+                itemId: 'i2',
+                itemName: 'Boxcar',
                 orderId: null,
                 orderLabel: null,
                 description: null,
@@ -95,8 +109,11 @@ describe('Spending detail', () => {
       '/c/c1/reports/spending/none',
     );
     const item = await screen.findByRole('link', { name: 'Hopper #42' });
-    expect(item.getAttribute('href')).toBe('/c/c1/items/i1/edit');
-    expect(screen.getAllByText('$45.00').length).toBe(2);
-    expect(screen.getByText('Price on the item')).toBeTruthy();
+    expect(item.getAttribute('href')).toBe('/c/c1/items/i1');
+    expect(screen.getAllByText('$45.00').length).toBe(1);
+    // A year-only date shows as the year, not as January 1.
+    expect(screen.getByText('2025')).toBeTruthy();
+    expect(screen.getByText(/paid work with no date done/)).toBeTruthy();
+    expect(screen.getAllByText('Price on the item')).toHaveLength(2);
   });
 });

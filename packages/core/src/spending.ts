@@ -162,6 +162,8 @@ interface SpendingEntry {
   year: number | null;
   /** The order date, the date bought, or the date the work was done. */
   date: string | null;
+  /** How exactly the date is known (month, quarter and year dates are stored as their first day). */
+  datePrecision: string;
   /** Where it comes from: a purchase order line, a price typed on the item, or paid work. */
   origin: 'order' | 'item' | 'work';
   kind: LineShare['kind'] | 'work';
@@ -250,6 +252,7 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
       entries.push({
         year: p.year,
         date: o.orderedOn,
+        datePrecision: 'day',
         origin: 'order',
         kind: x.kind,
         amountMinor: amount,
@@ -295,6 +298,7 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
     .select({
       id: items.id,
       acquiredOn: items.acquiredOn,
+      acquiredPrecision: items.acquiredPrecision,
       pricePaidMinor: items.pricePaidMinor,
       pricePaidCurrency: items.pricePaidCurrency,
     })
@@ -316,6 +320,7 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
       entries.push({
         year: yearOf(i.acquiredOn),
         date: i.acquiredOn,
+        datePrecision: i.acquiredPrecision ?? 'day',
         origin: 'item',
         kind: 'item',
         amountMinor: amount,
@@ -334,6 +339,7 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
       itemId: modifications.itemId,
       description: modifications.description,
       performedOn: modifications.performedOn,
+      performedPrecision: modifications.performedPrecision,
       costMinor: modifications.costMinor,
       costCurrency: modifications.costCurrency,
     })
@@ -357,6 +363,7 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
       entries.push({
         year: yearOf(m.performedOn),
         date: m.performedOn,
+        datePrecision: m.performedPrecision ?? 'day',
         origin: 'work',
         kind: 'work',
         amountMinor: amount,
@@ -422,6 +429,8 @@ export interface SpendingDetailRow {
   origin: SpendingEntry['origin'];
   kind: SpendingEntry['kind'];
   date: string | null;
+  /** day, month, quarter or year: how exactly `date` is known. */
+  datePrecision: string;
   /** In the base currency, the same figure the report adds up. */
   amountMinor: number;
   itemId: string | null;
@@ -491,6 +500,7 @@ export function spendingDetail(db: Db, collectionId: string, which: number | nul
     origin: e.origin,
     kind: e.kind,
     date: e.date,
+    datePrecision: e.datePrecision,
     amountMinor: e.amountMinor,
     itemId: e.itemId,
     itemName: e.itemId ? (names.get(e.itemId) ?? null) : null,

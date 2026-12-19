@@ -47,6 +47,19 @@ describe('spending report: foreign-currency orders add up (Codex adversarial rev
   });
 });
 
+describe('spending detail', () => {
+  it('keeps how exactly each date is known', () => {
+    const { db, ctx, collectionId } = setup();
+    createItem(db, ctx, {
+      category: 'rolling_stock',
+      status: 'owned',
+      pricePaid: { amountMinor: 100, currency: 'USD' },
+      acquired: { on: '2025-01-01', precision: 'year' },
+    });
+    expect(spendingDetail(db, collectionId, 2025).rows).toMatchObject([{ date: '2025-01-01', datePrecision: 'year' }]);
+  });
+});
+
 describe('roundToTotal', () => {
   it('keeps lines that nearly cancel out at their own size (Codex adversarial review 2026-12-09, batch 6)', () => {
     // +100,000 and -99,999 at 0.4: 40,000 and -39,999.6, which round to a total of 0.
@@ -145,6 +158,7 @@ describe('spending report', () => {
     expect(none.totalMinor).toBe(1000);
     expect(none.rows).toMatchObject([{ origin: 'item', date: null, amountMinor: 1000 }]);
     const every = spendingDetail(db, collectionId, 'all');
+    expect(every.rows.find((x) => x.origin === 'order')?.datePrecision).toBe('day');
     expect(every.all).toBe(true);
     expect(every.totalMinor).toBe(114000);
   });

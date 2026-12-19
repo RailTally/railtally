@@ -1698,10 +1698,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Spending lists and totals (since 0.9.6):** the first column of the Spending table (each year,
   Date not known, All time) is a link to `/reports/spending/<year|none|all>`: a list of every order
   line, item price and paid modification behind that row (date, item or order, amount), built by the
-  same pass as the report so it adds up to the row's Spent. In the Date not known list an item links to
-  its edit page (fill in the date bought). Under the table: a line spelling out the all-time total
-  ("Items $X + Expenses $Y = $Z spent") and, with open orders owing money, "Paid so far" (spent less
-  still owed) with a note that Home's value plus preorders owed won't equal Spent. The preview's odd-data
+  same pass as the report so it adds up to the row's Spent. Items link to their page; Date not known holds
+  items with no date bought and paid work with no date done. Approximate dates show as typed (a year
+  stays 2025, not 01/01/2025). Under the table: a line spelling out the all-time total
+  ("Items $X + Expenses $Y = $Z spent") and, with open orders owing money, "Spent less what's still owed" with a note that Home's value plus preorders owed won't equal Spent. The preview's odd-data
   list gains "Items with a price paid but no date bought". Screenshots to take: Spending table with
   links, the Date not known list.
 - **Foreign-currency orders (since 0.6.1):** each order is converted once and shared across
