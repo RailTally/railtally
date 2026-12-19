@@ -133,6 +133,16 @@ function baseColumns(view: string): Column[] {
 }
 
 /**
+ * The saved order is shared by every category on a tab, and some categories hide a column (Road and
+ * number on Vehicles). `full` is the whole tab's order, `visible` the new order of the shown columns:
+ * shown columns take the shown slots in the new order, hidden ones stay exactly where they were.
+ */
+export function spliceVisible(full: string[], visible: string[]): string[] {
+  const queue = [...visible];
+  return full.map((k) => (visible.includes(k) ? (queue.shift() as string) : k));
+}
+
+/**
  * Column order, rearranged by dragging headers (decided 2026-11-27). Saved with the account
  * (preference `items.column_order`, per tab), so it follows the person to every device;
  * columns added later join at the end.
@@ -199,16 +209,12 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     const keys = columns.map((c) => c.key);
     const next = keys.filter((k) => k !== from);
     next.splice(next.indexOf(to) + (keys.indexOf(from) < keys.indexOf(to) ? 1 : 0), 0, from);
-    // The saved order is shared by every category on this tab: a column hidden here (Road and
-    // number on Vehicles) keeps its place for the categories that show it.
-    const hidden = (savedOrder ?? []).filter((k) => !next.includes(k));
-    const merged = [...next];
-    for (const k of hidden) {
-      const before = (savedOrder ?? [])[(savedOrder ?? []).indexOf(k) - 1] ?? '';
-      merged.splice(merged.indexOf(before) + 1, 0, k);
-    }
-    const isDefault = hidden.length === 0 && next.join() === defaultColumns.map((c) => c.key).join();
-    saveOrder(isDefault ? null : merged);
+    const fullDefault = columnsFor(viewKey, undefined, withOwner).map((c) => c.key);
+    const merged = spliceVisible(
+      applyOrder(columnsFor(viewKey, undefined, withOwner), savedOrder).map((c) => c.key),
+      next,
+    );
+    saveOrder(merged.join() === fullDefault.join() ? null : merged);
   };
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const canReceive = viewKey === 'preordered' && role !== 'viewer';

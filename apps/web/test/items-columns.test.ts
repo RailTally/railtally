@@ -1,6 +1,6 @@
 // Road name and number are for locomotives and rolling stock only (as on the item form).
 import { describe, expect, it } from 'vitest';
-import { columnsFor } from '../src/pages/ItemsPage.tsx';
+import { columnsFor, spliceVisible } from '../src/pages/ItemsPage.tsx';
 
 const keys = (view: string, category?: Parameters<typeof columnsFor>[1]) =>
   columnsFor(view, category).map((c) => c.key);
@@ -17,5 +17,16 @@ describe('list columns', () => {
       expect(keys(view, 'vehicle')).not.toContain('road');
       expect(keys(view, 'structure')).not.toContain('road');
     }
+  });
+});
+
+describe('spliceVisible', () => {
+  const full = ['name', 'road', 'maker', 'scale'];
+  it('keeps a hidden column where it was while the shown ones move', () => {
+    expect(spliceVisible(full, ['scale', 'name', 'maker'])).toEqual(['scale', 'road', 'name', 'maker']);
+    expect(spliceVisible(full, ['name', 'maker', 'scale'])).toEqual(full);
+  });
+  it('leaves the order alone when nothing is hidden', () => {
+    expect(spliceVisible(full, ['road', 'name', 'scale', 'maker'])).toEqual(['road', 'name', 'scale', 'maker']);
   });
 });
