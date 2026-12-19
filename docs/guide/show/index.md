@@ -36,7 +36,7 @@ Purchases are sent only while the person who added them is signed in. **Signing 
 
 ## Scanning barcodes
 
-Scan a box's barcode with the camera, take a photo of it, or type the digits, to find what it is in your collection.
+Scan a box's barcode with the camera, take a photo of it, or type the digits, to find what it is in your collection. A USB barcode scanner works too: the cursor is already in the typing box, so just scan; the scanner's Enter uses the code.
 
 - A scan is a hint, not proof: boxes get swapped. A barcode becomes part of the product only after you press **This barcode is right** on the item page.
 - A 12-digit code is saved as a UPC and a 13-digit one as an EAN or JAN. Any other code, such as the 10-digit item number some Micro-Trains boxes carry instead of a UPC, is saved as a **Maker's code**. A scan still finds it, and it can be sent to the community catalog.

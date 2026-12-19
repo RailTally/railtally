@@ -311,6 +311,15 @@ export function BarcodeScanner({
             inputMode="numeric"
             value={typed}
             onChange={(e) => setTyped(e.currentTarget.value)}
+            // A USB scanner types the code and presses Enter: focus starts here (not on the close X, which
+            // Enter would press) and Enter uses the code.
+            data-autofocus
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (digits.length >= 8 && digits.length <= 40) onDetected(digits);
+              }
+            }}
             // A box barcode holds at most 40 characters: refused, not cut short (Codex review of f91b25d).
             error={digits.length > 40 ? t('scanner.tooLong') : undefined}
             style={{ flex: 1 }}
