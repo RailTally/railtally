@@ -466,7 +466,8 @@ export const MIGRATIONS: string[] = [
   // 11: repairs migration 10's last editor (Codex review of c244eda): it credited the last approved
   // correction even when staff changed the product afterwards. A real edit sets edited_at and
   // updated_at together, so a person credited with an edit that isn't the product's last change
-  // is unknown, and left empty.
+  // is unknown, and left empty. A pack whose revision was bumped by a change to a piece it holds
+  // (touchPacksHolding) also ends up unknown: leaving a credit empty is the safe side.
   `
   UPDATE products SET edited_at = NULL, edited_by_key_id = NULL
    WHERE edited_by_key_id IS NOT NULL AND ABS(edited_at - updated_at) > 2000;

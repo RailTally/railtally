@@ -157,10 +157,18 @@ export function catalogSendRoutes(
     try {
       const have = await firstKey(db, name, credit);
       if (have.madeWith === choiceId(name, credit) || !have.firstSend) return have;
+      // Asked again now: another request may have sent in the meantime, and a used key stays as it is.
+      if (!getInstallSetting(db, 'catalog.submitter')?.firstSend)
+        return getInstallSetting(db, 'catalog.submitter') ?? have;
       const done = await getClient().changeCredit(have.key, { displayName: name, credit, agreePublic: credit });
+      // Marked as unsent again only if nothing was sent while the catalog answered.
+      const still = getInstallSetting(db, 'catalog.submitter')?.firstSend === true;
       return (
-        setInstallSetting(db, 'catalog.submitter', { key: have.key, displayName: done.displayName, firstSend: true }) ??
-        have
+        setInstallSetting(db, 'catalog.submitter', {
+          key: have.key,
+          displayName: done.displayName,
+          ...(still ? { firstSend: true as const } : {}),
+        }) ?? have
       );
     } catch (err) {
       if (err instanceof NameRefusedError)
