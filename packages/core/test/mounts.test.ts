@@ -120,6 +120,42 @@ describe('linking a load to a car', () => {
     expect(getItemMounts(w.db, w.collectionId, w.load.id).canBeLoad).toBe(true);
   });
 
+  it('a sub-type of a container counts, an ordinary car type does not, and the item may change its type with the link', () => {
+    const w = world();
+    const container = w.carType('Intermodal container', 'car_type:container');
+    const sub = createReference(w.db, w.ctx, 'car_type', { name: "53' cube", parentId: container });
+    const boxType = createReference(w.db, w.ctx, 'car_type', { name: 'Boxcar' });
+    const cube = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Cube', equipment: { carTypeId: sub.id } });
+    const box = createItem(w.db, w.ctx, {
+      category: 'rolling_stock',
+      name: 'Box',
+      equipment: { carTypeId: boxType.id },
+    });
+    w.ride(cube.id, w.car.id);
+    expect(refusal(() => w.ride(box.id, w.car.id))).toMatch(/containers or trailers/);
+    // Changing the type in the same update is judged on the new type.
+    const v = (id: string) => getItem(w.db, w.collectionId, id).version;
+    expect(
+      refusal(() =>
+        updateItem(w.db, w.ctx, box.id, {
+          version: v(box.id),
+          mountedOnItemId: w.car.id,
+          equipment: { carTypeId: container },
+        }),
+      ),
+    ).toBeNull();
+    expect(refusal(() => updateItem(w.db, w.ctx, cube.id, { version: v(cube.id), mountedOnItemId: null }))).toBeNull();
+    expect(
+      refusal(() =>
+        updateItem(w.db, w.ctx, cube.id, {
+          version: v(cube.id),
+          mountedOnItemId: w.car.id,
+          equipment: { carTypeId: boxType.id },
+        }),
+      ),
+    ).toMatch(/containers or trailers/);
+  });
+
   it('is one level only: no load on a load, no car that carries loads riding on another', () => {
     const w = world();
     const flat = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Flat' });

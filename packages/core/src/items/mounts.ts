@@ -9,7 +9,15 @@ import { items } from '@railtally/db/schema';
 import { CATEGORIES, GONE_STATUSES } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { hasEquipmentDetails } from './schemas.ts';
-import { carriedItemIds, getItem, type ItemRow, isLoadKind, itemCarTypeId } from './service.ts';
+import {
+  carriedItemIds,
+  getItem,
+  type ItemRow,
+  isLoadKind,
+  itemCarTypeId,
+  itemCarTypeIds,
+  loadCarTypeIds,
+} from './service.ts';
 import { type ItemSummary, summarizeItems } from './summaries.ts';
 
 type Category = (typeof CATEGORIES)[number];
@@ -78,7 +86,7 @@ export function mountCandidates(db: Db, collectionId: string, itemId: string, si
   if (side === 'cars' && (carries || !isLoadKind(db, item.category, itemCarTypeId(db, item.id)))) return [];
   if (side === 'loads' && (!HOSTS.includes(item.category) || item.mountedOnItemId)) return [];
 
-  const rows = db
+  const allRows = db
     .select()
     .from(items)
     .where(
@@ -93,9 +101,9 @@ export function mountCandidates(db: Db, collectionId: string, itemId: string, si
     )
     .orderBy(asc(items.createdAt))
     .all()
-    .filter((r) => !GONE.includes(r.status))
-    // Rolling stock is a load only when it's a container or a trailer.
-    .filter((r) => side === 'cars' || isLoadKind(db, r.category, itemCarTypeId(db, r.id)));
+    .filter((r) => !GONE.includes(r.status));
+  // Rolling stock is a load only when it's a container or a trailer (looked up in bulk).
+  const rows = side === 'cars' ? allRows : onlyLoadKinds(db, allRows);
   // A load must carry nothing itself (one level only).
   const hosting = new Set(
     rows.length
@@ -118,6 +126,14 @@ export function mountCandidates(db: Db, collectionId: string, itemId: string, si
   );
   const picked = side === 'loads' ? rows.filter((r) => !hosting.has(r.id)) : rows;
   return summaries(db, collectionId, picked.slice(0, MAX_CANDIDATES)).sort(byName);
+}
+
+function onlyLoadKinds(db: Db, rows: ItemRow[]): ItemRow[] {
+  const stockIds = rows.filter((r) => r.category === 'rolling_stock').map((r) => r.id);
+  if (stockIds.length === 0) return rows;
+  const carTypes = itemCarTypeIds(db, stockIds);
+  const loadTypes = loadCarTypeIds(db);
+  return rows.filter((r) => isLoadKind(db, r.category, carTypes.get(r.id), loadTypes));
 }
 
 /**

@@ -143,9 +143,11 @@ export function ItemMounts({
           </Group>
           {editable && (
             <Group gap="xs" wrap="nowrap">
-              <Button size="xs" variant="default" onClick={() => setPicking('cars')}>
-                {t('mounts.change')}
-              </Button>
+              {mounts.data.canBeLoad && (
+                <Button size="xs" variant="default" onClick={() => setPicking('cars')}>
+                  {t('mounts.change')}
+                </Button>
+              )}
               <Button size="xs" variant="default" loading={busy} onClick={() => ride(item.id, item.version, null)}>
                 {t('mounts.takeOff')}
               </Button>

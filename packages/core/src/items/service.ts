@@ -274,19 +274,62 @@ const LOAD_CAR_TYPES: readonly string[] = ['car_type:container', 'car_type:highw
 /** Categories that can always ride on a car: loads (accessories), road vehicles, loose decoders. */
 const LOAD_CATEGORIES: readonly Category[] = ['accessory', 'vehicle', 'electronics'];
 
+/** Ids of the car types that count as a container or trailer: those, and any sub-type below them. */
+export function loadCarTypeIds(db: Db): Set<string> {
+  const types = db
+    .select({ id: referenceValues.id, parentId: referenceValues.parentId, globalKey: referenceValues.globalKey })
+    .from(referenceValues)
+    .where(eq(referenceValues.listKey, 'car_type'))
+    .all();
+  const byId = new Map(types.map((t) => [t.id, t]));
+  const result = new Set<string>();
+  for (const t of types) {
+    // Walk up the parents (a merge can leave a sub-type below a sub-type); `seen` stops a cycle.
+    const seen = new Set<string>();
+    for (
+      let cur: (typeof types)[number] | undefined = t;
+      cur && !seen.has(cur.id);
+      cur = byId.get(cur.parentId ?? '')
+    ) {
+      seen.add(cur.id);
+      if (cur.globalKey && LOAD_CAR_TYPES.includes(cur.globalKey)) {
+        result.add(t.id);
+        break;
+      }
+    }
+  }
+  return result;
+}
+
 /**
  * Whether an item of this category and car type can be a load (§13 2026-12-19). Rolling stock
  * qualifies only as an intermodal container or highway trailer (a sub-type counts too);
- * locomotives, and every other car, never do.
+ * locomotives, and every other car, never do. Pass `loadTypes` (from loadCarTypeIds) when
+ * checking many items.
  */
-export function isLoadKind(db: Db, category: Category, carTypeId: string | null | undefined): boolean {
+export function isLoadKind(
+  db: Db,
+  category: Category,
+  carTypeId: string | null | undefined,
+  loadTypes?: Set<string>,
+): boolean {
   if (LOAD_CATEGORIES.includes(category)) return true;
   if (category !== 'rolling_stock' || !carTypeId) return false;
-  const type = db.select().from(referenceValues).where(eq(referenceValues.id, carTypeId)).get();
-  const parent = type?.parentId
-    ? db.select().from(referenceValues).where(eq(referenceValues.id, type.parentId)).get()
-    : undefined;
-  return [type?.globalKey, parent?.globalKey].some((k) => !!k && LOAD_CAR_TYPES.includes(k));
+  return (loadTypes ?? loadCarTypeIds(db)).has(carTypeId);
+}
+
+/** Car types of these items (by id), in a few bulk queries. */
+export function itemCarTypeIds(db: Db, itemIds: string[]): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  for (let i = 0; i < itemIds.length; i += 500) {
+    const rows = db
+      .select({ itemId: itemEquipment.itemId, carTypeId: itemEquipment.carTypeId })
+      .from(itemEquipment)
+      .where(inArray(itemEquipment.itemId, itemIds.slice(i, i + 500)))
+      .all();
+    for (const r of rows) out.set(r.itemId, r.carTypeId);
+  }
+  return out;
 }
 
 /** The car type an item has now, or the one a change to its equipment details sets. */
@@ -313,10 +356,10 @@ function checkMount(
   carTypeId: string | null,
 ): void {
   if (hostId === self.id) throw invalid('mountedOnItemId', msg('items.itemCannotMountedItself'));
-  if (!isLoadKind(db, self.category, carTypeId)) throw invalid('mountedOnItemId', msg('items.mountNotALoad'));
   const host = getLiveItemRow(db, collectionId, hostId);
   if (!MOUNT_HOSTS.includes(host.category)) throw invalid('mountedOnItemId', msg('items.mountHostKind'));
   if (host.role === 'pack' || self.role === 'pack') throw invalid('mountedOnItemId', msg('items.mountSet'));
+  if (!isLoadKind(db, self.category, carTypeId)) throw invalid('mountedOnItemId', msg('items.mountNotALoad'));
   if (GONE.includes(host.status) || GONE.includes(self.status)) {
     throw invalid('mountedOnItemId', msg('items.mountGone'));
   }
