@@ -46,6 +46,16 @@ export {
   waitingSubmissions,
 } from './catalog-link.ts';
 export {
+  type CatalogPhotoCard,
+  type CatalogPhotoOption,
+  catalogPhotoCard,
+  catalogPhotoToSend,
+  MAX_CATALOG_PHOTO_BYTES,
+  recordPhotoSent,
+  recordPhotoStatus,
+  waitingPhotoSends,
+} from './catalog-photos.ts';
+export {
   type BuiltSubmission,
   buildCatalogSubmission,
   CATALOG_LOOKUP_TTL_MS,

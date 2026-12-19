@@ -12,6 +12,7 @@ import type { Db } from '@railtally/db';
 import {
   attachmentLinks,
   attachments,
+  catalogPhotoSends,
   collections,
   importBatches,
   items,
@@ -167,6 +168,7 @@ export function forgetMissingFile(db: Db, ctx: Context, attachmentId: string): v
         .get();
       if (next) t.update(attachmentLinks).set({ isPrimary: true }).where(eq(attachmentLinks.id, next.id)).run();
     }
+    t.delete(catalogPhotoSends).where(eq(catalogPhotoSends.attachmentId, row.id)).run();
     t.delete(attachments).where(eq(attachments.id, row.id)).run();
     const name = row.originalFilename ?? row.sha256.slice(0, 12);
     for (const l of links) {
@@ -256,6 +258,7 @@ export function replaceMissingFile(db: Db, ctx: Context, attachmentId: string, i
           .where(eq(attachments.id, other.id))
           .run();
       }
+      t.delete(catalogPhotoSends).where(eq(catalogPhotoSends.attachmentId, row.id)).run();
       t.delete(attachments).where(eq(attachments.id, row.id)).run();
     } else {
       t.update(attachments)

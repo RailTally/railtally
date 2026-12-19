@@ -1,11 +1,11 @@
 // §7 Files
 
-import { ATTACHMENT_TAGS } from '@railtally/shared';
+import { ATTACHMENT_TAGS, CATALOG_PHOTO_STATES } from '@railtally/shared';
 import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { collections, standardColumns } from './accounts.ts';
 import { products } from './catalog.ts';
-import { autoChecks, bool, createdAt, id, rule } from './helpers.ts';
+import { autoChecks, bool, createdAt, id, rule, updatedAt } from './helpers.ts';
 import { items, modifications } from './holdings.ts';
 import { orders, valuations } from './money.ts';
 
@@ -78,5 +78,40 @@ export const attachmentLinks = sqliteTable(
           .where(sql`${t.isPrimary} = 1 and ${t[k]} is not null`),
       ];
     }),
+  ],
+);
+
+/**
+ * Photos of the collection's own items sent to the community catalog (data-model §13 2026-12-19,
+ * docs/community-catalog.md §6.9). One row per photo and catalog product; the file itself stays
+ * an attachment. A rejected photo's row may be replaced by a new send.
+ */
+export const catalogPhotoSends = sqliteTable(
+  'catalog_photo_sends',
+  {
+    id: id(),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    productId: text()
+      .notNull()
+      .references(() => products.id),
+    attachmentId: text()
+      .notNull()
+      .references(() => attachments.id),
+    /** Chosen here, so a lost answer can be asked for again. */
+    sendId: text().notNull(),
+    /** The catalog's id for the photo (its answer to the send). */
+    catalogPhotoId: text().notNull(),
+    status: text({ enum: CATALOG_PHOTO_STATES }).notNull().default('pending'),
+    /** The reviewer's note that came back. */
+    note: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    ...autoChecks('catalog_photo_sends', t),
+    uniqueIndex('catalog_photo_sends_uq').on(t.productId, t.attachmentId),
+    index('catalog_photo_sends_attachment_idx').on(t.attachmentId),
   ],
 );

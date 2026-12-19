@@ -28,6 +28,8 @@ import {
   catalogCandidates,
   catalogCard,
   catalogLookupQuery,
+  catalogPhotoCard,
+  catalogPhotoToSend,
   catalogSeriesHere,
   copyCatalogSeries,
   dismissCatalogSend,
@@ -44,6 +46,8 @@ import {
   markSeriesCorrectionSent,
   markSeriesSent,
   recordLookupForVersion,
+  recordPhotoSent,
+  recordPhotoStatus,
   recordSeriesStatus,
   recordSubmissionStatus,
   SeriesStatusInput,
@@ -55,6 +59,7 @@ import {
   setInstallSetting,
   showDismissedAgain,
   showDismissedCorrections,
+  waitingPhotoSends,
   waitingSubmissions,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -68,6 +73,7 @@ import {
   NameRefusedError,
   type SendProblemAnswer,
 } from '../catalog-client.ts';
+import type { FileStore } from '../files/store.ts';
 import { say } from '../say.ts';
 
 /** What a send request may carry for the install's first key (the person's name and choices). */
@@ -93,7 +99,7 @@ const STATUS_BATCH = 100;
 export function catalogSendRoutes(
   getDb: () => Db | null,
   getClient: () => CatalogClient,
-  opts: { demo?: boolean } = {},
+  opts: { demo?: boolean; files?: () => FileStore | null } = {},
 ) {
   const routes = new Hono<CollectionEnv>();
   // One key per install: two first sends at once share one request for it, so neither's
@@ -224,6 +230,78 @@ export function catalogSendRoutes(
     const id = productId(c);
     const built = buildCatalogSubmission(c.get('db'), c.get('collection').id, { productIds: [id] });
     return c.json({ items: built.batch.items, refs: built.refs, withheld: built.withheld, roadMarks: built.roadMarks });
+  });
+
+  // --- Photos of your own items (docs/community-catalog.md §6.9) ----------------------------------
+  //
+  //   GET  .../catalog/photos        -> { catalogId, photos, submitOn, submitterName }
+  //   POST .../catalog/photos/check  -> the same, after asking the catalog about waiting photos
+  //   POST .../catalog/photos/send   { sendId, attachmentId, photoConsent, displayName?, agreeCc0?, credit?, agreePublic? }
+  //
+  // Never sent by default and never in bulk: one photo per request, with the person's tick that
+  // they took it and agree it is public domain. The bytes are RailTally's own cleaned copy.
+
+  const photoCard = (c: Context<CollectionEnv>, id: string) => ({
+    ...catalogPhotoCard(c.get('db'), c.get('collection').id, id),
+    submitOn: Boolean(submitOn(c)),
+    submitterName: getInstallSetting(c.get('db'), 'catalog.submitter')?.displayName ?? null,
+  });
+
+  routes.get(`${BASE}/photos`, read, (c) => c.json(photoCard(c, productId(c))));
+
+  routes.post(`${BASE}/photos/check`, write, async (c) => {
+    if (!lookupOn(c)) return lookupOff(c);
+    const db = c.get('db');
+    const id = productId(c);
+    const key = getInstallSetting(db, 'catalog.submitter')?.key;
+    try {
+      if (key) {
+        for (const w of waitingPhotoSends(db, c.get('collection').id, id)) {
+          const answer = await getClient().photoStatus(key, w.catalogPhotoId);
+          recordPhotoStatus(db, ctx(c), w.id, answer);
+        }
+      }
+      return c.json(photoCard(c, id));
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  routes.post(`${BASE}/photos/send`, write, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as
+      | (SendInput & { attachmentId?: unknown; photoConsent?: unknown })
+      | null;
+    const stop = mayNotSend(c, input);
+    if (stop || !input) return stop ?? c.json({ error: 'validation_failed' }, 400);
+    if (input.photoConsent !== true)
+      return c.json({ error: 'needs_consent', ...say('server.catalogPhotos.needsConsent') }, 400);
+    const id = productId(c);
+    const db = c.get('db');
+    const attachmentId = typeof input.attachmentId === 'string' ? input.attachmentId : '';
+    const target = catalogPhotoToSend(db, c.get('collection').id, id, attachmentId);
+    const bytes = await opts.files?.()?.read(target.sha256);
+    if (!bytes) return c.json({ error: 'file_missing', ...say('server.catalogPhotos.fileGone') }, 409);
+    try {
+      const submitter = await submitterFor(c, db, input);
+      if (submitter instanceof Response) return submitter;
+      const answer = await getClient().sendPhoto(submitter.key, target.catalogId, {
+        sendId: input.sendId as string,
+        bytes,
+      });
+      if (!answer.ok)
+        return c.json(
+          { error: 'photo_refused', code: answer.code, ...say('server.catalogPhotos.refused', { code: answer.code }) },
+          422,
+        );
+      recordPhotoSent(db, ctx(c), id, attachmentId, {
+        sendId: input.sendId as string,
+        catalogPhotoId: answer.id,
+        status: answer.status,
+      });
+      return c.json(photoCard(c, id));
+    } catch (err) {
+      return failed(c, err);
+    }
   });
 
   /** Asks for the answers to these waiting submissions, 100 ids a request, and takes them in. */

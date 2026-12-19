@@ -5,7 +5,7 @@
 // anything uses them.
 
 import { CatalogProductInput, type MessageKey, type MessageParams, messageText } from '@railtally/core';
-import { CATEGORIES } from '@railtally/shared';
+import { CATALOG_PHOTO_STATES, CATEGORIES } from '@railtally/shared';
 import { z } from 'zod';
 
 /** A catalog failure, with a message key so the route's answer can be translated (server.catalog.*). */
@@ -150,6 +150,10 @@ export interface CatalogClient {
   submit(key: string, body: { sendId: string; items: unknown[] }): Promise<SubmitAnswer>;
   /** The status of the key's own submissions (each still to be checked by the caller). */
   status(key: string, ids: string[]): Promise<unknown[]>;
+  /** One photo of the person's own model for a catalog product (§6.9); the bytes are already a cleaned copy. */
+  sendPhoto(key: string, catalogId: string, input: { sendId: string; bytes: Uint8Array }): Promise<PhotoSendAnswer>;
+  /** What the catalog decided about a photo this key sent. */
+  photoStatus(key: string, id: string): Promise<{ status: PhotoState; note: string | null }>;
   /** Whether the catalog still takes this key. */
   keyStatus(key: string): Promise<KeyStatus>;
   /** Published series by words in the name (and a maker key); each still to be checked by the caller. */
@@ -163,6 +167,14 @@ export interface CatalogClient {
   /** The barcode prefix rules (each still to be checked by the caller); null from a catalog without them. */
   barcodePrefixes(): Promise<unknown[] | null>;
 }
+
+export type PhotoState = (typeof CATALOG_PHOTO_STATES)[number];
+export type PhotoSendAnswer = { ok: true; id: string; status: PhotoState } | { ok: false; code: string };
+const PhotoSendOk = z.object({ id: z.string().min(1).max(60), status: z.enum(CATALOG_PHOTO_STATES) });
+const PhotoStatusAnswer = z.object({
+  status: z.enum(CATALOG_PHOTO_STATES),
+  note: z.string().max(1000).nullable().optional(),
+});
 
 export type SeriesSubmitAnswer = { ok: true; id: string } | { ok: false; problems: SendProblemAnswer[] };
 const SeriesSubmitOk = z.object({ id: z.string().min(1).max(60) });
@@ -294,6 +306,59 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
         return { ok: false, problems: parsed.data.problems };
       }
       throw statusError(status);
+    },
+    async sendPhoto(key, catalogId, input) {
+      let res: Response;
+      try {
+        res = await fetchImpl(`${base}/api/v1/products/${encodeURIComponent(catalogId)}/photos`, {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            'content-type': 'application/octet-stream',
+            'user-agent': 'RailTally',
+            authorization: `Bearer ${key}`,
+            'x-send-id': input.sendId,
+            // The person ticked that they took it and agree to CC0 before this was called.
+            'x-photo-consent': 'cc0',
+          },
+          body: Buffer.from(input.bytes),
+          signal: AbortSignal.timeout(60000),
+        });
+      } catch {
+        throw new CatalogError('server.catalog.unreachable');
+      }
+      if (res.status === 429) throw new CatalogError('server.catalog.busy');
+      const answer = await res.json().catch(() => null);
+      if (res.status === 401) throw new KeyRefusedError('unknown', null);
+      if (res.status === 403) throw new KeyRefusedError('blocked', referenceIn(answer));
+      if (res.status === 200 || res.status === 201) {
+        const parsed = PhotoSendOk.safeParse(answer);
+        if (!parsed.success) throw unreadable();
+        return { ok: true, id: parsed.data.id, status: parsed.data.status };
+      }
+      // 404/422/503: this catalog doesn't take photos, or refused this one; the code says why.
+      const code = (answer as { error?: unknown } | null)?.error;
+      if (res.status === 404 && typeof code !== 'string') throw statusError(404);
+      if (res.status === 422 || res.status === 404 || res.status === 503)
+        return { ok: false, code: typeof code === 'string' ? code.slice(0, 40) : 'refused' };
+      throw statusError(res.status);
+    },
+    async photoStatus(key, id) {
+      let res: Response;
+      try {
+        res = await fetchImpl(`${base}/api/v1/photo-submissions/${encodeURIComponent(id)}`, {
+          headers: { accept: 'application/json', 'user-agent': 'RailTally', authorization: `Bearer ${key}` },
+          signal: AbortSignal.timeout(8000),
+        });
+      } catch {
+        throw new CatalogError('server.catalog.unreachable');
+      }
+      if (res.status === 401) throw new KeyRefusedError('unknown', null);
+      if (res.status === 403) throw new KeyRefusedError('blocked', null);
+      if (res.status !== 200) throw statusError(res.status);
+      const parsed = PhotoStatusAnswer.safeParse(await res.json().catch(() => null));
+      if (!parsed.success) throw unreadable();
+      return { status: parsed.data.status, note: parsed.data.note ?? null };
     },
     async checkName(name, key) {
       let res: Response;

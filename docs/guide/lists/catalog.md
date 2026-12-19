@@ -32,7 +32,7 @@ You don't need RailTally to look around [catalog.railtally.app](https://catalog.
 - **Search** is on its own page. Type a product number, the digits of a box barcode, or a few words. Then narrow the list by scale or manufacturer.
 - **Searching by maker:** put a manufacturer's name among the words, such as "Walthers hopper" or "micro trains boxcar". That maker's matching products come first.
 - **A search shows the first 50 results.** Add more words or pick a scale or maker to narrow it.
-- **A product page** shows its details, its releases and list prices, its barcodes, and the licence its data is shared under.
+- **A product page** shows its details, its releases and list prices, its barcodes, and the licence its data is shared under. If people have sent photos of their own models, they're shown too, as small pictures you can open, each credited as its sender chose.
 
 To put a product in your collection, use RailTally itself: **New item**, then **Find in the community catalog**.
 
@@ -107,7 +107,7 @@ What goes is the product **as it was sold**: category, maker, product line, prod
 
 If you leave the reporting mark blank, it means the road name's own mark. The catalog already knows the marks of RailTally's road names, so the Send window shows it as the road name's own instead of sending it. For a road name you added or edited yourself, its mark is sent with the product. Either way, a blank mark and the road name's own mark count as the same: after the catalog approves your product, or when you link one, RailTally never shows that as a change of yours.
 
-**Never sent:** what you paid, values, the product's description, notes, photos, locations, members, serial numbers, shops and private sellers, a shop's own codes (or a barcode noted with the shop it came from), box barcodes you haven't confirmed with **This barcode is right**, or anything about your own item. Your repaints, new numbers and weathering stay in your RailTally.
+**Never sent with the product:** what you paid, values, the product's description, notes, photos (you can send a photo on its own, once the product is in the catalog: see [Sending a photo](#sending-a-photo-of-your-own-model)), locations, members, serial numbers, shops and private sellers, a shop's own codes (or a barcode noted with the shop it came from), box barcodes you haven't confirmed with **This barcode is right**, or anything about your own item. Your repaints, new numbers and weathering stay in your RailTally.
 
 A road name you keep private is left blank, with its reporting mark and paint scheme. A road name you add as **Fictional / freelanced** is kept private. A product whose name mentions a private road name can't be sent.
 
@@ -117,6 +117,22 @@ A road name you keep private is left blank, with its reporting mark and paint sc
 - **Turned down:** the card shows the reviewer's note. Change the product, then press **Send again**.
 
 Opening the item page asks for the answer, or press **Check for an answer**. RailTally never asks the catalog in the background.
+
+### Sending a photo of your own model
+
+Once a product is in the catalog (approved, or copied from it), the item page's catalog area lists the photos you have on your items of that product, under **Photos for the community catalog**. Only photos of your own models count: never a manufacturer's picture, a shop's picture, a receipt, or a photo on a modification.
+
+![The Photos for the community catalog card on an item page: two photos, one waiting for review, and a Send button](/screenshots/catalog-photos-card.webp){.shot}
+
+![The Send this photo window: the picture, what goes, a check-the-contents note, the CC0 tick and Send photo](/screenshots/catalog-photo-send-dialog.webp){.shot}
+
+- **Nothing goes by itself.** Press **Send…** next to one photo. The window shows exactly the picture that would go. Nothing about your item goes with it: no price, notes, place or serial number.
+- **Check the picture first.** No people, house numbers, serial numbers or paperwork, and no watermark. It has to be your own photo of the model.
+- **Tick I took this photo and I agree that it is public domain (CC0)** to enable **Send photo**. The first time anyone on your install sends anything, the window also asks for a display name and how you'd like to be credited (see [Being credited by name](#being-credited-by-name)).
+- **The catalog removes all camera and location details again**, makes a smaller copy, and a person looks at it before it shows. The card says **Waiting for review**; **Check for an answer** asks for the decision. A photo that was turned down shows the reviewer's note, and you can send it (or another) again.
+- **It's permanent in one way.** A shown photo is public domain, so copies other people have already made can't be taken back. The catalog's maintainer can remove a photo from the catalog, and each photo on the website has a **Report a photo** link (it writes to conduct@railtally.com).
+- **Credit.** On the product page the photo says "Photo by" your name if you chose to be credited publicly, and "Photo by a contributor" otherwise.
+- **Limits.** Up to 8 MB a photo, 3 photos shown on a product page, and a daily limit per install.
 
 ### Suggesting corrections
 

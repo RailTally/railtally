@@ -28,6 +28,8 @@ const Env = z.object({
   /** Hour of day (UTC) for the nightly export and backup. */
   CATALOG_NIGHTLY_HOUR_UTC: z.coerce.number().int().min(0).max(23).default(3),
   CATALOG_SEED_DIR: z.string().min(1).optional(),
+  /** New photos are refused once the photos folder holds this many gigabytes (§6.9). */
+  CATALOG_PHOTOS_MAX_GB: z.coerce.number().min(0.1).max(10_000).default(10),
 });
 
 export interface CatalogConfig {
@@ -35,6 +37,8 @@ export interface CatalogConfig {
   dbPath: string;
   exportsDir: string;
   backupsDir: string;
+  photosDir: string;
+  maxPhotoStoreBytes: number;
   host: string;
   port: number;
   publicUrl: string;
@@ -65,6 +69,8 @@ export function loadCatalogConfig(env: NodeJS.ProcessEnv = process.env): Catalog
     dbPath: resolve(dataDir, 'catalog.sqlite'),
     exportsDir: resolve(dataDir, 'exports'),
     backupsDir: resolve(dataDir, 'backups'),
+    photosDir: resolve(dataDir, 'photos'),
+    maxPhotoStoreBytes: Math.round(e.CATALOG_PHOTOS_MAX_GB * 1024 * 1024 * 1024),
     host: e.CATALOG_HOST,
     port: e.CATALOG_PORT,
     publicUrl: e.CATALOG_PUBLIC_URL.replace(/\/$/, ''),
