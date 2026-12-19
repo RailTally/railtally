@@ -19,6 +19,7 @@
 #   BACKUP_DIR        local folder for the pulled backups                    (required)
 #   KEEP_FILES        how many pulled backup files to keep locally           (default 30)
 #   PHOTOS_MAX_DELETE most photo files the mirror may delete in one run      (default 100)
+#   PHOTOS_ALLOW_EMPTY  set to 1 for the run after the last photo was taken down (else an emptied mirror is refused)
 #   DATA_MIRROR       clone of https://github.com/RailTally/catalog-data     (optional)
 #   RESTIC_REPOS      space-separated restic repositories                    (optional)
 #   RESTIC_PASSWORD_FILE  password for those repositories (keep a copy in your password manager)
@@ -58,15 +59,31 @@ after="$(find "$BACKUP_DIR" -maxdepth 1 -name 'catalog-*.sqlite' | wc -l)"
 
 # Photos people sent (design doc 6.9): a mirror, so a photo the maintainer removed is removed here
 # too (older restic snapshots still hold it). A server with no photos yet is not an error; any
-# other failure is reported (the run fails at the end, after the rest is done). It never deletes
-# more than PHOTOS_MAX_DELETE files in one run (default 100): a takedown is a few, so more means the
-# server's folder came back wrong, and the local copy stays as it is.
+# other failure is reported (the run fails at the end, after the rest is done). A dry run first
+# works out what would be deleted, and nothing is done when that is more than PHOTOS_MAX_DELETE
+# files (default 100; a takedown is a few) or would leave the folder empty (PHOTOS_ALLOW_EMPTY=1
+# for the night the last photo is taken down): more means the server's folder came back wrong,
+# and the local copy stays as it is.
 case "$REMOTE" in *: | */) photos_src="${REMOTE}photos/" ;; *) photos_src="$REMOTE/photos/" ;; esac
 photos_failed=0
 photos_err="$(mktemp)"
+photos_plan="$(mktemp)"
 mkdir -p "$BACKUP_DIR/photos"
-if rsync -a --delete --max-delete="${PHOTOS_MAX_DELETE:-100}" -e "$ssh_cmd" "$photos_src" "$BACKUP_DIR/photos/" 2>"$photos_err"; then
-  log "photos mirrored ($(find "$BACKUP_DIR/photos" -type f | wc -l) files)"
+here="$(find "$BACKUP_DIR/photos" -type f | wc -l)"
+if rsync -a --delete -i --dry-run -e "$ssh_cmd" "$photos_src" "$BACKUP_DIR/photos/" >"$photos_plan" 2>"$photos_err"; then
+  gone="$(grep -c '^\*deleting .*[^/]$' "$photos_plan" || true)"
+  made="$(grep -c '^>f+++++++++' "$photos_plan" || true)"
+  if [ "$gone" -gt "${PHOTOS_MAX_DELETE:-100}" ] ||
+    { [ "$((here - gone + made))" -le 0 ] && [ "$here" -gt 0 ] && [ "${PHOTOS_ALLOW_EMPTY:-}" != 1 ]; }; then
+    echo "catalog-backup: the photos mirror would delete $gone of $here local files (leaving $((here - gone + made))); nothing changed. Check the server's photos folder, then raise PHOTOS_MAX_DELETE or set PHOTOS_ALLOW_EMPTY=1 if it is right" >&2
+    photos_failed=1
+  elif rsync -a --delete -e "$ssh_cmd" "$photos_src" "$BACKUP_DIR/photos/" 2>"$photos_err"; then
+    log "photos mirrored ($(find "$BACKUP_DIR/photos" -type f | wc -l) files)"
+  else
+    cat "$photos_err" >&2
+    echo "catalog-backup: pulling the photos failed part way; the local copy may be partly updated" >&2
+    photos_failed=1
+  fi
 elif [ "$?" = 23 ] && grep -q 'No such file or directory' "$photos_err" && ! grep -qv 'No such file or directory\|rsync error\|^$' "$photos_err"; then
   log "no photos pulled (none on the server yet)"
 else
@@ -74,7 +91,7 @@ else
   echo "catalog-backup: pulling the photos failed; the local copy is unchanged or partly updated" >&2
   photos_failed=1
 fi
-rm -f "$photos_err"
+rm -f "$photos_err" "$photos_plan"
 
 # Keep the newest KEEP_FILES (names sort by date).
 find "$BACKUP_DIR" -maxdepth 1 -name 'catalog-*.sqlite' -printf '%f\n' | sort -r | tail -n +"$((KEEP_FILES + 1))" |

@@ -290,7 +290,8 @@ function limitsRefusal(
     .prepare("SELECT count(*) AS n FROM product_photos WHERE product_id = ? AND status IN ('pending','approved')")
     .get(productId) as { n: number };
   if (held.n >= MAX_PER_PRODUCT) return refuse('too_many_for_product');
-  if (storeSize(db) + incoming > maxStoreBytes || storeSize(db) >= maxStoreBytes) return refuse('store_full');
+  const used = storeSize(db);
+  if (used >= maxStoreBytes || used + incoming > maxStoreBytes) return refuse('store_full');
   return null;
 }
 

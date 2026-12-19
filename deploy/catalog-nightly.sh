@@ -21,6 +21,7 @@
 #   WITHDRAWN_COUNT           with EXPORT_SRC: the count the export must carry (unset = no check)
 #   PHOTOS_SRC                read this folder instead of the container's /data/photos (for testing)
 #   PHOTOS_MAX_DELETE         most photo files the mirror may delete in one night (default 100)
+#   PHOTOS_ALLOW_EMPTY        set to 1 for the night after the last photo was taken down (else an emptied mirror is refused)
 
 set -euo pipefail
 
@@ -80,30 +81,40 @@ log "backups staged ($added new, $(find "$STAGE_DIR" -maxdepth 1 -name 'catalog-
 # STAGE_DIR/photos so the same read-only account can pull them. A removed photo (a takedown) is
 # removed here too. A catalog with no photos folder yet is not an error, but any other failure is:
 # it is reported (the run fails after the export is published) and nothing is deleted. The mirror
-# never deletes more than PHOTOS_MAX_DELETE files in one night (default 100; a takedown is a few),
-# and never wipes a staged folder because the source came back empty (a container that restarted
-# without its data volume would otherwise empty both copies). PHOTOS_SRC reads a folder instead of
-# the container (for testing).
+# first works out what it would delete (a dry run), and does nothing when that is more than
+# PHOTOS_MAX_DELETE files (default 100; a takedown is a few) or would leave the staged folder
+# empty (set PHOTOS_ALLOW_EMPTY=1 for the night the last photo is taken down): a container that
+# restarted without its data volume would otherwise empty both copies. PHOTOS_SRC reads a folder
+# instead of the container (for testing).
 photos_failed=0
-photos_here=0
+photos_here=""
 if [ -n "${PHOTOS_SRC:-}" ]; then
-  [ -d "$PHOTOS_SRC" ] && photos_here=1
-elif docker compose -f "$COMPOSE_FILE" exec -T catalog test -d /data/photos; then
-  photos_here=1
+  if [ -d "$PHOTOS_SRC" ]; then photos_here=yes; else photos_here=no; fi
+else
+  # Prints yes or no; a failure to ask (a container that is restarting) prints nothing.
+  photos_here="$(docker compose -f "$COMPOSE_FILE" exec -T catalog sh -c 'if [ -d /data/photos ]; then echo yes; else echo no; fi' 2>/dev/null | tr -d '\r' || true)"
 fi
-if [ "$photos_here" = 0 ]; then
+if [ "$photos_here" = no ]; then
   log "no photos folder yet"
+elif [ "$photos_here" != yes ]; then
+  echo "catalog-nightly: could not ask the catalog container whether it has photos; the staged copy is unchanged" >&2
+  photos_failed=1
 elif ! fetch /data/photos "${PHOTOS_SRC:-}" "$work/photos"; then
   echo "catalog-nightly: the photos could not be copied out of the container; the staged copy is unchanged" >&2
   photos_failed=1
 else
   mkdir -p "$STAGE_DIR/photos"
-  have="$(find "$work/photos" -type f | wc -l)"
   staged="$(find "$STAGE_DIR/photos" -type f | wc -l)"
-  if [ "$have" -eq 0 ] && [ "$staged" -gt 0 ]; then
-    echo "catalog-nightly: the catalog's photos folder is empty but $staged photos are staged; nothing deleted" >&2
+  plan="$work/photos-plan"
+  if ! rsync -a --delete -i --dry-run "$work/photos/" "$STAGE_DIR/photos/" >"$plan"; then
+    echo "catalog-nightly: could not work out what the photos mirror would change; nothing changed" >&2
     photos_failed=1
-  elif rsync -a --delete --max-delete="${PHOTOS_MAX_DELETE:-100}" "$work/photos/" "$STAGE_DIR/photos/"; then
+  elif gone="$(grep -c '^\*deleting .*[^/]$' "$plan" || true)"; made="$(grep -c '^>f+++++++++' "$plan" || true)"
+    [ "$gone" -gt "${PHOTOS_MAX_DELETE:-100}" ] ||
+      { [ "$((staged - gone + made))" -le 0 ] && [ "$staged" -gt 0 ] && [ "${PHOTOS_ALLOW_EMPTY:-}" != 1 ]; }; then
+    echo "catalog-nightly: the photos mirror would delete $gone of $staged staged files (leaving $((staged - gone + made))); nothing changed. Check the catalog's /data/photos, then raise PHOTOS_MAX_DELETE or set PHOTOS_ALLOW_EMPTY=1 if it is right" >&2
+    photos_failed=1
+  elif rsync -a --delete "$work/photos/" "$STAGE_DIR/photos/"; then
     chmod -R u=rwX,g=rX,o= "$STAGE_DIR/photos"
     if [ -n "${BACKUP_GROUP:-}" ]; then chgrp -R "$BACKUP_GROUP" "$STAGE_DIR/photos"; fi
     log "photos staged ($(find "$STAGE_DIR/photos" -type f | wc -l) files)"
