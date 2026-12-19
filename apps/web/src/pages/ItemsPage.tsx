@@ -199,8 +199,16 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     const keys = columns.map((c) => c.key);
     const next = keys.filter((k) => k !== from);
     next.splice(next.indexOf(to) + (keys.indexOf(from) < keys.indexOf(to) ? 1 : 0), 0, from);
-    const isDefault = next.join() === defaultColumns.map((c) => c.key).join();
-    saveOrder(isDefault ? null : next);
+    // The saved order is shared by every category on this tab: a column hidden here (Road and
+    // number on Vehicles) keeps its place for the categories that show it.
+    const hidden = (savedOrder ?? []).filter((k) => !next.includes(k));
+    const merged = [...next];
+    for (const k of hidden) {
+      const before = (savedOrder ?? [])[(savedOrder ?? []).indexOf(k) - 1] ?? '';
+      merged.splice(merged.indexOf(before) + 1, 0, k);
+    }
+    const isDefault = hidden.length === 0 && next.join() === defaultColumns.map((c) => c.key).join();
+    saveOrder(isDefault ? null : merged);
   };
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const canReceive = viewKey === 'preordered' && role !== 'viewer';
