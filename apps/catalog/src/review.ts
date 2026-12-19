@@ -795,8 +795,10 @@ export function setNameHidden(db: CatalogDb, keyId: string, hidden: boolean, act
 /**
  * The maintainer gives a contributor a public name, even one kept for the catalog team (the
  * maintainer's own key: "RailTally"; the maintainer, 2026-12-19). Everything else still holds: the
- * name must be tidy, not a link, and not another contributor's. It turns credit on and clears a
- * hidden mark. Maintainer only, enforced by the admin routes (§6.8).
+ * name must be tidy, not a link, and not another contributor's. It clears a hidden mark but never
+ * changes whether the name is shown: that stays the contributor's own choice (anonymous or not
+ * yet answered stays so until they turn it on, in Settings). Maintainer only, enforced by the
+ * admin routes (§6.8).
  */
 export function assignPublicName(
   db: CatalogDb,
@@ -816,9 +818,8 @@ export function assignPublicName(
   try {
     db.transaction(() => {
       db.prepare(
-        `UPDATE submitter_keys SET display_name = ?, display_name_norm = ?, credit_public_at = ?,
-           credit_decided_at = ?, name_hidden_at = NULL WHERE id = ?`,
-      ).run(checked.name, checked.norm, now, now, keyId);
+        'UPDATE submitter_keys SET display_name = ?, display_name_norm = ?, name_hidden_at = NULL WHERE id = ?',
+      ).run(checked.name, checked.norm, keyId);
       audit(db, {
         actor,
         action: 'submitter_key.assign_name',

@@ -212,6 +212,12 @@ export function changeCredit(
   } else if (typed !== undefined) {
     displayName = clean(typed).slice(0, 60);
     if (!displayName) return { ok: false, code: 'empty', message: CONTRIBUTOR_NAME_MESSAGES.empty };
+    // Settings sends the name along when credit is switched off: a name the maintainer gave this
+    // key, unchanged, keeps its comparison form.
+    norm =
+      row.display_name_norm !== null && normalizeName(displayName) === row.display_name_norm
+        ? row.display_name_norm
+        : null;
   } else {
     // Going anonymous keeps the name's comparison form, so a name the maintainer gave this key
     // is still its own when credit comes back on (the unique index only counts public names).

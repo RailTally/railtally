@@ -226,6 +226,25 @@ describe('the maintainer giving a reserved name', () => {
     expect(audit).toHaveLength(1);
   });
 
+  it('never turns credit on: an anonymous key stays anonymous until its owner chooses (Codex review of 963312a)', () => {
+    const db = openCatalog(':memory:');
+    const key = newKey(db, 'Ben', false);
+    expect(assignPublicName(db, key, 'RailTally', 'maint')).toMatchObject({ ok: true });
+    const row = () =>
+      db.prepare('SELECT credit_public_at AS at FROM submitter_keys WHERE id = ?').get(key) as { at: number | null };
+    expect(row().at).toBeNull();
+    // The owner then turns it on in Settings, which sends the name along every time.
+    expect(changeCredit(db, key, { displayName: 'RailTally', credit: true, agreePublic: true })).toMatchObject({
+      ok: true,
+      credit: true,
+    });
+    expect(changeCredit(db, key, { displayName: 'RailTally', credit: false })).toMatchObject({ ok: true });
+    expect(changeCredit(db, key, { displayName: 'RailTally', credit: true, agreePublic: true })).toMatchObject({
+      ok: true,
+      displayName: 'RailTally',
+    });
+  });
+
   it('still needs a usable name, an existing key that isn’t blocked, and clears a hidden mark', () => {
     const db = openCatalog(':memory:');
     const key = newKey(db, 'Ben', true);
@@ -240,7 +259,7 @@ describe('the maintainer giving a reserved name', () => {
       credit_public_at: number | null;
     };
     expect(row.name_hidden_at).toBeNull();
-    expect(row.credit_public_at).not.toBeNull();
+    expect(row.credit_public_at).toBeNull(); // assigning a name never turns credit on
     setKeyBlocked(db, key, true, '', 'maint');
     expect(assignPublicName(db, key, 'Support', 'maint')).toMatchObject({ ok: false, code: 'blocked' });
   });
