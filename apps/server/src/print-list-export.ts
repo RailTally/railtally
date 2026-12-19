@@ -36,7 +36,11 @@ function roadText(r: PrintListRow): string {
 }
 
 const nameText = (r: PrintListRow) =>
-  r.summary.carType ?? r.summary.displayName ?? r.summary.productName ?? T('common.unnamedItem');
+  r.summary.carType ??
+  (r.summary.category === 'locomotive' ? r.summary.prototypeModel : null) ??
+  r.summary.displayName ??
+  r.summary.productName ??
+  T('common.unnamedItem');
 
 export function cellText(r: PrintListRow, col: PrintColumn): string {
   const s = r.summary;

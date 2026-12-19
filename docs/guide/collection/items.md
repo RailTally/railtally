@@ -27,7 +27,7 @@ It may seem odd, but add **intermodal containers** and **piggyback highway trail
 
 - **Search** looks in names, makers, road names, reporting marks, road numbers (old ones too) and product numbers. Typing part of a number works: "8521" finds "176-8521".
 - **Filters** for location, tag and owner.
-- **Columns:** rolling stock shows its car type first ("Covered hopper · 2-bay covered hopper"), then road and number (only Locomotives, Rolling stock and All items have that column; Vehicles and the other categories do not).
+- **Columns:** rolling stock shows its car type first ("Covered hopper · 2-bay covered hopper") and locomotives show their prototype model ("EMD GP38-2", headed Model) when they have one, then road and number (only Locomotives, Rolling stock and All items have that column; Vehicles and the other categories do not).
   - **Drag the column headers** to put them in your order. It needs a mouse or trackpad: phone browsers mostly can't drag table headers.
   - The order is saved with your account, for each tab (Owned, Preordered and so on), so it is the same on every device. Everyone has their own.
   - "Reset column order" puts it back. Click a header to sort.
