@@ -44,12 +44,12 @@ export function checkContributorName(input: string, opts: { allowReserved?: bool
   // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point
   const name = cleanText(input.replace(/[\u0000-\u001f\u007f]/g, ' '));
   if (!name) return { ok: false, problem: 'empty' };
-  if ([...name].length < CONTRIBUTOR_NAME_MIN) return { ok: false, problem: 'short' };
-  if ([...name].length > CONTRIBUTOR_NAME_MAX) return { ok: false, problem: 'long' };
-  if (/@|https?:|www\.|\.(com|net|org|app|io|info)\b/i.test(name)) return { ok: false, problem: 'link' };
   // The catalog is in English for now: a name in another writing system (鉄道, Алексей) is refused
   // with its own reason, not as "too short" (the maintainer, 2026-12-19).
   if (/(?!\p{Script=Latin})\p{L}/u.test(name)) return { ok: false, problem: 'script' };
+  if ([...name].length < CONTRIBUTOR_NAME_MIN) return { ok: false, problem: 'short' };
+  if ([...name].length > CONTRIBUTOR_NAME_MAX) return { ok: false, problem: 'long' };
+  if (/@|https?:|www\.|\.(com|net|org|app|io|info)\b/i.test(name)) return { ok: false, problem: 'link' };
   const norm = normalizeName(name);
   // Nothing letter-like left (only symbols), or too short once punctuation is gone.
   if (!norm || norm.length < CONTRIBUTOR_NAME_MIN) return { ok: false, problem: 'short' };

@@ -15,7 +15,7 @@ describe('checkContributorName', () => {
     expect(checkContributorName('x'.repeat(41))).toEqual({ ok: false, problem: 'long' });
   });
   it('refuses other writing systems with their own reason, not as too short', () => {
-    for (const bad of ['鉄道太郎', 'Алексей', 'Sam 鉄道', 'José Ñandú ok'].slice(0, 3))
+    for (const bad of ['鉄道太郎', 'Алексей', 'Sam 鉄道', '李'])
       expect(checkContributorName(bad)).toEqual({ ok: false, problem: 'script' });
     expect(checkContributorName('José Ñandú')).toMatchObject({ ok: true });
   });
