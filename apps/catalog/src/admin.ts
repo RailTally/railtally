@@ -678,7 +678,13 @@ export function adminRoutes(opts: AdminOptions) {
   app.get('/admin/photos', (c) => {
     const staff = c.get('staff');
     const waiting = photoQueue(db(), 'pending');
-    const live = photoQueue(db(), 'approved', 30);
+    // Every approved photo stays reachable for a takedown: 30 a page, newest approval first.
+    const perPage = 30;
+    const pageNo = Math.max(1, Math.min(10_000, Number.parseInt(c.req.query('page') ?? '1', 10) || 1));
+    const live = photoQueue(db(), 'approved', perPage + 1, (pageNo - 1) * perPage);
+    const more = live.length > perPage;
+    live.length = Math.min(live.length, perPage);
+    const pager = `<p>${pageNo > 1 ? `<a href="/admin/photos?page=${pageNo - 1}">Newer</a> ` : ''}${more ? `<a href="/admin/photos?page=${pageNo + 1}">Older</a>` : ''}</p>`;
     const mb = (storeSize(db()) / (1024 * 1024)).toFixed(1);
     return c.html(
       page(
@@ -686,7 +692,7 @@ export function adminRoutes(opts: AdminOptions) {
         staff,
         `<h1>Photos</h1><p class="muted">${mb} MB in use. A photo is public domain (CC0) once approved; removing it takes it off the catalog, but copies already made can't be recalled.</p>
         <h2>Waiting (${waiting.length})</h2>${waiting.map((x) => photoCard(staff, x)).join('') || '<p class="muted">Nothing is waiting.</p>'}
-        <h2>Recently approved</h2>${live.map((x) => photoCard(staff, x)).join('') || '<p class="muted">None yet.</p>'}`,
+        <h2>Approved (newest first, page ${pageNo})</h2>${live.map((x) => photoCard(staff, x)).join('') || '<p class="muted">None here.</p>'}${pager}`,
         c.req.query('msg'),
       ),
     );

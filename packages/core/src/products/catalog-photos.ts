@@ -34,7 +34,7 @@ export interface CatalogPhotoOption {
   state: CatalogPhotoState | null;
   note: string | null;
   /** Whether it could be sent now, and if not, why not. */
-  blocked: 'too_big' | 'not_cleaned' | 'waiting' | 'approved' | null;
+  blocked: 'too_big' | 'not_cleaned' | 'waiting' | 'approved' | 'removed' | null;
 }
 
 export interface CatalogPhotoCard {
@@ -76,7 +76,7 @@ export function catalogPhotoCard(db: Db, collectionId: string, productId: string
     db
       .select()
       .from(catalogPhotoSends)
-      .where(eq(catalogPhotoSends.productId, productId))
+      .where(and(eq(catalogPhotoSends.productId, productId), eq(catalogPhotoSends.collectionId, collectionId)))
       .all()
       .map((s) => [s.attachmentId, s]),
   );
@@ -100,11 +100,13 @@ export function catalogPhotoCard(db: Db, collectionId: string, productId: string
           ? 'waiting'
           : state === 'approved'
             ? 'approved'
-            : r.sizeBytes > MAX_CATALOG_PHOTO_BYTES
-              ? 'too_big'
-              : r.cleaned
-                ? null
-                : 'not_cleaned',
+            : state === 'removed'
+              ? 'removed' // the catalog took it down and never takes the same file again
+              : r.sizeBytes > MAX_CATALOG_PHOTO_BYTES
+                ? 'too_big'
+                : r.cleaned
+                  ? null
+                  : 'not_cleaned',
     });
   }
   return { catalogId: p.communityId, photos };
@@ -122,6 +124,8 @@ export function catalogPhotoToSend(
   const photo = card.photos.find((x) => x.attachmentId === attachmentId);
   if (!photo) throw new CoreError('validation_failed', msg('catalogPhotos.notAPhoto'));
   if (photo.blocked === 'too_big') throw new CoreError('validation_failed', msg('catalogPhotos.tooBig'));
+  if (photo.blocked === 'not_cleaned') throw new CoreError('validation_failed', msg('catalogPhotos.notCleaned'));
+  if (photo.blocked === 'removed') throw new CoreError('validation_failed', msg('catalogPhotos.removed'));
   if (photo.blocked) throw new CoreError('validation_failed', msg('catalogPhotos.alreadySent'));
   const a = db.select({ sha256: attachments.sha256 }).from(attachments).where(eq(attachments.id, attachmentId)).get();
   if (!a) throw new CoreError('not_found', msg('catalogPhotos.notAPhoto'));

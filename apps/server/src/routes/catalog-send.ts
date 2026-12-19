@@ -293,6 +293,7 @@ export function catalogSendRoutes(
           { error: 'photo_refused', code: answer.code, ...say('server.catalogPhotos.refused', { code: answer.code }) },
           422,
         );
+      keyUsed(db);
       recordPhotoSent(db, ctx(c), id, attachmentId, {
         sendId: input.sendId as string,
         catalogPhotoId: answer.id,

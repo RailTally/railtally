@@ -1,6 +1,6 @@
 // Photos people send of their own models (docs/community-catalog.md §6.9; the maintainer, 2026-12-19).
 
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -14,6 +14,7 @@ import {
   MAX_PER_PRODUCT,
   pendingPhotoCount,
   photoPath,
+  photoQueue,
   publicPhotos,
   uploadPhoto,
 } from '../src/photos.ts';
@@ -83,6 +84,9 @@ describe('sending a photo', () => {
     const stored = await sharp(photoPath(s.dir, row.sha256)).metadata();
     expect(stored.format).toBe('webp');
     expect(stored.exif).toBeUndefined();
+    const small = await sharp(photoPath(s.dir, row.sha256, true)).metadata();
+    expect(small.exif).toBeUndefined();
+    expect(small.icc).toBeUndefined();
     expect(existsSync(photoPath(s.dir, row.sha256, true))).toBe(true);
     expect(publicPhotos(s.db, s.productId)).toEqual([]);
     expect(pendingPhotoCount(s.db).pending).toBe(1);
@@ -130,7 +134,58 @@ describe('sending a photo', () => {
   });
 });
 
+describe('uploads that overlap', () => {
+  it('never lets simultaneous uploads go past the per-product limit', async () => {
+    const s = setup();
+    const pics = await Promise.all(Array.from({ length: MAX_PER_PRODUCT + 4 }, () => jpeg(300, 200)));
+    const results = await Promise.all(pics.map((b, i) => send(s, b, `race-${i}`)));
+    expect(results.filter((r) => r.ok)).toHaveLength(MAX_PER_PRODUCT);
+    expect(results.filter((r) => !r.ok).every((r) => !r.ok && r.code === 'too_many_for_product')).toBe(true);
+    expect(s.db.prepare('SELECT count(*) AS n FROM product_photos').get()).toEqual({ n: MAX_PER_PRODUCT });
+  });
+
+  it('answers the same send arriving twice at once with one photo, and keeps no stray file', async () => {
+    const s = setup();
+    const pic = await jpeg(300, 200);
+    const [a, b] = await Promise.all([send(s, pic, 'twin'), send(s, pic, 'twin')]);
+    expect(a).toMatchObject({ ok: true });
+    expect(b).toMatchObject({ ok: true, replayed: true });
+    expect(s.db.prepare('SELECT count(*) AS n FROM product_photos').get()).toEqual({ n: 1 });
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [e.name]));
+    expect(files(s.dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    expect(files(s.dir)).toHaveLength(2);
+  });
+
+  it('takes the row back when its files cannot be written', async () => {
+    const s = setup();
+    const notAFolder = join(s.dir, 'file');
+    writeFileSync(notAFolder, 'x');
+    await expect(
+      uploadPhoto(s.db, join(notAFolder, 'photos'), {
+        keyId: s.key.id,
+        productId: s.productId,
+        sendId: 'broken',
+        consent: true,
+        bytes: await jpeg(300, 200),
+      }),
+    ).rejects.toThrow();
+    expect(s.db.prepare('SELECT count(*) AS n FROM product_photos').get()).toEqual({ n: 0 });
+  });
+});
+
 describe('review, display and removal', () => {
+  it('lists every approved photo, a page at a time', async () => {
+    const s = setup();
+    for (let i = 0; i < MAX_PER_PRODUCT; i++) {
+      const r = await send(s, await jpeg(300, 200));
+      if (!r.ok) throw new Error(r.message);
+      decidePhoto(s.db, s.dir, r.id, 'approve', 'maint', '', 1000 + i);
+    }
+    expect(photoQueue(s.db, 'approved', 4, 0)).toHaveLength(4);
+    expect(photoQueue(s.db, 'approved', 4, 4)).toHaveLength(MAX_PER_PRODUCT - 4);
+  });
+
   it('shows a photo only after approval, credited as the sender chose', async () => {
     const named = setup(true);
     const r = await send(named, await jpeg(400, 300));

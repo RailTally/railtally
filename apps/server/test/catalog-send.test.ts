@@ -862,6 +862,20 @@ describe('sending photos of your own items (§6.9)', () => {
     expect(resent.status).toBe(200);
   });
 
+  it('never offers a photo the catalog took down again', async () => {
+    const { w, attachmentId } = await withPhoto();
+    await w.send('POST', `${w.path}/photos/send`, { sendId: 'photo-0000001', attachmentId, photoConsent: true });
+    w.answerPhoto({ status: 'removed', note: null });
+    const checked = await body(w.send('POST', `${w.path}/photos/check`));
+    expect(checked.photos[0]).toMatchObject({ state: 'removed', blocked: 'removed' });
+    const again = await w.send('POST', `${w.path}/photos/send`, {
+      sendId: 'photo-0000004',
+      attachmentId,
+      photoConsent: true,
+    });
+    expect(again.status).toBe(400);
+  });
+
   it('offers nothing for a product that is not in the catalog, and never to an API token', async () => {
     const w = await world({ files: new FileStore(mkdtempSync(join(tmpdir(), 'railtally-catalog-photos-'))) });
     expect(await body(w.send('GET', `${w.path}/photos`))).toMatchObject({ catalogId: null, photos: [] });

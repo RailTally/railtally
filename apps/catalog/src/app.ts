@@ -165,6 +165,8 @@ export function createCatalogApp(opts: AppOptions) {
   const pageLimiter = new MinuteLimiter(opts.ratePerMinute);
   // Export downloads and the health check get a budget of their own (Codex review #22).
   const fileLimiter = new MinuteLimiter(opts.ratePerMinute);
+  // Photos shown on a page are fetched one by one (3 thumbnails a page), so they get a budget of their own.
+  const photoLimiter = new MinuteLimiter(opts.ratePerMinute * 4);
   /** A maker's key from a name people type ("Walthers", "micro trains"); null without the lists. */
   const makerKey = opts.refs ? (name: string) => opts.refs?.resolve('manufacturer', name)?.key ?? null : null;
   app.use('*', secureHeaders());
@@ -270,7 +272,7 @@ export function createCatalogApp(opts: AppOptions) {
       const piece = x.productId ? getPublicProduct(opts.db(), x.productId) : null;
       return piece && piece !== 'withdrawn' ? [forClient(piece, header)] : [];
     });
-    const photos = publicPhotos(opts.db(), product.id).map((x) => ({
+    const photos = (opts.photosDir ? publicPhotos(opts.db(), product.id) : []).map((x) => ({
       id: x.id,
       url: `${opts.publicUrl}/photos/${x.sha256}.webp`,
       thumbUrl: `${opts.publicUrl}/photos/thumbs/${x.sha256}.webp`,
@@ -648,7 +650,8 @@ export function createCatalogApp(opts: AppOptions) {
       maxStoreBytes: opts.maxPhotoStoreBytes ?? DEFAULT_MAX_STORE_BYTES,
     });
     if (!done.ok) {
-      const status = done.code === 'not_found' ? 404 : done.code === 'store_full' ? 503 : 422;
+      const status = done.code === 'not_found' ? 404 : done.code === 'store_full' || done.code === 'busy' ? 503 : 422;
+      if (done.code === 'busy') c.header('Retry-After', '30');
       return c.json({ error: done.code, message: done.message }, status);
     }
     return c.json({ id: done.id, status: done.status }, done.replayed ? 200 : 201);
@@ -672,7 +675,14 @@ export function createCatalogApp(opts: AppOptions) {
       'Cache-Control': 'public, max-age=31536000, immutable',
     });
   };
-  app.use('/photos/*', pageLimit);
+  app.use('/photos/*', async (c, next) => {
+    const ip = opts.clientAddress(c.req.raw, c.env?.incoming?.socket?.remoteAddress);
+    if (!photoLimiter.allow(ip)) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'rate_limited', message: 'Too many requests. Try again in a minute.' }, 429);
+    }
+    await next();
+  });
   app.get('/photos/thumbs/:file', (c) => servePhoto(c, true));
   app.get('/photos/:file', (c) => servePhoto(c, false));
 

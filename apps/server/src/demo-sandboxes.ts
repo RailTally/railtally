@@ -430,7 +430,7 @@ export function allowed(method: string, path: string, collectionId: string): boo
   // Moving items out, and items files (they carry photos straight into storage).
   if (/^items\/transfer(-check|-export|-import)?(\/|$)/.test(rest)) return false;
   // The community catalog is a real public service: a demo visitor never sends, links or asks.
-  if (/^products\/[^/]+\/catalog\/(send|check|link|correct)$/.test(rest)) return false;
+  if (/^products\/[^/]+\/catalog\/(send|check|link|correct|photos\/send|photos\/check)$/.test(rest)) return false;
   if (/^catalog\/products\/(check|send)$/.test(rest)) return false;
   // Series too: sending, checking, linking, updates, corrections and copying all reach the catalog.
   if (/^series\/[^/]+\/catalog\/(send|check|link|updates|corrections)$/.test(rest)) return false;

@@ -1,6 +1,9 @@
 // Crediting contributors (docs/community-catalog.md §6.8; the maintainer, 2026-12-19): public
 // display names that are unique, who added and last changed a product, and the leaderboard.
 
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { createCatalogApp } from '../src/app.ts';
@@ -250,5 +253,50 @@ describe('catalog migration 10: crediting what is already published', () => {
       e: null,
     });
     expect(db.prepare("SELECT edited_by_key_id AS e FROM products WHERE id='p1'").get()).toEqual({ e: 'k2' });
+  });
+});
+
+describe('catalog migration 12 after either numbering of the photos migration', () => {
+  const key = `INSERT INTO submitter_keys (id, key_hash, display_name, agreed_cc0_at, created_at) VALUES ('k2','h2','Other',1,1);`;
+  const credited = (id: string, edited: number, updated: number) =>
+    `INSERT INTO products (id, category, manufacturer_key, catalog_number, catalog_number_norm, name, source, licence, status, created_at, updated_at, revision, edited_at, edited_by_key_id)
+       VALUES ('${id}','rolling_stock','mfr:atlas','${id}','${id}','y','manufacturer','CC0-1.0','published',1000,${updated},3,${edited},'k2');`;
+
+  function at(version: number, path: string, extra: string) {
+    const db = new Database(path);
+    db.pragma('foreign_keys = OFF');
+    for (let v = 0; v < version; v++) db.exec(MIGRATIONS[v] as string);
+    db.exec(key + extra);
+    db.pragma(`user_version = ${version}`);
+    return db;
+  }
+
+  it('a catalog that ran the photos migration as its number 11 still gets the credit repair, and keeps its photos table', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'rt-mig-')), 'catalog.sqlite');
+    // Numbers 1-10, then the photos table made the way the old number 11 made it (this migration's
+    // table part), so the credit repair was skipped.
+    const old = at(10, path, credited('p2', 4000, 90000));
+    old.exec(MIGRATIONS[11] as string);
+    old.exec(
+      "INSERT INTO product_photos (id, product_id, submitter_key_id, send_id, sha256, width, height, bytes, thumb_bytes, status, created_at) VALUES ('ph','p2','k2','s','aa',1,1,1,1,'pending',1)",
+    );
+    old.pragma('user_version = 11');
+    old.close();
+    const db = openCatalog(path, { backupDir: null });
+    expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
+    expect(db.prepare("SELECT edited_by_key_id AS e FROM products WHERE id='p2'").get()).toEqual({ e: null });
+    expect(db.prepare('SELECT count(*) AS n FROM product_photos').get()).toEqual({ n: 1 });
+    db.close();
+  });
+
+  it('a catalog that already ran the repair as number 11 keeps the editors it has since', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'rt-mig-')), 'catalog.sqlite');
+    // A pack whose revision moved later: its person stays credited (the repair is not run again).
+    const old = at(11, path, credited('p3', 4000, 90000));
+    old.close();
+    const db = openCatalog(path, { backupDir: null });
+    expect(db.prepare("SELECT edited_by_key_id AS e FROM products WHERE id='p3'").get()).toEqual({ e: 'k2' });
+    expect(db.prepare('SELECT count(*) AS n FROM product_photos').get()).toEqual({ n: 0 });
+    db.close();
   });
 });

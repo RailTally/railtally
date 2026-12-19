@@ -19,6 +19,8 @@
 #   PING_URL       URL fetched after a successful run, e.g. a healthchecks.io check (optional)
 #   EXPORT_SRC / BACKUP_SRC   read these folders instead of the container (for testing)
 #   WITHDRAWN_COUNT           with EXPORT_SRC: the count the export must carry (unset = no check)
+#   PHOTOS_SRC                read this folder instead of the container's /data/photos (for testing)
+#   PHOTOS_MAX_DELETE         most photo files the mirror may delete in one night (default 100)
 
 set -euo pipefail
 
@@ -76,16 +78,39 @@ log "backups staged ($added new, $(find "$STAGE_DIR" -maxdepth 1 -name 'catalog-
 # --- 1b. Photos for the homelab (design doc 6.9) -----------------------------------------------
 # People's photos live in /data/photos, named by checksum and never changed. Mirrored into
 # STAGE_DIR/photos so the same read-only account can pull them. A removed photo (a takedown) is
-# removed here too. A catalog with no photos folder yet is not an error. PHOTOS_SRC reads a folder
-# instead of the container (for testing).
-if fetch /data/photos "${PHOTOS_SRC:-}" "$work/photos" 2>/dev/null; then
-  mkdir -p "$STAGE_DIR/photos"
-  rsync -a --delete "$work/photos/" "$STAGE_DIR/photos/"
-  chmod -R u=rwX,g=rX,o= "$STAGE_DIR/photos"
-  if [ -n "${BACKUP_GROUP:-}" ]; then chgrp -R "$BACKUP_GROUP" "$STAGE_DIR/photos"; fi
-  log "photos staged ($(find "$STAGE_DIR/photos" -type f | wc -l) files)"
-else
+# removed here too. A catalog with no photos folder yet is not an error, but any other failure is:
+# it is reported (the run fails after the export is published) and nothing is deleted. The mirror
+# never deletes more than PHOTOS_MAX_DELETE files in one night (default 100; a takedown is a few),
+# and never wipes a staged folder because the source came back empty (a container that restarted
+# without its data volume would otherwise empty both copies). PHOTOS_SRC reads a folder instead of
+# the container (for testing).
+photos_failed=0
+photos_here=0
+if [ -n "${PHOTOS_SRC:-}" ]; then
+  [ -d "$PHOTOS_SRC" ] && photos_here=1
+elif docker compose -f "$COMPOSE_FILE" exec -T catalog test -d /data/photos; then
+  photos_here=1
+fi
+if [ "$photos_here" = 0 ]; then
   log "no photos folder yet"
+elif ! fetch /data/photos "${PHOTOS_SRC:-}" "$work/photos"; then
+  echo "catalog-nightly: the photos could not be copied out of the container; the staged copy is unchanged" >&2
+  photos_failed=1
+else
+  mkdir -p "$STAGE_DIR/photos"
+  have="$(find "$work/photos" -type f | wc -l)"
+  staged="$(find "$STAGE_DIR/photos" -type f | wc -l)"
+  if [ "$have" -eq 0 ] && [ "$staged" -gt 0 ]; then
+    echo "catalog-nightly: the catalog's photos folder is empty but $staged photos are staged; nothing deleted" >&2
+    photos_failed=1
+  elif rsync -a --delete --max-delete="${PHOTOS_MAX_DELETE:-100}" "$work/photos/" "$STAGE_DIR/photos/"; then
+    chmod -R u=rwX,g=rX,o= "$STAGE_DIR/photos"
+    if [ -n "${BACKUP_GROUP:-}" ]; then chgrp -R "$BACKUP_GROUP" "$STAGE_DIR/photos"; fi
+    log "photos staged ($(find "$STAGE_DIR/photos" -type f | wc -l) files)"
+  else
+    echo "catalog-nightly: staging the photos failed (rsync exit $?); look at the lines above" >&2
+    photos_failed=1
+  fi
 fi
 
 # --- 2. Public export -----------------------------------------------------------------------
@@ -154,5 +179,7 @@ else
   git push -q origin HEAD:main
   log "export published ($products $noun)"
 fi
+
+[ "$photos_failed" = 0 ] || fail "the photos were not staged (see above); the database backups and the export are done"
 
 if [ -n "${PING_URL:-}" ]; then curl -fsS -m 10 --retry 3 "$PING_URL" >/dev/null || log "ping failed"; fi

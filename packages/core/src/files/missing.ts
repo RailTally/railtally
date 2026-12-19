@@ -261,6 +261,8 @@ export function replaceMissingFile(db: Db, ctx: Context, attachmentId: string, i
       t.delete(catalogPhotoSends).where(eq(catalogPhotoSends.attachmentId, row.id)).run();
       t.delete(attachments).where(eq(attachments.id, row.id)).run();
     } else {
+      // The file is another picture now: what the catalog was told about the old one no longer applies.
+      t.delete(catalogPhotoSends).where(eq(catalogPhotoSends.attachmentId, row.id)).run();
       t.update(attachments)
         .set({
           sha256: meta.sha256,

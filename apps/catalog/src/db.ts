@@ -472,11 +472,17 @@ export const MIGRATIONS: string[] = [
   UPDATE products SET edited_at = NULL, edited_by_key_id = NULL
    WHERE edited_by_key_id IS NOT NULL AND ABS(edited_at - updated_at) > 2000;
   `,
-  // 12: photos
+  // 12: photos. A catalog that already ran the photos migration as its number 11 (origin/main
+  // before the credit repair was added as 11) skipped that repair: it runs here for such a catalog,
+  // recognised by the photos table already being there, and the table is made only if it isn't.
   `
+  UPDATE products SET edited_at = NULL, edited_by_key_id = NULL
+   WHERE edited_by_key_id IS NOT NULL AND ABS(edited_at - updated_at) > 2000
+     AND EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'product_photos');
+
   -- Photos people send of their own models (docs/community-catalog.md 6.9, decided 2026-12-19).
   -- The files live in the data folder's photos/ folder, named by the sha256 of the stored copy.
-  CREATE TABLE product_photos (
+  CREATE TABLE IF NOT EXISTS product_photos (
     id TEXT PRIMARY KEY,
     product_id TEXT NOT NULL REFERENCES products(id),
     submitter_key_id TEXT NOT NULL REFERENCES submitter_keys(id),
@@ -494,11 +500,11 @@ export const MIGRATIONS: string[] = [
     removed_at INTEGER,
     created_at INTEGER NOT NULL
   );
-  CREATE UNIQUE INDEX product_photos_send_uq ON product_photos (submitter_key_id, send_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS product_photos_send_uq ON product_photos (submitter_key_id, send_id);
   -- The same file is never taken twice, and a removed one never comes back; only a rejected one may be sent again.
-  CREATE UNIQUE INDEX product_photos_sha_uq ON product_photos (sha256) WHERE status <> 'rejected';
-  CREATE INDEX product_photos_product_idx ON product_photos (product_id, status);
-  CREATE INDEX product_photos_key_idx ON product_photos (submitter_key_id, created_at);
+  CREATE UNIQUE INDEX IF NOT EXISTS product_photos_sha_uq ON product_photos (sha256) WHERE status <> 'rejected';
+  CREATE INDEX IF NOT EXISTS product_photos_product_idx ON product_photos (product_id, status);
+  CREATE INDEX IF NOT EXISTS product_photos_key_idx ON product_photos (submitter_key_id, created_at);
   `,
 ];
 

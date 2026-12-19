@@ -382,7 +382,9 @@
     "notLinked": "Photos can be sent only for a product that is in the community catalog.",
     "notAPhoto": "That file isn't a photo of one of this product's items.",
     "tooBig": "That photo is too large to send (8 MB at most).",
-    "alreadySent": "That photo was already sent."
+    "alreadySent": "That photo was already sent.",
+    "notCleaned": "That photo still carries its camera details (location, date). Open it in RailTally first so they are removed.",
+    "removed": "The catalog took this photo down, and does not take it again."
   },
   "catalogSend": {
     "inTrash": "This product is in the trash.",

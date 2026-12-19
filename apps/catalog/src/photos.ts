@@ -6,7 +6,7 @@
 // and only the new copy is kept. Nothing shows publicly until staff approve it (trusted keys
 // included). Files are named by the sha256 of the stored copy.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -16,6 +16,8 @@ import { audit, type CatalogDb, newId } from './db.ts';
 export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 /** A small file can describe a huge picture that takes gigabytes to decode. */
 export const MAX_INPUT_PIXELS = 100_000_000;
+/** Pictures decoded at the same time; a decode of a large picture takes hundreds of megabytes. */
+export const MAX_CONCURRENT_DECODES = 2;
 export const DISPLAY_EDGE_PX = 1600;
 export const THUMB_EDGE_PX = 400;
 /** Photos shown on one product page (more can be approved; the newest ones past this wait). */
@@ -40,6 +42,7 @@ export type PhotoProblem =
   | 'too_many_waiting'
   | 'already_sent'
   | 'send_id_reused'
+  | 'busy'
   | 'store_full';
 
 const MESSAGES: Record<PhotoProblem, string> = {
@@ -53,6 +56,7 @@ const MESSAGES: Record<PhotoProblem, string> = {
   too_many_waiting: 'Too many photos are waiting for review. Try again after some are decided.',
   already_sent: 'The catalog already has this photo.',
   send_id_reused: 'That send id was used for a different photo.',
+  busy: 'The catalog is busy with other photos. Try again in a minute.',
   store_full: 'The catalog cannot take photos right now.',
 };
 
@@ -88,14 +92,14 @@ export interface CleanPhoto {
  * unless asked), the long edge capped, WebP. Throws when it can't be read as a picture.
  */
 export async function cleanPhoto(bytes: Uint8Array): Promise<CleanPhoto> {
-  const open = () => sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'error', animated: false });
-  const display = await open()
+  // The sender's picture is decoded once (the costly part, up to MAX_INPUT_PIXELS); the small copy
+  // is made from the cleaned display copy.
+  const display = await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'error', animated: false })
     .rotate()
     .resize(DISPLAY_EDGE_PX, DISPLAY_EDGE_PX, { fit: 'inside', withoutEnlargement: true })
     .webp({ quality: 82 })
     .toBuffer({ resolveWithObject: true });
-  const thumb = await open()
-    .rotate()
+  const thumb = await sharp(display.data)
     .resize(THUMB_EDGE_PX, THUMB_EDGE_PX, { fit: 'inside', withoutEnlargement: true })
     .webp({ quality: 75 })
     .toBuffer();
@@ -118,11 +122,38 @@ export const isSha = (s: string) => SHA.test(s);
 
 function writeFile(path: string, data: Buffer): void {
   mkdirSync(join(path, '..'), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, data);
-  // Read back before it is put in place: a bad write fails the upload.
-  if (!readFileSync(tmp).equals(data)) throw new Error('A photo was not written correctly.');
-  renameSync(tmp, path);
+  const tmp = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(tmp, data);
+    // Read back before it is put in place: a bad write fails the upload.
+    if (!readFileSync(tmp).equals(data)) throw new Error('A photo was not written correctly.');
+    renameSync(tmp, path);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
+  }
+}
+
+/** Uploads allowed to wait for a decode slot; past this the catalog says it is busy. */
+const MAX_WAITING_DECODES = 16;
+let decoding = 0;
+const waiting: (() => void)[] = [];
+/** Runs at most MAX_CONCURRENT_DECODES decodes at once, the rest wait their turn; not ok when too many already wait. */
+async function gated<T>(work: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false }> {
+  if (decoding >= MAX_CONCURRENT_DECODES) {
+    if (waiting.length >= MAX_WAITING_DECODES) return { ok: false };
+    await new Promise<void>((resolve) => waiting.push(resolve));
+  } else {
+    decoding++;
+  }
+  // (a waiter is handed the slot of the one that finished, so `decoding` stays as it was)
+  try {
+    return { ok: true, value: await work() };
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else decoding--;
+  }
 }
 
 /** The bytes of a stored copy, or null. */
@@ -170,43 +201,37 @@ export async function uploadPhoto(
     | undefined;
   if (!product) return refuse('not_found');
 
-  // The same send again (a lost answer) gets the same answer and changes nothing.
-  const previous = db
-    .prepare('SELECT id, product_id, status, sha256 FROM product_photos WHERE submitter_key_id = ? AND send_id = ?')
-    .get(input.keyId, sendId) as { id: string; product_id: string; status: PhotoStatus; sha256: string } | undefined;
-  if (previous) {
-    if (previous.product_id !== input.productId) return refuse('send_id_reused');
-    return { ok: true, id: previous.id, status: previous.status, replayed: true };
-  }
+  const replayed = replayOf(db, input.keyId, sendId, input.productId);
+  if (replayed) return replayed;
 
   if (!sniffPhoto(input.bytes)) return refuse('not_a_photo');
-  const day = db
-    .prepare('SELECT count(*) AS n FROM product_photos WHERE submitter_key_id = ? AND created_at > ?')
-    .get(input.keyId, now - 24 * 60 * 60_000) as { n: number };
-  if (day.n >= MAX_PER_KEY_PER_DAY) return refuse('too_many_today');
-  const waiting = db
-    .prepare("SELECT count(*) AS n FROM product_photos WHERE submitter_key_id = ? AND status = 'pending'")
-    .get(input.keyId) as { n: number };
-  if (waiting.n >= MAX_PENDING_PER_KEY) return refuse('too_many_waiting');
-  const held = db
-    .prepare("SELECT count(*) AS n FROM product_photos WHERE product_id = ? AND status IN ('pending','approved')")
-    .get(input.productId) as { n: number };
-  if (held.n >= MAX_PER_PRODUCT) return refuse('too_many_for_product');
-  if (storeSize(db) >= (input.maxStoreBytes ?? DEFAULT_MAX_STORE_BYTES)) return refuse('store_full');
+  const early = limitsRefusal(db, input.keyId, input.productId, now, input.maxStoreBytes ?? DEFAULT_MAX_STORE_BYTES, 0);
+  if (early) return early;
 
   let clean: CleanPhoto;
   try {
-    clean = await cleanPhoto(input.bytes);
+    const done = await gated(() => cleanPhoto(input.bytes));
+    if (!done.ok) return refuse('busy');
+    clean = done.value;
   } catch {
     return refuse('not_a_photo');
   }
-  const same = db.prepare("SELECT 1 FROM product_photos WHERE sha256 = ? AND status <> 'rejected'").get(clean.sha256);
-  if (same) return refuse('already_sent');
 
-  writeFile(photoPath(dir, clean.sha256), clean.display);
-  writeFile(photoPath(dir, clean.sha256, true), clean.thumb);
+  // Everything below runs without a pause (better-sqlite3 and the file writes are synchronous), so
+  // two uploads that were decoding side by side can't both slip past a limit, a checksum or a send
+  // id: the checks are made again here, right before the row and the files are put in place. If a
+  // file can't be written the row goes with it, and a row that is refused leaves no file behind.
   const id = newId();
-  try {
+  const max = input.maxStoreBytes ?? DEFAULT_MAX_STORE_BYTES;
+  return db.transaction((): UploadResult => {
+    const again = replayOf(db, input.keyId, sendId, input.productId);
+    if (again) return again;
+    const stop = limitsRefusal(db, input.keyId, input.productId, now, max, clean.display.length + clean.thumb.length);
+    if (stop) return stop;
+    const same = db.prepare("SELECT 1 FROM product_photos WHERE sha256 = ? AND status <> 'rejected'").get(clean.sha256);
+    if (same) return refuse('already_sent');
+    const product = db.prepare("SELECT 1 FROM products WHERE id = ? AND status = 'published'").get(input.productId);
+    if (!product) return refuse('not_found');
     db.prepare(
       `INSERT INTO product_photos (id, product_id, submitter_key_id, send_id, sha256, width, height, bytes, thumb_bytes, status, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
@@ -222,11 +247,51 @@ export async function uploadPhoto(
       clean.thumb.length,
       now,
     );
-  } catch {
-    // Two sends of the same file at once: the unique index decided.
-    return refuse('already_sent');
-  }
-  return { ok: true, id, status: 'pending', replayed: false };
+    try {
+      writeFile(photoPath(dir, clean.sha256), clean.display);
+      writeFile(photoPath(dir, clean.sha256, true), clean.thumb);
+    } catch (err) {
+      rmSync(photoPath(dir, clean.sha256), { force: true });
+      rmSync(photoPath(dir, clean.sha256, true), { force: true });
+      throw err; // rolls the row back
+    }
+    return { ok: true, id, status: 'pending', replayed: false };
+  })();
+}
+
+/** The same send again (a lost answer) gets the same answer and changes nothing. */
+function replayOf(db: CatalogDb, keyId: string, sendId: string, productId: string): UploadResult | null {
+  const previous = db
+    .prepare('SELECT id, product_id, status FROM product_photos WHERE submitter_key_id = ? AND send_id = ?')
+    .get(keyId, sendId) as { id: string; product_id: string; status: PhotoStatus } | undefined;
+  if (!previous) return null;
+  if (previous.product_id !== productId) return refuse('send_id_reused');
+  return { ok: true, id: previous.id, status: previous.status, replayed: true };
+}
+
+/** The limits on one key, one product and the folder; the refusal, or null. `incoming` is the new files' size. */
+function limitsRefusal(
+  db: CatalogDb,
+  keyId: string,
+  productId: string,
+  now: number,
+  maxStoreBytes: number,
+  incoming: number,
+): UploadResult | null {
+  const day = db
+    .prepare('SELECT count(*) AS n FROM product_photos WHERE submitter_key_id = ? AND created_at > ?')
+    .get(keyId, now - 24 * 60 * 60_000) as { n: number };
+  if (day.n >= MAX_PER_KEY_PER_DAY) return refuse('too_many_today');
+  const waiting = db
+    .prepare("SELECT count(*) AS n FROM product_photos WHERE submitter_key_id = ? AND status = 'pending'")
+    .get(keyId) as { n: number };
+  if (waiting.n >= MAX_PENDING_PER_KEY) return refuse('too_many_waiting');
+  const held = db
+    .prepare("SELECT count(*) AS n FROM product_photos WHERE product_id = ? AND status IN ('pending','approved')")
+    .get(productId) as { n: number };
+  if (held.n >= MAX_PER_PRODUCT) return refuse('too_many_for_product');
+  if (storeSize(db) + incoming > maxStoreBytes || storeSize(db) >= maxStoreBytes) return refuse('store_full');
+  return null;
 }
 
 export interface PhotoStatusAnswer {
@@ -325,7 +390,7 @@ export function pendingPhotoCount(db: CatalogDb): { pending: number; oldestAt: n
   return { pending: row.n, oldestAt: row.oldest };
 }
 
-export function photoQueue(db: CatalogDb, status: 'pending' | 'approved', limit = 100): QueuedPhoto[] {
+export function photoQueue(db: CatalogDb, status: 'pending' | 'approved', limit = 100, offset = 0): QueuedPhoto[] {
   const rows = db
     .prepare(
       `SELECT f.id, f.product_id, p.name, p.catalog_number, p.manufacturer_key, f.sha256, f.width, f.height, f.status,
@@ -334,9 +399,9 @@ export function photoQueue(db: CatalogDb, status: 'pending' | 'approved', limit 
          JOIN products p ON p.id = f.product_id
          JOIN submitter_keys k ON k.id = f.submitter_key_id
         WHERE f.status = ?
-        ORDER BY ${status === 'pending' ? 'f.created_at' : 'f.approved_at DESC'} LIMIT ?`,
+        ORDER BY ${status === 'pending' ? 'f.created_at, f.id' : 'f.approved_at DESC, f.id'} LIMIT ? OFFSET ?`,
     )
-    .all(status, limit) as {
+    .all(status, limit, offset) as {
     id: string;
     product_id: string;
     name: string;

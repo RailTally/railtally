@@ -24,7 +24,7 @@ export interface CatalogPhotosView {
     heightPx: number | null;
     state: 'pending' | 'approved' | 'rejected' | 'removed' | null;
     note: string | null;
-    blocked: 'too_big' | 'not_cleaned' | 'waiting' | 'approved' | null;
+    blocked: 'too_big' | 'not_cleaned' | 'waiting' | 'approved' | 'removed' | null;
   }[];
   submitOn: boolean;
   submitterName: string | null;

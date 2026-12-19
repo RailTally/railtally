@@ -79,6 +79,8 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 # Our licence, and THIRD-PARTY-NOTICES.txt: every package in this image's node_modules.
 COPY LICENSE ./
+# Prebuilt LGPL libraries (sharp's libvips) ask for these texts alongside.
+COPY scripts/notices/LGPL-3.0.txt scripts/notices/GPL-3.0.txt licenses/
 COPY scripts/third-party-notices.ts scripts/third-party-notices.ts
 COPY scripts/notices scripts/notices
 RUN node scripts/third-party-notices.ts node_modules THIRD-PARTY-NOTICES.txt "RailTally community catalog (Docker image): third-party notices."
