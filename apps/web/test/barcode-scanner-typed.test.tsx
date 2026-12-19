@@ -20,9 +20,20 @@ describe('typing box in the scanner window', () => {
     fireEvent.change(box, { target: { value: '123' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(onDetected).not.toHaveBeenCalled();
+    // The refused scan is selected, so the next scan replaces it.
+    expect((box as HTMLInputElement).selectionEnd).toBe(3);
     fireEvent.change(box, { target: { value: '012345678905' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(onDetected).toHaveBeenCalledWith('012345678905');
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('does not use a code with letters in it', async () => {
+    const onDetected = vi.fn();
+    renderApp(<BarcodeScanner opened onClose={vi.fn()} onDetected={onDetected} />);
+    const box = await screen.findByLabelText(/type|enter/i);
+    fireEvent.change(box, { target: { value: 'AB12345678' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onDetected).not.toHaveBeenCalled();
   });
 });

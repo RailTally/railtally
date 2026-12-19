@@ -312,13 +312,16 @@ export function BarcodeScanner({
             value={typed}
             onChange={(e) => setTyped(e.currentTarget.value)}
             // A USB scanner types the code and presses Enter: focus starts here (not on the close X, which
-            // Enter would press) and Enter uses the code.
-            data-autofocus
+            // Enter would press) and Enter uses the code. Not on a touch screen, where focus would raise the keyboard.
+            {...(window.matchMedia?.('(pointer: coarse)').matches ? {} : { 'data-autofocus': true })}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (digits.length >= 8 && digits.length <= 40) onDetected(digits);
-              }
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              if (e.nativeEvent.isComposing) return;
+              // Same rules as the Use button, and only for a plain number: letters would be dropped
+              // silently. A refused scan stays selected so the next scan replaces it.
+              if (/^\s*\d{8,40}\s*$/.test(typed)) deliver.current(digits);
+              else e.currentTarget.select();
             }}
             // A box barcode holds at most 40 characters: refused, not cut short (Codex review of f91b25d).
             error={digits.length > 40 ? t('scanner.tooLong') : undefined}

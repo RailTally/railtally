@@ -1481,7 +1481,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 - **What:** Scan a box's barcode with the camera (or type the digits) to find what it is.
 - **Where:** the scanner window (show mode, Box barcode on an item, quick purchases).
-- **USB barcode scanner (2026-12-19):** the typing box has the cursor when the window opens. A USB scanner types the digits and presses Enter, and Enter uses the code (8 to 40 digits) instead of closing the window.
+- **USB barcode scanner (0.9.5):** the typing box has the cursor when the window opens. A USB scanner types the digits and presses Enter, and Enter uses the code (8 to 40 digits) instead of closing the window.
 - **Take a photo of the barcode (0.7.0):** a button in the scanner window opens the
   phone's camera app (and **Choose a picture** the picture picker) and reads the barcode from the still photo, using
   the browser's own barcode reader where there is one, else the same zxing reader as the live
