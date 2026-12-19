@@ -22,31 +22,9 @@ import type { Db } from '@railtally/db';
 import { items, modifications, orderLines, orders, payments, products, referenceValues } from '@railtally/db/schema';
 import { and, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { messageText } from './messages.ts';
-import { convertMinor, findRate, minorDigits } from './orders/cost.ts';
+import { convertMinor, convertOrderParts, findRate } from './orders/cost.ts';
 import { lineRefunds } from './orders/refunds.ts';
 import { baseCurrencyOf, listOrderSummaries, type OrderSummary } from './orders/service.ts';
-
-/**
- * Rounds exact (signed, fractional) amounts to whole minor units that add up to `total`, their
- * sum rounded: each is rounded down, the units left over go to the largest fractions, and units
- * over (floating-point error on very large amounts) come off the smallest (Codex review of 580d90e).
- */
-export function roundToTotal(total: number, exact: readonly number[]): number[] {
-  const out = exact.map((x) => Math.floor(x));
-  let left = total - out.reduce((a, b) => a + b, 0);
-  // A line that cost nothing stays at nothing (Codex review of fe34451).
-  const order = exact
-    .map((x, i) => ({ i, x, frac: x - Math.floor(x) }))
-    .filter((e) => e.x !== 0)
-    .sort((a, b) => b.frac - a.frac || a.i - b.i);
-  for (let k = 0; left !== 0 && k < order.length * 2; k++) {
-    const pick = left > 0 ? order[k % order.length] : order[order.length - 1 - (k % order.length)];
-    if (!pick) break;
-    out[pick.i] = (out[pick.i] ?? 0) + Math.sign(left);
-    left -= Math.sign(left);
-  }
-  return out;
-}
 
 export interface SpendingCategory {
   /** The expense category, or null for expense lines without one. */
@@ -140,20 +118,15 @@ export function purchaseLineShares(
           categoryId: l.expenseCategoryId,
           minor: (costs[i]?.costMinor ?? 0) - (refunds.get(l.id) ?? 0),
         }));
-  const sum = parts.reduce((a, x) => a + x.minor, 0);
   if (o.currency === base) return parts.map(({ minor, ...x }) => ({ ...x, base: minor }));
-  // Converted once for the whole order: each line's exact base amount, rounded so the lines add
-  // up to the order's converted cost (rounding each line on its own drifted; sharing the rounded
-  // total by proportion broke down when lines nearly cancel out: Codex adversarial reviews
-  // 2026-12-09, batch 6).
-  const rate = o.fxRateToBase ?? findRate(db, o.currency, base, o.orderedOn ?? today);
-  if (rate === null) return null;
-  const ratio = rate * 10 ** (minorDigits(base) - minorDigits(o.currency));
-  const total = sum === 0 ? 0 : convertMinor(sum, o.currency, base, rate);
-  const shares = roundToTotal(
-    total,
-    parts.map((x) => x.minor * ratio),
+  // Converted once for the whole order, so the lines add up to its converted cost (orders/cost.ts).
+  const shares = convertOrderParts(
+    db,
+    base,
+    o,
+    parts.map((x) => x.minor),
   );
+  if (shares === null) return null;
   return parts.map(({ minor, ...x }, i) => ({ ...x, base: shares[i] ?? 0 }));
 }
 

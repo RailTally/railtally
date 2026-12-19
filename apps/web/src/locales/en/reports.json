@@ -61,7 +61,7 @@
       "title": "Spending: {{period}}",
       "back": "Back to Spending",
       "intro": "Every order line, item price and piece of paid work that adds up to this figure on the Spending report, in the collection's currency.",
-      "introNoDate": "Items with a price paid but no date bought (and not on an order), and paid work with no date done, so there's no year to put them in. Open an item and edit its date bought to move it into its year.",
+      "introNoDate": "Items with a price paid but no date bought (and not on an order), and paid work with no date done, so there's no year to put them in. Open an item: edit its date bought, or use Edit date on the work in its History, to move it into its year.",
       "none": "Nothing here.",
       "date": "Date",
       "what": "What",

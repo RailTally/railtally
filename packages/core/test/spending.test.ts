@@ -5,6 +5,7 @@ import {
   createItem,
   createOrder,
   createReference,
+  itemCost,
   recordSale,
   roundToTotal,
   spendingDetail,
@@ -41,6 +42,9 @@ describe('spending report: foreign-currency orders add up (Codex adversarial rev
       status: 'complete',
       lines: [c, d, e].map((i) => ({ kind: 'item' as const, itemId: i.id, unitPriceMinor: 33 })),
     });
+    // Each item's own cost agrees with the report to the cent: the order's lines are converted once.
+    const e2 = [c, d, e].map((i) => itemCost(db, collectionId, i.id).totalMinor);
+    expect(e2.reduce((a, b) => (a ?? 0) + (b ?? 0), 0)).toBe(148);
     const report = spendingReport(db, collectionId);
     expect(report.years.find((x) => x.year === 2026)).toMatchObject({ itemsMinor: 1 });
     expect(report.years.find((x) => x.year === 2027)).toMatchObject({ itemsMinor: 148 });

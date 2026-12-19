@@ -326,7 +326,10 @@
       "weathered": "Weathered",
       "cost": "Cost (parts or labour)",
       "pickError": "Pick what was done",
-      "save": "Save modification"
+      "save": "Save modification",
+      "editDate": "Edit date",
+      "editTitle": "When was it done?",
+      "saveDate": "Save date"
     },
     "bought": "Bought",
     "orderNumber": "#{{number}}",

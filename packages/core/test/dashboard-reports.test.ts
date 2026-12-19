@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  addPayment,
   addValuation,
   changeItemStatus,
   createItem,
@@ -164,6 +165,27 @@ describe('dashboard', () => {
     expect(d.preorders.next.map((p) => p.itemId)).toEqual([soon.id, late.id]);
     expect(d.activity[0]).toMatchObject({ itemId: owned.id, fromStatus: 'owned', toStatus: 'sold' });
     expect(d.activity.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("counts only the still-preordered lines' balance, not what is unpaid on a car already received (2026-12-19)", () => {
+    const { db, ctx, collectionId } = setup();
+    const here = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    const waiting = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-10-01',
+      currency: 'USD',
+      status: 'open',
+      totalMinor: 40000,
+      lines: [
+        { kind: 'item', itemId: here.id, unitPriceMinor: 10000 },
+        { kind: 'item', itemId: waiting.id, unitPriceMinor: 30000 },
+      ],
+    });
+    addPayment(db, ctx, order.id, { kind: 'deposit', amountMinor: 4000, currency: 'USD', paidOn: '2026-10-02' });
+    changeItemStatus(db, ctx, here.id, { to: 'owned', version: getItem(db, collectionId, here.id).version });
+    // The $400 order has $40 paid. The deposit is shared over the lines by cost: the loco still
+    // owes 30000 − 3000. The car's unpaid 9000 is the collection's (counted at cost in its value).
+    expect(dashboard(db, collectionId).preorders).toMatchObject({ count: 1, owedMinor: 27000 });
   });
 
   it('converts what is owed on foreign preorders, never adding yen to dollars (L2 review B2)', () => {

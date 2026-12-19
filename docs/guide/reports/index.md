@@ -32,9 +32,9 @@ Nothing is counted twice: an item on an order counts from the order, not from it
 **What's in each figure.** Click a year, **Date not known** or **All time** in the first column to open a list of everything that adds up to it: each order line, item price and piece of paid work, with its date, the item or order it belongs to, and the amount. The list's total is the figure on the report.
 
 ![What's in a year](/screenshots/spending-list.webp){.shot}
-The **Date not known** list holds items with a price but no date bought (and any paid work with no date done): open an item and fill in its date bought to move it into its year.
+The **Date not known** list holds items with a price but no date bought (and any paid work with no date done): open the item and fill in its date bought, or use **Edit date** on the work in its History, to move it into its year.
 
-Under the table the page also spells out the all-time total (for example Items + Expenses = Spent), and, when open orders still owe money, spent less what's still owed. Home's collection value plus preorders owed won't match Spent: Home values what you own now and counts only the balance still owed on preorders, where Spending counts the full cost of everything you've bought.
+Under the table the page also spells out the all-time total (for example Items + Expenses = Spent), and, when open orders still owe money, spent less what's still owed. Home's collection value plus preorders owed won't match Spent: Home values what you own now and counts only what is still owed on the items still on preorder (a car that has already arrived on the same order is in the collection's value, so its unpaid part isn't counted twice), where Spending counts the full cost of everything you've bought.
 
 ### How the weight recommendation works
 

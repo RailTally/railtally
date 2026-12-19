@@ -819,6 +819,7 @@ export function ItemDetailPage() {
           undo={history.data?.undo ?? null}
           collectionId={collectionId}
           item={i}
+          canEdit={role !== 'viewer'}
           onDone={refresh}
         />
       </Card>
@@ -968,6 +969,7 @@ function History({
   undo,
   collectionId,
   item,
+  canEdit,
   onDone,
 }: {
   entries: HistoryEntry[];
@@ -977,9 +979,11 @@ function History({
   undo: { eventId: string; to: Status } | null;
   collectionId: string;
   item: ItemView;
+  canEdit: boolean;
   onDone: () => Promise<unknown>;
 }) {
   const [undoing, setUndoing] = useState(false);
+  const [editing, setEditing] = useState<Modification | null>(null);
   const show = (field: string, v: unknown) => {
     if (v == null) return '—';
     if (field.endsWith('road_name_id')) return roadName(v as string) ?? '—';
@@ -993,6 +997,7 @@ function History({
       title: e.title,
       body: e.lines.join(' · '),
       who: e.who,
+      mod: null as Modification | null,
     })),
     ...mods.map((m) => ({
       at: m.createdAt,
@@ -1012,6 +1017,7 @@ function History({
         .filter(Boolean)
         .join(' · '),
       who: null as string | null,
+      mod: m,
     })),
   ].sort((a, b) => b.at - a.at);
   if (entries.length === 0)
@@ -1069,10 +1075,84 @@ function History({
               {new Date(e.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
               {e.who ? i18n.t('items:detail.by', { who: e.who }) : ''}
             </Text>
+            {canEdit && e.mod && (
+              <Button variant="subtle" size="compact-xs" onClick={() => setEditing(e.mod)}>
+                {i18n.t('items:detail.mod.editDate')}
+              </Button>
+            )}
           </Timeline.Item>
         ))}
       </Timeline>
+      {editing && (
+        <ModificationDateDialog
+          key={editing.id}
+          collectionId={collectionId}
+          mod={editing}
+          onClose={() => setEditing(null)}
+          onDone={onDone}
+        />
+      )}
     </>
+  );
+}
+
+/** Edits when a recorded modification was done (the record's date; its changes stay as they were). */
+function ModificationDateDialog({
+  collectionId,
+  mod,
+  onClose,
+  onDone,
+}: {
+  collectionId: string;
+  mod: Modification;
+  onClose: () => void;
+  onDone: () => Promise<unknown>;
+}) {
+  const { t } = useTranslation(['items', 'common']);
+  const guard = useInputGuard();
+  const [performed, setPerformed] = useState<FuzzyDate | null>(
+    mod.performedOn
+      ? { on: mod.performedOn, precision: (mod.performedPrecision ?? 'day') as FuzzyDate['precision'] }
+      : null,
+  );
+  const [busy, setBusy] = useState(false);
+  return (
+    <InputGuard value={guard}>
+      <Modal opened onClose={onClose} title={t('detail.mod.editTitle')}>
+        <Stack>
+          <FuzzyDateInput label={t('detail.mod.when')} value={performed} onChange={setPerformed} />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t('common:cancel')}
+            </Button>
+            <Button
+              loading={busy}
+              onClick={async () => {
+                if (guard.blocked()) return;
+                setBusy(true);
+                try {
+                  await api(inCollection(collectionId, `/modifications/${mod.id}`), {
+                    method: 'PATCH',
+                    body: { version: mod.version, performed },
+                  });
+                  await onDone();
+                  onClose();
+                } catch (err) {
+                  notifications.show({
+                    color: 'red',
+                    message: err instanceof ApiError ? err.message : t('detail.failed'),
+                  });
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {t('detail.mod.saveDate')}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </InputGuard>
   );
 }
 

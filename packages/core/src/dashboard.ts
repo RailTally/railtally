@@ -5,7 +5,8 @@
 //  - Value: owned items, the same rule as the insurance report (current replacement value,
 //    else cost), so the two never disagree. Cost is shown next to it.
 //  - Preorders: preordered items soonest expected first (no date last), with the balance
-//    still due on their orders; "owed" counts each order once.
+//    still due on their orders; "owed" counts each order once, and only for the lines still
+//    preordered (received items on the same order are in the collection's value).
 //  - Activity: the latest status changes (added, arrived, sold...) with the item's name.
 
 import type { Db } from '@railtally/db';
@@ -137,7 +138,10 @@ export function dashboard(
     const o = getOrder(db, collectionId, id);
     orderCurrency.set(id, o.currency);
     if (o.deletedAt !== null || o.status === 'cancelled' || o.status === 'draft') continue;
-    const due = Math.max(0, o.balanceDueMinor);
+    // Only what the still-preordered lines owe (their share of the order's balance, orders/service.ts
+    // lineBalances): an item already received on the same order is counted in the collection's value,
+    // so what is unpaid on it isn't counted again here (2026-12-19).
+    const due = o.lines.reduce((sum, l) => (l.itemStatus === 'preordered' ? sum + l.balanceDueMinor : sum), 0);
     if (due === 0) continue;
     if (o.currency === report.currency) {
       owedMinor += due;

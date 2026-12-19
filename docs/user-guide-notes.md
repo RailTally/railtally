@@ -1699,10 +1699,12 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   Date not known, All time) is a link to `/reports/spending/<year|none|all>`: a list of every order
   line, item price and paid modification behind that row (date, item or order, amount), built by the
   same pass as the report so it adds up to the row's Spent. Items link to their page; Date not known holds
-  items with no date bought (and paid work with no date done; its date can't be edited on the item page yet). Approximate dates show as typed (a year
+  items with no date bought (and paid work with no date done; edit the work's date from the item's History: **Edit date**, since 0.9.6). Approximate dates show as typed (a year
   stays 2025, not 01/01/2025). Under the table: a line spelling out the all-time total
   ("Items $X + Expenses $Y = $Z spent") and, with open orders owing money, "Spent less what's still owed" with a note that Home's value plus preorders owed won't equal Spent. The preview's odd-data
   list gains "Items with a price paid but no date bought". Screenshots: spending.webp, spending-list.webp.
+- **Home's "owed" on preorders (0.9.6):** counts only the still-preordered lines' share of each order's balance (the per-line Still owed, the same split the order page shows), not the whole order's balance, so an item already received on a partly received order isn't counted both in the collection's value and in what's owed. Home's value plus owed now differs from Spending's Items column by what you've paid toward preorders.
+- **Item costs on foreign orders (0.9.6):** an item's cost (item page, insurance, Home value) converts its order once and shares it over the order's lines, exactly as Spending does, so they agree to the cent (before, each item converted its own line and could be a cent off).
 - **Foreign-currency orders (since 0.6.1):** each order is converted once and shared across
   its lines, so the Items, Parts and Expenses figures add up to what the order cost (converting
   each line on its own could lose or add a cent per line).

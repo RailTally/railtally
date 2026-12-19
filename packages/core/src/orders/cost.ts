@@ -190,6 +190,55 @@ function purchaseLine(db: Db, collectionId: string, itemId: string) {
 const lineCost = (l: typeof orderLines.$inferSelect) =>
   l.lineTotalMinor + l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor;
 
+/**
+ * Rounds exact (signed, fractional) amounts to whole minor units that add up to `total`, their
+ * sum rounded: each is rounded down, the units left over go to the largest fractions, and units
+ * over (floating-point error on very large amounts) come off the smallest (Codex review of 580d90e).
+ */
+export function roundToTotal(total: number, exact: readonly number[]): number[] {
+  const out = exact.map((x) => Math.floor(x));
+  let left = total - out.reduce((a, b) => a + b, 0);
+  // A line that cost nothing stays at nothing (Codex review of fe34451).
+  const order = exact
+    .map((x, i) => ({ i, x, frac: x - Math.floor(x) }))
+    .filter((e) => e.x !== 0)
+    .sort((a, b) => b.frac - a.frac || a.i - b.i);
+  for (let k = 0; left !== 0 && k < order.length * 2; k++) {
+    const pick = left > 0 ? order[k % order.length] : order[order.length - 1 - (k % order.length)];
+    if (!pick) break;
+    out[pick.i] = (out[pick.i] ?? 0) + Math.sign(left);
+    left -= Math.sign(left);
+  }
+  return out;
+}
+
+/**
+ * Converts an order's parts (each line's cost, in the order's currency) to the base currency
+ * once for the whole order: each part's exact base amount, rounded so the parts add up to the
+ * order's converted total (rounding each line on its own drifted; sharing the rounded total by
+ * proportion broke down when lines nearly cancel out: Codex adversarial reviews 2026-12-09,
+ * batch 6). Item costs, the spending and insurance reports all use this, so they agree to the
+ * cent (2026-12-19). Null when the order is in another currency with no rate.
+ */
+export function convertOrderParts(
+  db: Db,
+  base: string,
+  o: { currency: string; fxRateToBase: number | null; orderedOn: string | null },
+  minors: readonly number[],
+): number[] | null {
+  if (o.currency === base) return [...minors];
+  const today = new Date().toISOString().slice(0, 10);
+  const rate = o.fxRateToBase ?? findRate(db, o.currency, base, o.orderedOn ?? today);
+  if (rate === null) return null;
+  const ratio = rate * 10 ** (minorDigits(base) - minorDigits(o.currency));
+  const sum = minors.reduce((a, x) => a + x, 0);
+  const total = sum === 0 ? 0 : convertMinor(sum, o.currency, base, rate);
+  return roundToTotal(
+    total,
+    minors.map((x) => x * ratio),
+  );
+}
+
 /** What a purchase line cost after refunds on its order (refunds.ts). */
 function netLineCost(db: Db, order: typeof orders.$inferSelect, line: typeof orderLines.$inferSelect): number {
   const pays = db.select().from(payments).where(eq(payments.orderId, order.id)).all();
@@ -201,6 +250,34 @@ function netLineCost(db: Db, order: typeof orders.$inferSelect, line: typeof ord
     pays,
   );
   return lineCost(line) - (refunds.get(line.id) ?? 0);
+}
+
+/**
+ * The base-currency cost of the item's own purchase line when its order is in another currency:
+ * the order is converted once and shared across its lines, the same figure the spending report
+ * uses. Null (use the plain conversion) for a line that isn't the item's own, or when the order
+ * has no rate (the caller then reports the missing rate).
+ */
+function ownLineBase(
+  db: Db,
+  base: string,
+  order: typeof orders.$inferSelect,
+  line: typeof orderLines.$inferSelect,
+  itemId: string,
+): number | null {
+  if (order.currency === base || line.itemId !== itemId) return null;
+  const pays = db.select().from(payments).where(eq(payments.orderId, order.id)).all();
+  const lines = db.select().from(orderLines).where(eq(orderLines.orderId, order.id)).all();
+  const costs = lines.map((l) => ({ id: l.id, costMinor: lineCost(l) }));
+  const refunds = lineRefunds(order, costs, pays);
+  const shares = convertOrderParts(
+    db,
+    base,
+    order,
+    costs.map((c) => c.costMinor - (refunds.get(c.id) ?? 0)),
+  );
+  const at = lines.findIndex((l) => l.id === line.id);
+  return shares && at >= 0 ? (shares[at] ?? null) : null;
 }
 
 export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost {
@@ -245,7 +322,9 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
         sourceId: b.order.id,
         amountMinor: amount,
         currency: b.order.currency,
-        baseMinor: toBase(amount, b.order.currency, b.order.orderedOn, b.order.fxRateToBase),
+        baseMinor:
+          ownLineBase(db, base, b.order, b.line, itemId) ??
+          toBase(amount, b.order.currency, b.order.orderedOn, b.order.fxRateToBase),
       });
     }
     if (item.pricePaidMinor !== null && item.pricePaidCurrency) {
@@ -278,7 +357,9 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
       sourceId: found.order.id,
       amountMinor: amount,
       currency: found.order.currency,
-      baseMinor: toBase(amount, found.order.currency, found.order.orderedOn, found.order.fxRateToBase),
+      baseMinor:
+        ownLineBase(db, base, found.order, found.line, itemId) ??
+        toBase(amount, found.order.currency, found.order.orderedOn, found.order.fxRateToBase),
     });
   } else if (packShare) {
     // A pack with a price paid but no order: each child takes its share by cost_weight.
