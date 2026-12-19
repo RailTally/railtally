@@ -6,12 +6,14 @@
 //   GET /api/collections/:collectionId/reports/weights      -> NMRA RP-20.1 underweight cars
 //   GET /api/collections/:collectionId/reports/wheelsets    -> wheelset planner
 //   GET /api/collections/:collectionId/reports/spending     -> spent per year (orders, item prices, work), sales
+//   GET /api/collections/:collectionId/reports/spending/:year -> what is behind one year ('none' = date not known, 'all')
 //   GET /api/collections/:collectionId/show-snapshot        -> the offline copy for a train show (3.2)
 
 import {
   dashboard,
   duplicateRoadNumbers,
   showSnapshot,
+  spendingDetail,
   spendingReport,
   underweightCars,
   wheelsetPlanner,
@@ -34,6 +36,12 @@ export function reportRoutes(getDb: () => Db | null, getClient?: () => CatalogCl
   routes.get(`${BASE}/reports/weights`, read, (c) => c.json(underweightCars(c.get('db'), c.get('collection').id)));
   routes.get(`${BASE}/reports/wheelsets`, read, (c) => c.json(wheelsetPlanner(c.get('db'), c.get('collection').id)));
   routes.get(`${BASE}/reports/spending`, read, (c) => c.json(spendingReport(c.get('db'), c.get('collection').id)));
+  routes.get(`${BASE}/reports/spending/:year`, read, (c) => {
+    const y = c.req.param('year');
+    const which = y === 'all' ? 'all' : y === 'none' ? null : /^\d{4}$/.test(y) ? Number(y) : undefined;
+    if (which === undefined) return c.notFound();
+    return c.json(spendingDetail(c.get('db'), c.get('collection').id, which));
+  });
   // With the catalog's barcode prefix rules while lookups are on, so a scan at a show can still
   // suggest a maker offline (fetched only if the install's copy is over a week old).
   routes.get(`${BASE}/show-snapshot`, read, async (c) => {

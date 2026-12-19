@@ -42,6 +42,31 @@ describe('preview data checks', () => {
     expect(dataCheckReport(t.db)).toBe('Nothing odd found in this data.\n');
   });
 
+  it('flags an item with a price paid and no date bought, unless it is on an order or has a date', () => {
+    const t = setup();
+    const shop = createReference(t.db, t.ctx, 'retailer', { name: 'Trainworld', kind: 'online' });
+    const price = { amountMinor: 4500, currency: 'USD' };
+    createItem(t.db, t.ctx, { category: 'rolling_stock', status: 'owned', name: 'Hopper', pricePaid: price });
+    createItem(t.db, t.ctx, {
+      category: 'rolling_stock',
+      status: 'owned',
+      name: 'Dated',
+      pricePaid: price,
+      acquired: { on: '2026-03-01', precision: 'day' },
+    });
+    createItem(t.db, t.ctx, { category: 'rolling_stock', status: 'wishlist', name: 'Wish', pricePaid: price });
+    const onOrder = createItem(t.db, t.ctx, {
+      category: 'locomotive',
+      status: 'owned',
+      name: 'Loco',
+      pricePaid: price,
+    });
+    order(t, shop.id, '001', onOrder.id);
+    const found = checkCollection(t.db, t.collectionId).filter((f) => f.title.startsWith('Items with a price paid'));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ count: 1, examples: ['Hopper'] });
+  });
+
   it('flags one seller order number on two open orders, written differently', () => {
     const t = setup();
     const shop = createReference(t.db, t.ctx, 'retailer', { name: 'Trainworld', kind: 'online' });

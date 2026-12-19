@@ -48,6 +48,12 @@ describe('dashboard and report routes', () => {
       years: [{ year: 2026, itemsMinor: 4500, spentMinor: 4500 }],
       leftOut: 0,
     });
+    expect(await body(send('GET', '/reports/spending/2026'))).toMatchObject({
+      totalMinor: 4500,
+      rows: [{ origin: 'item' }],
+    });
+    expect(await body(send('GET', '/reports/spending/none'))).toMatchObject({ totalMinor: 0, rows: [] });
+    expect((await send('GET', '/reports/spending/soon')).status).toBe(404);
   });
 });
 

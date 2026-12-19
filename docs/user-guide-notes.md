@@ -1695,6 +1695,15 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   an order. Cancelled and draft orders are left out. Refunds that lowered an order's cost come
   off. **Expenses by category** with a year picker. Foreign amounts without a
   rate are left out with a count. Not on Home (maintainer, 2026-12-04).
+- **Spending lists and totals (since 0.9.6):** the first column of the Spending table (each year,
+  Date not known, All time) is a link to `/reports/spending/<year|none|all>`: a list of every order
+  line, item price and paid modification behind that row (date, item or order, amount), built by the
+  same pass as the report so it adds up to the row's Spent. In the Date not known list an item links to
+  its edit page (fill in the date bought). Under the table: a line spelling out the all-time total
+  ("Items $X + Expenses $Y = $Z spent") and, with open orders owing money, "Paid so far" (spent less
+  still owed) with a note that Home's value plus preorders owed won't equal Spent. The preview's odd-data
+  list gains "Items with a price paid but no date bought". Screenshots to take: Spending table with
+  links, the Date not known list.
 - **Foreign-currency orders (since 0.6.1):** each order is converted once and shared across
   its lines, so the Items, Parts and Expenses figures add up to what the order cost (converting
   each line on its own could lose or add a cent per line).

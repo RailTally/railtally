@@ -27,6 +27,10 @@ Sales are shown next to it, with what you spent less sales. **Expenses by catego
 
 Nothing is counted twice: an item on an order counts from the order, not from its own price, and parts bought on an order count once however many items they went into. Refunds that lowered an order's cost come off; a refund that only gave back an overpayment changes nothing. Amounts in another currency use the order's "What did it cost you" amount, converted once per order so its lines add up to it; ones that can't be converted are left out, and the page says how many.
 
+**What's in each figure.** Click a year, **Date not known** or **All time** in the first column to open a list of everything that adds up to it: each order line, item price and piece of paid work, with its date, the item or order it belongs to, and the amount. The list's total is the figure on the report. In the **Date not known** list, an item opens on its edit page so you can fill in the date bought and move it into its year.
+
+Under the table the page also spells out the all-time total (for example Items + Expenses = Spent), and, when open orders still owe money, how much you've paid so far (spent less what's still owed). Home's collection value plus preorders owed won't match Spent: Home values what you own now and counts only the balance still owed on preorders, where Spending counts the full cost of everything you've bought.
+
 ### How the weight recommendation works
 
 Recommended weight is a starting weight plus so much per inch of car body length, from the NMRA table:

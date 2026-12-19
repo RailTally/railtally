@@ -292,7 +292,17 @@ function Spending({ collectionId }: { collectionId: string }) {
   const yearLabel = (p: SpendingPeriod) => (p.year === null ? t('spending.noDate') : String(p.year));
   const row = (p: SpendingPeriod, label: string, bold = false) => (
     <Table.Tr key={label} fw={bold ? 700 : undefined}>
-      <Table.Td>{label}</Table.Td>
+      <Table.Td>
+        <Anchor
+          component={Link}
+          to={`/c/${collectionId}/reports/spending/${p === all ? 'all' : (p.year ?? 'none')}`}
+          size="sm"
+          fw="inherit"
+          aria-label={`${t('spending.showList')}: ${label}`}
+        >
+          {label}
+        </Anchor>
+      </Table.Td>
       {columns.map((k) => (
         <Table.Td key={k} ta="right">
           {p[k] ? money(p[k]) : '—'}
@@ -346,10 +356,23 @@ function Spending({ collectionId }: { collectionId: string }) {
           </Table>
         </Table.ScrollContainer>
       )}
-      {all.stillOwedMinor > 0 && (
+      {columns.length > 1 && r.years.length > 0 && (
         <Text size="sm" c="dimmed">
-          {t('spending.stillOwed', { amount: money(all.stillOwedMinor) })}
+          {t('spending.adds', {
+            parts: columns.map((k) => `${t(`spending.col.${k}`)} ${money(all[k])}`).join(' + '),
+            spent: money(all.spentMinor),
+          })}
         </Text>
+      )}
+      {all.stillOwedMinor > 0 && (
+        <>
+          <Text size="sm" c="dimmed">
+            {t('spending.stillOwed', { amount: money(all.stillOwedMinor) })}
+          </Text>
+          <Text size="sm" c="dimmed">
+            {t('spending.paidSoFar', { amount: money(all.spentMinor - all.stillOwedMinor) })}
+          </Text>
+        </>
       )}
       {r.leftOut > 0 && (
         <Text size="sm" c="orange">

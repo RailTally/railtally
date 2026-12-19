@@ -19,8 +19,9 @@
 // with neither they're left out and counted in `leftOut`.
 
 import type { Db } from '@railtally/db';
-import { items, modifications, orderLines, orders, payments, referenceValues } from '@railtally/db/schema';
+import { items, modifications, orderLines, orders, payments, products, referenceValues } from '@railtally/db/schema';
 import { and, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
+import { messageText } from './messages.ts';
 import { convertMinor, findRate, minorDigits } from './orders/cost.ts';
 import { lineRefunds } from './orders/refunds.ts';
 import { baseCurrencyOf, listOrderSummaries, type OrderSummary } from './orders/service.ts';
@@ -156,7 +157,29 @@ export function purchaseLineShares(
   return parts.map(({ minor, ...x }, i) => ({ ...x, base: shares[i] ?? 0 }));
 }
 
+/** One amount behind the report's figures: what the per-year list shows (spendingDetail). */
+interface SpendingEntry {
+  year: number | null;
+  /** The order date, the date bought, or the date the work was done. */
+  date: string | null;
+  /** Where it comes from: a purchase order line, a price typed on the item, or paid work. */
+  origin: 'order' | 'item' | 'work';
+  kind: LineShare['kind'] | 'work';
+  amountMinor: number;
+  itemId: string | null;
+  orderId: string | null;
+  orderLabel: string | null;
+  categoryId: string | null;
+  /** The order line's own description, or the work's. */
+  description: string | null;
+}
+
 export function spendingReport(db: Db, collectionId: string): SpendingReport {
+  return computeSpending(db, collectionId).report;
+}
+
+function computeSpending(db: Db, collectionId: string): { report: SpendingReport; entries: SpendingEntry[] } {
+  const entries: SpendingEntry[] = [];
   const base = baseCurrencyOf(db, collectionId);
   const today = new Date().toISOString().slice(0, 10);
   let leftOut = 0;
@@ -220,8 +243,22 @@ export function spendingReport(db: Db, collectionId: string): SpendingReport {
       leftOut++;
       continue;
     }
+    const orderLabel = [o.retailerName, o.orderNumber ? `#${o.orderNumber}` : null].filter(Boolean).join(' ') || null;
     for (const x of converted) {
       const amount = x.base;
+      const line = (linesByOrder.get(o.id) ?? []).find((l) => l.id === x.lineId);
+      entries.push({
+        year: p.year,
+        date: o.orderedOn,
+        origin: 'order',
+        kind: x.kind,
+        amountMinor: amount,
+        itemId: line?.itemId ?? null,
+        orderId: o.id,
+        orderLabel,
+        categoryId: x.categoryId,
+        description: line?.description ?? null,
+      });
       if (x.kind === 'item') p.itemsMinor += amount;
       else if (x.kind === 'parts') p.partsMinor += amount;
       else if (x.kind === 'other') p.otherMinor += amount;
@@ -274,12 +311,28 @@ export function spendingReport(db: Db, collectionId: string): SpendingReport {
     if (onOrder.has(i.id) || i.pricePaidMinor === null || i.pricePaidCurrency === null) continue;
     const amount = toBase(i.pricePaidMinor, i.pricePaidCurrency, i.acquiredOn);
     if (amount === null) leftOut++;
-    else period(yearOf(i.acquiredOn)).itemsMinor += amount;
+    else {
+      period(yearOf(i.acquiredOn)).itemsMinor += amount;
+      entries.push({
+        year: yearOf(i.acquiredOn),
+        date: i.acquiredOn,
+        origin: 'item',
+        kind: 'item',
+        amountMinor: amount,
+        itemId: i.id,
+        orderId: null,
+        orderLabel: null,
+        categoryId: null,
+        description: null,
+      });
+    }
   }
 
   // 3. Work on items paid for directly (not bought as parts on an order).
   for (const m of db
     .select({
+      itemId: modifications.itemId,
+      description: modifications.description,
       performedOn: modifications.performedOn,
       costMinor: modifications.costMinor,
       costCurrency: modifications.costCurrency,
@@ -299,7 +352,21 @@ export function spendingReport(db: Db, collectionId: string): SpendingReport {
     if (m.costMinor === null || m.costCurrency === null) continue;
     const amount = toBase(m.costMinor, m.costCurrency, m.performedOn);
     if (amount === null) leftOut++;
-    else period(yearOf(m.performedOn)).workMinor += amount;
+    else {
+      period(yearOf(m.performedOn)).workMinor += amount;
+      entries.push({
+        year: yearOf(m.performedOn),
+        date: m.performedOn,
+        origin: 'work',
+        kind: 'work',
+        amountMinor: amount,
+        itemId: m.itemId,
+        orderId: null,
+        orderLabel: null,
+        categoryId: null,
+        description: m.description,
+      });
+    }
   }
 
   // Category names, totals, and the all-time sum.
@@ -348,5 +415,97 @@ export function spendingReport(db: Db, collectionId: string): SpendingReport {
   const years = [...periods.values()]
     .filter((p) => p.spentMinor !== 0 || p.salesMinor !== 0)
     .sort((a, b) => (a.year === null ? 1 : b.year === null ? -1 : b.year - a.year));
-  return { baseCurrency: base, years, allTime, leftOut };
+  return { report: { baseCurrency: base, years, allTime, leftOut }, entries };
+}
+
+export interface SpendingDetailRow {
+  origin: SpendingEntry['origin'];
+  kind: SpendingEntry['kind'];
+  date: string | null;
+  /** In the base currency, the same figure the report adds up. */
+  amountMinor: number;
+  itemId: string | null;
+  /** The item's name, model and road number; null for lines that aren't for an item. */
+  itemName: string | null;
+  orderId: string | null;
+  orderLabel: string | null;
+  /** The order line's description or the work done. */
+  description: string | null;
+  expenseCategory: string | null;
+}
+
+export interface SpendingDetail {
+  baseCurrency: string;
+  /** The calendar year asked for; null for "date not known" or all time. */
+  year: number | null;
+  /** All time, as against one year or "date not known". */
+  all: boolean;
+  rows: SpendingDetailRow[];
+  /** What the rows add up to: equals the report's Spent for that period. */
+  totalMinor: number;
+}
+
+/**
+ * What is behind one row of the spending report: every order line, item price and piece of
+ * paid work that makes up a year (a number), "date not known" (null) or all time ('all').
+ * Built by the same pass as the report, so the rows always add up to its Spent figure.
+ */
+export function spendingDetail(db: Db, collectionId: string, which: number | null | 'all'): SpendingDetail {
+  const { report, entries } = computeSpending(db, collectionId);
+  const picked = which === 'all' ? entries : entries.filter((e) => e.year === which);
+  const itemIds = [...new Set(picked.map((e) => e.itemId).filter((x): x is string => x !== null))];
+  const names = new Map<string, string>();
+  for (let k = 0; k < itemIds.length; k += 500) {
+    for (const r of db
+      .select({
+        id: items.id,
+        name: items.name,
+        productName: products.name,
+        catalog: products.catalogNumberRaw,
+        roadNumber: items.currentRoadNumber,
+      })
+      .from(items)
+      .leftJoin(products, eq(products.id, items.productId))
+      .where(inArray(items.id, itemIds.slice(k, k + 500)))
+      .all()) {
+      const label = [
+        r.name ?? r.productName ?? messageText('common.unnamedItem'),
+        r.catalog ? `(${r.catalog})` : null,
+        r.roadNumber ? `#${r.roadNumber}` : null,
+      ];
+      names.set(r.id, label.filter(Boolean).join(' '));
+    }
+  }
+  const catIds = [...new Set(picked.map((e) => e.categoryId).filter((x): x is string => x !== null))];
+  const cats = new Map(
+    catIds.length
+      ? db
+          .select({ id: referenceValues.id, name: referenceValues.name })
+          .from(referenceValues)
+          .where(inArray(referenceValues.id, catIds))
+          .all()
+          .map((r) => [r.id, r.name])
+      : [],
+  );
+  const rows: SpendingDetailRow[] = picked.map((e) => ({
+    origin: e.origin,
+    kind: e.kind,
+    date: e.date,
+    amountMinor: e.amountMinor,
+    itemId: e.itemId,
+    itemName: e.itemId ? (names.get(e.itemId) ?? null) : null,
+    orderId: e.orderId,
+    orderLabel: e.orderLabel,
+    description: e.description,
+    expenseCategory: e.categoryId ? (cats.get(e.categoryId) ?? null) : null,
+  }));
+  // Oldest first, "no date" last; biggest first within a day.
+  rows.sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || b.amountMinor - a.amountMinor);
+  return {
+    baseCurrency: report.baseCurrency,
+    year: typeof which === 'number' ? which : null,
+    all: which === 'all',
+    rows,
+    totalMinor: rows.reduce((a, r) => a + r.amountMinor, 0),
+  };
 }

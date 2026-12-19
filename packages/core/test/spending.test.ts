@@ -7,6 +7,7 @@ import {
   createReference,
   recordSale,
   roundToTotal,
+  spendingDetail,
   spendingReport,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -128,6 +129,24 @@ describe('spending report', () => {
     expect(noDate).toMatchObject({ itemsMinor: 1000, spentMinor: 1000 });
     expect(r.allTime).toMatchObject({ spentMinor: 114000, salesMinor: 3000 });
     expect(r.leftOut).toBe(0);
+
+    // The list behind each row adds up to that row's Spent figure.
+    const d2026 = spendingDetail(db, collectionId, 2026);
+    expect(d2026.totalMinor).toBe(108500);
+    expect(d2026.rows.map((x) => [x.origin, x.kind, x.amountMinor])).toEqual([
+      ['order', 'expense', 80800],
+      ['order', 'item', 20200],
+      ['work', 'work', 7500],
+    ]);
+    expect(d2026.rows[0]).toMatchObject({ expenseCategory: 'Benchwork', description: 'Benchwork kit', itemId: null });
+    expect(d2026.rows[1]).toMatchObject({ itemId: loco.id });
+    // Items with a price and no date bought are the "date not known" list.
+    const none = spendingDetail(db, collectionId, null);
+    expect(none.totalMinor).toBe(1000);
+    expect(none.rows).toMatchObject([{ origin: 'item', date: null, amountMinor: 1000 }]);
+    const every = spendingDetail(db, collectionId, 'all');
+    expect(every.all).toBe(true);
+    expect(every.totalMinor).toBe(114000);
   });
 
   it('counts open orders in full with what they still owe, and skips cancelled orders', () => {

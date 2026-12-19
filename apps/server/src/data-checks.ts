@@ -222,6 +222,27 @@ export function checkCollection(db: Db, collectionId: string, attachmentsDir?: s
         .map(({ sha256 }) => sha256)
     : [];
 
+  const liveById = new Map(live.map((i) => [i.id, i]));
+  // 9. A price paid but no date bought, on no order: Reports → Spending files it under "Date not
+  //    known" (2026-12-19; the preview of real data had 110 of them).
+  const undated = db
+    .select({ id: items.id })
+    .from(items)
+    .where(
+      and(
+        eq(items.collectionId, collectionId),
+        isNull(items.deletedAt),
+        isNotNull(items.pricePaidMinor),
+        isNull(items.acquiredOn),
+        notInArray(items.status, ['draft', 'wishlist']),
+      ),
+    )
+    .all()
+    .filter((i) => !onOrder.has(i.id))
+    .map((i) => liveById.get(i.id))
+    .filter((i): i is (typeof live)[number] => i !== undefined)
+    .map(label);
+
   return [
     ...finding('Same seller and order number on more than one open order', sameNumber),
     ...finding('Preorders that are on no order (no seller, nothing owed)', preorderedOff),
@@ -230,6 +251,7 @@ export function checkCollection(db: Db, collectionId: string, attachmentsDir?: s
     ...finding('Orders paid more than their total', overpaid),
     ...finding('Orders listing an item that is in the trash', trashedOnOrder),
     ...finding('Track sold whole on a sale, with no pieces taken off', lotSales),
+    ...finding('Items with a price paid but no date bought (Spending shows them as "Date not known")', undated),
     ...finding('Photos and files missing from the attachments folder (archives will refuse)', missingFiles),
   ];
 }

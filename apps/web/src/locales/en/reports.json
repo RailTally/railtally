@@ -54,6 +54,31 @@
       "net": "Spent less sales"
     },
     "stillOwed": "Spent includes {{amount}} still owed on open orders.",
+    "paidSoFar": "Paid so far: {{amount}} (spent less what's still owed). Home's collection value plus preorders owed won't match Spent: Home values what you own now (replacement value, else cost) and counts only the balance still owed on preorders.",
+    "adds": "All time: {{parts}} = {{spent}} spent.",
+    "showList": "Show what's in it",
+    "detail": {
+      "title": "Spending: {{period}}",
+      "back": "Back to Spending",
+      "intro": "Every order line, item price and piece of paid work that adds up to this figure on the Spending report, in the collection's currency.",
+      "introNoDate": "Items with a price paid but no date bought, and not on an order, so there's no year to put them in. Open one and fill in the date bought to move it into its year.",
+      "none": "Nothing here.",
+      "date": "Date",
+      "what": "What",
+      "from": "From",
+      "amount": "Amount",
+      "order": "Order",
+      "total_one": "Total ({{count}} entry)",
+      "total_other": "Total ({{count}} entries)",
+      "origin": { "item": "Price on the item", "work": "Paid work", "order": "Order" },
+      "kind": {
+        "item": "Item",
+        "parts": "Parts",
+        "expense": "Expense",
+        "other": "Order total",
+        "work": "Item modification"
+      }
+    },
     "leftOut_one": "{{count}} order or item in another currency can't be converted, so it isn't counted. On an order, fill in what it cost you in {{currency}}.",
     "leftOut_other": "{{count}} orders or items in another currency can't be converted, so they aren't counted. On an order, fill in what it cost you in {{currency}}.",
     "byCategory": "Expenses by category",

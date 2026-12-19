@@ -46,6 +46,9 @@ const OrdersPage = lazy(() => import('./pages/OrdersPage.tsx').then((m) => ({ de
 const ReportsPage = lazy(() => import('./pages/ReportsPage.tsx').then((m) => ({ default: m.ReportsPage })));
 const SeriesDetailPage = lazy(() => import('./pages/SeriesPage.tsx').then((m) => ({ default: m.SeriesDetailPage })));
 const SeriesListPage = lazy(() => import('./pages/SeriesPage.tsx').then((m) => ({ default: m.SeriesListPage })));
+const SpendingDetailPage = lazy(() =>
+  import('./pages/SpendingDetailPage.tsx').then((m) => ({ default: m.SpendingDetailPage })),
+);
 const SettingsPage = lazy(() => import('./pages/SettingsPage.tsx').then((m) => ({ default: m.SettingsPage })));
 const ShowModePage = lazy(() => import('./pages/ShowModePage.tsx').then((m) => ({ default: m.ShowModePage })));
 const TrackPage = lazy(() => import('./pages/TrackPage.tsx').then((m) => ({ default: m.TrackPage })));
@@ -144,6 +147,7 @@ function appRouter() {
           <Route path="import" element={<ImportPage />} />
           <Route path="insurance" element={<InsurancePage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="reports/spending/:year" element={<SpendingDetailPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
