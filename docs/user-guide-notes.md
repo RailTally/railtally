@@ -405,7 +405,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   hopper · 2-bay covered hopper") instead of the model text, since cars are told apart by type,
   road and number; items without a car type, and other categories, show their model or name.
   It's headed "Car type" on Rolling stock, "Type / model" on All items, "Name" elsewhere.
-  Road and number comes second by default. **Columns can be rearranged by dragging their
+  Road and number comes second by default, on All items, Locomotives and Rolling stock only (the
+  other categories, such as Vehicles, have no road fields on their form, so no column; 0.9.5). **Columns can be rearranged by dragging their
   headers**; the order is saved with your account per tab, so it's the same on every
   device and in every collection, and "Reset column order" (next to the item count) puts it
   back. Each person has their own order. Clicking a header still sorts. Dragging needs a mouse or

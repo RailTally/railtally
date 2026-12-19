@@ -111,9 +111,14 @@ const ASKING = column('asking', 'asking', (i) => pad(i.askingPriceMinor, 9999999
 const COST = column('cost', 'cost', (i) => pad(i.pricing?.costMinor, 999999999999), 'right');
 const VALUE = column('value', 'value', (i) => pad(i.pricing?.valueMinor, 999999999999), 'right');
 
-function columnsFor(view: string, category?: Category, withOwner = false): Column[] {
+export function columnsFor(view: string, category?: Category, withOwner = false): Column[] {
   const NAME_COL = { ...NAME, label: nameLabel(category) };
-  const cols = baseColumns(view).map((c) => (c.key === NAME.key ? NAME_COL : c));
+  // Only locomotives and rolling stock have road name and number (on the item form too); the
+  // all-items list keeps the column for those.
+  const hasRoad = !category || category === 'locomotive' || category === 'rolling_stock';
+  const cols = baseColumns(view)
+    .filter((c) => hasRoad || c.key !== ROAD.key)
+    .map((c) => (c.key === NAME.key ? NAME_COL : c));
   // Club collections with item owners get an Owner column (decided 2026-11-28).
   return withOwner ? [...cols, OWNER] : cols;
 }
