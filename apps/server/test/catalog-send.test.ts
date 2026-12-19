@@ -735,6 +735,22 @@ describe('crediting the name (docs/community-catalog.md §6.8)', () => {
     expect(w.calls.filter((c) => c.op === 'changeCredit')).toHaveLength(1);
   });
 
+  it('once something was sent, a send request can’t change the key’s choices (Codex review of 30b7f93)', async () => {
+    const w = await world();
+    expect(
+      (await w.send('POST', `${w.path}/send`, { sendId: 'send-00000306', displayName: 'Ada', agreeCc0: true })).status,
+    ).toBe(200);
+    const again = { sendId: 'send-00000307', displayName: 'Ada', agreeCc0: true, credit: true, agreePublic: true };
+    const second = createProduct(w.db, w.ctx, {
+      category: 'rolling_stock',
+      name: 'Box car',
+      manufacturerId: w.product.manufacturerId,
+      catalogNumber: '50005997',
+    }).product;
+    expect((await w.send('POST', `/products/${second.id}/catalog/send`, again)).status).toBe(200);
+    expect(w.calls.filter((c) => c.op === 'changeCredit')).toEqual([]);
+  });
+
   it('takes the catalog’s copy of the name when Settings looks (a rename whose answer was lost)', async () => {
     const w = await world();
     await w.send('POST', `${w.path}/send`, { sendId: 'send-00000305', displayName: 'Ada', agreeCc0: true });

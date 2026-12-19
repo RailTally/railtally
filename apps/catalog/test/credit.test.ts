@@ -242,10 +242,13 @@ describe('catalog migration 10: crediting what is already published', () => {
       at: 4000,
       e: 'k2',
     });
-    // A correction followed by a staff edit: who last changed it can't be told, so it is left empty.
+    // A correction followed by a staff edit: migration 10 credits the correction, 11 takes it back.
+    expect(db.prepare("SELECT edited_by_key_id AS e FROM products WHERE id='p2'").get()).toEqual({ e: 'k2' });
+    db.exec(MIGRATIONS[10] as string);
     expect(db.prepare("SELECT edited_at AS at, edited_by_key_id AS e FROM products WHERE id='p2'").get()).toEqual({
       at: null,
       e: null,
     });
+    expect(db.prepare("SELECT edited_by_key_id AS e FROM products WHERE id='p1'").get()).toEqual({ e: 'k2' });
   });
 });

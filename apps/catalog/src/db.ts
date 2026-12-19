@@ -434,8 +434,7 @@ export const MIGRATIONS: string[] = [
   // created them and who last changed them through a published send or an admin edit or upload
   // (the key is empty for staff and manufacturer uploads); worked out from the approved
   // submissions for what is already published: a creating approval is the one made at the
-  // moment the product was created; the last approved correction is its last edit only while the
-  // product was last changed at that moment (a later admin edit or upload leaves it unknown).
+  // moment the product was created, an approved correction later than that is an edit.
   `
   ALTER TABLE submitter_keys ADD COLUMN display_name_norm TEXT;
   ALTER TABLE submitter_keys ADD COLUMN credit_public_at INTEGER;
@@ -456,16 +455,21 @@ export const MIGRATIONS: string[] = [
   UPDATE products SET edited_at = (
       SELECT s.reviewed_at FROM submissions s
        WHERE s.published_id = products.id AND s.status = 'approved' AND s.kind = 'update'
-         AND ABS(s.reviewed_at - products.updated_at) <= 2000
        ORDER BY s.reviewed_at DESC, s.id DESC LIMIT 1),
     edited_by_key_id = (
       SELECT s.submitter_key_id FROM submissions s
        WHERE s.published_id = products.id AND s.status = 'approved' AND s.kind = 'update'
-         AND ABS(s.reviewed_at - products.updated_at) <= 2000
        ORDER BY s.reviewed_at DESC, s.id DESC LIMIT 1)
    WHERE EXISTS (SELECT 1 FROM submissions s
-       WHERE s.published_id = products.id AND s.status = 'approved' AND s.kind = 'update'
-         AND ABS(s.reviewed_at - products.updated_at) <= 2000);
+       WHERE s.published_id = products.id AND s.status = 'approved' AND s.kind = 'update');
+  `,
+  // 11: repairs migration 10's last editor (Codex review of c244eda): it credited the last approved
+  // correction even when staff changed the product afterwards. A real edit sets edited_at and
+  // updated_at together, so a person credited with an edit that isn't the product's last change
+  // is unknown, and left empty.
+  `
+  UPDATE products SET edited_at = NULL, edited_by_key_id = NULL
+   WHERE edited_by_key_id IS NOT NULL AND ABS(edited_at - updated_at) > 2000;
   `,
 ];
 

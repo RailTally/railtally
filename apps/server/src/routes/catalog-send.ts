@@ -100,17 +100,25 @@ export function catalogSendRoutes(
   // submissions end up under a key that was then replaced (Codex review of ed9de69). The key is
   // made with the first request's choices; submitterFor then brings it in line with the choices
   // of any other request that carries them.
-  let keyRequest: Promise<{ key: string; displayName: string; madeWith: string }> | null = null;
+  type Submitter = { key: string; displayName: string; firstSend?: true };
+  let keyRequest: Promise<Submitter & { madeWith: string }> | null = null;
   const choiceId = (name: string, credit: boolean) => `${credit ? 'public' : 'private'}:${name}`;
   const firstKey = (db: Db, name: string, credit: boolean) => {
+    // A saved key is handed back without touching keyRequest (an async body that returns at once
+    // would clear it before it was set, and a forgotten key would stay cached).
+    const saved = getInstallSetting(db, 'catalog.submitter');
+    if (saved && !keyRequest) return Promise.resolve({ ...saved, madeWith: '' });
     keyRequest ??= (async () => {
       try {
-        const saved = getInstallSetting(db, 'catalog.submitter');
-        if (saved) return { ...saved, madeWith: '' };
         const key = await getClient().newKey(name, { credit, agreePublic: credit });
-        const made = setInstallSetting(db, 'catalog.submitter', { key, displayName: name }) ?? {
+        const made = setInstallSetting(db, 'catalog.submitter', {
           key,
           displayName: name,
+          firstSend: true as const,
+        }) ?? {
+          key,
+          displayName: name,
+          firstSend: true as const,
         };
         return { ...made, madeWith: choiceId(name, credit) };
       } finally {
@@ -119,14 +127,20 @@ export function catalogSendRoutes(
     })();
     return keyRequest;
   };
+  /** Something was sent with the key: its choices can no longer be changed by a send request. */
+  const keyUsed = (db: Db) => {
+    const s = getInstallSetting(db, 'catalog.submitter');
+    if (s?.firstSend) setInstallSetting(db, 'catalog.submitter', { key: s.key, displayName: s.displayName });
+  };
   /**
    * The install's submit key; the first send makes it from the name and choices in the request
    * (docs/community-catalog.md §6.2, §6.8). A request that doesn't say whether to credit the name
    * is anonymous: a name is never published unless the person said so and ticked that they
    * understand it. The catalog may refuse the name (taken, reserved…): the answer says why.
-   * A request that carries the choices while the key already exists (a first send that failed
-   * and was tried again, or two at once) applies them to the key, so what the person chose last
-   * is what the catalog shows (Codex and Antigravity reviews of c4f98be).
+   * A request that carries the choices while the key was made by a first send that hasn't gone
+   * through yet (it failed and was tried again, or two ran at once) applies them to the key, so
+   * what the person chose last is what the catalog shows. Once something was sent, choices in a
+   * request change nothing: only Settings → Admin does (Codex and Antigravity reviews of c4f98be).
    */
   const submitterFor = async (
     c: Context<CollectionEnv>,
@@ -135,16 +149,19 @@ export function catalogSendRoutes(
   ): Promise<{ key: string; displayName: string } | Response> => {
     const saved = getInstallSetting(db, 'catalog.submitter');
     const carriesChoices = typeof input.displayName === 'string' || typeof input.credit === 'boolean';
-    if (saved && !carriesChoices) return saved;
+    if (saved && (!carriesChoices || !saved.firstSend)) return saved;
     const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
     const credit = input.credit === true;
     if (!name || name.length > 60 || input.agreeCc0 !== true || (credit && input.agreePublic !== true))
       return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
     try {
       const have = await firstKey(db, name, credit);
-      if (have.madeWith === choiceId(name, credit)) return have;
+      if (have.madeWith === choiceId(name, credit) || !have.firstSend) return have;
       const done = await getClient().changeCredit(have.key, { displayName: name, credit, agreePublic: credit });
-      return setInstallSetting(db, 'catalog.submitter', { key: have.key, displayName: done.displayName }) ?? have;
+      return (
+        setInstallSetting(db, 'catalog.submitter', { key: have.key, displayName: done.displayName, firstSend: true }) ??
+        have
+      );
     } catch (err) {
       if (err instanceof NameRefusedError)
         return c.json({ error: 'name_refused', code: err.code, ...say('server.catalogSend.nameRefused') }, 400);
@@ -300,6 +317,7 @@ export function catalogSendRoutes(
     const answer = await getClient().submit(submitter.key, { sendId: input.sendId, items: built.batch.items });
     // The catalog's own words (English): nothing is marked as sent.
     if (!answer.ok) return { problems: answer.problems };
+    keyUsed(db);
     markSentToCatalog(
       db,
       ctx(c),
@@ -565,6 +583,7 @@ export function catalogSendRoutes(
       if (submitter instanceof Response) return submitter;
       const answer = await getClient().submitSeries(submitter.key, { ...preview.send, sendId: input.sendId });
       if (!answer.ok) return refused(c, answer.problems);
+      keyUsed(db);
       markSeriesSent(db, ctx(c), seriesId, preview, answer.id);
       return c.json(seriesCard(c));
     } catch (err) {
@@ -686,6 +705,7 @@ export function catalogSendRoutes(
       if (submitter instanceof Response) return submitter;
       const answer = await getClient().submitSeries(submitter.key, { ...built.send, sendId: input.sendId });
       if (!answer.ok) return refused(c, answer.problems);
+      keyUsed(db);
       markSeriesCorrectionSent(db, ctx(c), seriesId, built, answer.id);
       return c.json(seriesCard(c));
     } catch (err) {

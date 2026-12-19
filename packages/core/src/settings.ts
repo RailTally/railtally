@@ -212,9 +212,11 @@ const INSTALL_DEFS = {
       .strictObject({
         key: z.string().regex(/^rtk_[A-Za-z0-9_-]{20,100}$/),
         displayName: z.string().min(1).max(60),
+        /** Set when the key was made and nothing has been sent with it yet: a first send tried again may still change its choices. */
+        firstSend: z.literal(true).optional(),
       })
       .nullable(),
-    default: null as { key: string; displayName: string } | null,
+    default: null as { key: string; displayName: string; firstSend?: true } | null,
   },
   /**
    * The community catalog's barcode prefix rules (the maintainer, 2026-12-16; barcode-guess.ts),
