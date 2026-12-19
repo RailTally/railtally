@@ -209,9 +209,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     const keys = columns.map((c) => c.key);
     const next = keys.filter((k) => k !== from);
     next.splice(next.indexOf(to) + (keys.indexOf(from) < keys.indexOf(to) ? 1 : 0), 0, from);
-    const fullDefault = columnsFor(viewKey, undefined, withOwner).map((c) => c.key);
+    // Owner included even where this collection hides it, so its saved place survives a reorder here.
+    const fullDefault = columnsFor(viewKey, undefined, true).map((c) => c.key);
     const merged = spliceVisible(
-      applyOrder(columnsFor(viewKey, undefined, withOwner), savedOrder).map((c) => c.key),
+      applyOrder(columnsFor(viewKey, undefined, true), savedOrder).map((c) => c.key),
       next,
     );
     saveOrder(merged.join() === fullDefault.join() ? null : merged);
