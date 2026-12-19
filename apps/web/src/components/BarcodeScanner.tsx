@@ -263,6 +263,8 @@ export function BarcodeScanner({
   };
 
   const digits = typed.replace(/\D+/g, '');
+  // Only a plain number: letters would be dropped silently, so Enter and Use both refuse them.
+  const usable = /^\s*\d{8,40}\s*$/.test(typed);
   return (
     <Modal opened={opened} onClose={onClose} title={title ?? t('scanner.title')} size="lg">
       <Stack gap="sm">
@@ -312,22 +314,22 @@ export function BarcodeScanner({
             value={typed}
             onChange={(e) => setTyped(e.currentTarget.value)}
             // A USB scanner types the code and presses Enter: focus starts here (not on the close X, which
-            // Enter would press) and Enter uses the code. Not on a touch screen, where focus would raise the keyboard.
-            {...(window.matchMedia?.('(pointer: coarse)').matches ? {} : { 'data-autofocus': true })}
+            // Enter would press) and Enter uses the code. On a phone this raises the keyboard; the camera
+            // and photo buttons stay in reach above it.
+            data-autofocus
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return;
               e.preventDefault();
               if (e.nativeEvent.isComposing) return;
-              // Same rules as the Use button, and only for a plain number: letters would be dropped
-              // silently. A refused scan stays selected so the next scan replaces it.
-              if (/^\s*\d{8,40}\s*$/.test(typed)) deliver.current(digits);
+              // A refused scan stays selected so the next scan replaces it.
+              if (usable) deliver.current(digits);
               else e.currentTarget.select();
             }}
             // A box barcode holds at most 40 characters: refused, not cut short (Codex review of f91b25d).
             error={digits.length > 40 ? t('scanner.tooLong') : undefined}
             style={{ flex: 1 }}
           />
-          <Button disabled={digits.length < 8 || digits.length > 40} onClick={() => onDetected(digits)}>
+          <Button disabled={!usable} onClick={() => deliver.current(digits)}>
             {t('scanner.use')}
           </Button>
         </Group>
