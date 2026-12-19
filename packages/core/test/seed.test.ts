@@ -229,6 +229,20 @@ describe('applySeed', () => {
     expect(getReference(db, collectionId, 'car_type', bulkhead?.id as string).parentId).toBeNull();
   });
 
+  it('gives an untouched road the sharing defaults of its new kind', () => {
+    const { db, collectionId } = setup();
+    const roads = (kind: string, version: string) => ({
+      version,
+      files: {
+        'road_names.csv': `global_key,name,aliases,reporting_mark,kind,country,active_from_year\nroad:undecorated,Undecorated,,,${kind},,\n`,
+      },
+    });
+    applySeed(db, collectionId, roads('fictional', 'k1'));
+    applySeed(db, collectionId, roads('fantasy', 'k2'));
+    const road = listReference(db, collectionId, 'road_name').find((r) => r.name === 'Undecorated');
+    expect(road).toMatchObject({ kind: 'fantasy', isFictional: false, shareWithCommunity: true });
+  });
+
   it('adopts your own "Undecorated" road instead of failing on the seed one', () => {
     const { db, ctx, collectionId } = setup();
     const mine = createReference(db, ctx, 'road_name', { name: 'Undecorated', kind: 'fictional' });

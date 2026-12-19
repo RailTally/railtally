@@ -24,6 +24,7 @@ import { sqlTableName } from '../reference/foreign-keys.ts';
 import { mergeReference } from '../reference/merge.ts';
 import { type KindDef, kindDef, type ReferenceKind } from '../reference/registry.ts';
 import {
+  checkNoCycle,
   checkOneLevel,
   cleanReferenceInput,
   col,
@@ -330,11 +331,17 @@ function upsertOne(
       return;
     }
     if (patch.name !== undefined) patch.nameNorm = normalizeName(patch.name as string);
+    // A road that moves between kinds takes that kind's sharing defaults, as a fresh one would.
+    if (def.kind === 'road_name' && patch.kind !== undefined) {
+      patch.isFictional = patch.kind === 'fictional';
+      patch.shareWithCommunity = patch.kind !== 'fictional';
+    }
     // A new parent or name goes through the same checks as an edit on the Lists page: one level of
     // sub-types, and no twin names under one parent. If they fail, the row keeps its place and name.
     if (patch.parentId !== undefined || patch.name !== undefined) {
       try {
         const next = { ...existing, ...patch } as RefRow;
+        checkNoCycle(db, def, ctx.collectionId, existing.id, next.parentId);
         checkOneLevel(db, def, ctx.collectionId, existing.id, next.parentId);
         ensureUniqueName(db, def, ctx.collectionId, next.nameNorm as string, scopeValue(def, next), existing.id);
       } catch (e) {

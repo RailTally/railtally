@@ -356,7 +356,7 @@ function checkScaleIds(db: Db, collectionId: string, scaleIds: unknown): void {
 }
 
 /** Refuses a parent that would put an entry inside itself. */
-function checkNoCycle(db: Db, def: KindDef, collectionId: string, id: string, parentId: unknown): void {
+export function checkNoCycle(db: Db, def: KindDef, collectionId: string, id: string, parentId: unknown): void {
   let current = typeof parentId === 'string' ? parentId : null;
   for (let hops = 0; current && hops < 100; hops++) {
     if (current === id) {
