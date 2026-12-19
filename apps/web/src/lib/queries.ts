@@ -63,6 +63,7 @@ export interface ItemSummary {
   ownerName: string | null;
   /** "Boxcar · 50' boxcar" when the item has a car type (shown instead of the model text). */
   carType: string | null;
+  prototypeModel: string | null;
   /** Preorders: upcoming, due (inside its expected period) or late (period over). */
   etaTiming: 'upcoming' | 'due' | 'late' | null;
   /** A new expected date Claude suggested, waiting for Accept or Dismiss. */

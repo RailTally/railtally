@@ -85,14 +85,20 @@ const column = (key: string, label: ColumnLabel, value: (i: ItemSummary) => stri
     return i18n.t(`items:list.col.${label}`);
   },
 });
-const NAME = column('displayName', 'name', (i) => i.carType ?? i.displayName ?? '');
+const NAME = column(
+  'displayName',
+  'name',
+  (i) => i.carType ?? (i.category === 'locomotive' ? i.prototypeModel : null) ?? i.displayName ?? '',
+);
 const nameLabel = (category: Category | undefined) =>
   i18n.t(
     category === 'rolling_stock'
       ? 'items:list.col.carType'
-      : category
-        ? 'items:list.col.name'
-        : 'items:list.col.typeModel',
+      : category === 'locomotive'
+        ? 'items:list.col.model'
+        : category
+          ? 'items:list.col.name'
+          : 'items:list.col.typeModel',
   );
 const MAKER = column('manufacturerName', 'maker', (i) => i.manufacturerName ?? '');
 const CATALOG = column('catalogNumber', 'catalog', (i) => i.catalogNumber ?? '');
@@ -155,7 +161,9 @@ function applyOrder(columns: Column[], keys: string[] | null): Column[] {
 }
 
 export function roadLabel(
-  i: Pick<ItemSummary, 'reportingMark' | 'roadName' | 'roadNumber'> & { letteredMark?: string | null },
+  i: Pick<ItemSummary, 'reportingMark' | 'roadName' | 'roadNumber'> & {
+    letteredMark?: string | null;
+  },
 ): string {
   // Lettered for one company under another's mark: "Dow Chemical · GATX 12345".
   if (i.letteredMark && i.roadName)
@@ -164,7 +172,10 @@ export function roadLabel(
   return [road, i.roadNumber].filter(Boolean).join(' ');
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const collator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+});
 
 /** All items, or one category's tab when `category` is given (sidebar entries). */
 export function ItemsPage({ category }: { category?: Category } = {}) {
@@ -236,7 +247,13 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   }, [viewKey]);
   /** Opening an item remembers this list, so the item's back link returns here. */
   // The page shown (clamped when the list got shorter), not the one asked for (P6).
-  const openItem = () => rememberList({ path: location.pathname, search: location.search, page: shownPage, sort });
+  const openItem = () =>
+    rememberList({
+      path: location.pathname,
+      search: location.search,
+      page: shownPage,
+      sort,
+    });
 
   const set = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -456,7 +473,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
             placeholder={t('list.anyOwner')}
             data={[
               { value: 'collection', label: t('list.theCollection') },
-              ...(owners.data ?? []).map((o) => ({ value: o.id, label: o.name })),
+              ...(owners.data ?? []).map((o) => ({
+                value: o.id,
+                label: o.name,
+              })),
             ]}
             value={params.get('owner')}
             onChange={(v) => set('owner', v)}
@@ -468,7 +488,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
         )}
         <Select
           placeholder={t('list.anyLocation')}
-          data={(locations.data ?? []).map((l) => ({ value: l.id, label: l.name }))}
+          data={(locations.data ?? []).map((l) => ({
+            value: l.id,
+            label: l.name,
+          }))}
           value={params.get('location')}
           onChange={(v) => set('location', v)}
           clearable
@@ -478,7 +501,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
         />
         <Select
           placeholder={t('list.anyTag')}
-          data={(tags.data ?? []).map((tag) => ({ value: tag.id, label: tag.name }))}
+          data={(tags.data ?? []).map((tag) => ({
+            value: tag.id,
+            label: tag.name,
+          }))}
           value={params.get('tag')}
           onChange={(v) => set('tag', v)}
           clearable

@@ -2,6 +2,7 @@
   "list": {
     "col": {
       "name": "Name",
+      "model": "Model",
       "carType": "Car type",
       "typeModel": "Type / model",
       "maker": "Maker",

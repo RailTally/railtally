@@ -41,6 +41,8 @@ export interface ItemSummary {
    * "Gondola". The items list shows it instead of the model text (decided 2026-11-27).
    */
   carType: string | null;
+  /** The item's own prototype model ("EMD GP38-2"); the list's first column for locomotives. */
+  prototypeModel: string | null;
   manufacturerName: string | null;
   catalogNumber: string | null;
   scaleName: string | null;
@@ -180,7 +182,11 @@ export function summarizeItems(db: Db, collectionId: string, rows: ItemRow[]): I
   const roads = names(
     roadIds.length
       ? db
-          .select({ id: roadNames.id, name: roadNames.name, mark: roadNames.reportingMark })
+          .select({
+            id: roadNames.id,
+            name: roadNames.name,
+            mark: roadNames.reportingMark,
+          })
           .from(roadNames)
           .where(inArray(roadNames.id, roadIds))
           .all()
@@ -209,7 +215,11 @@ export function summarizeItems(db: Db, collectionId: string, rows: ItemRow[]): I
   // Purchase orders: which order each item is on, then those orders' balances in one pass.
   const lineRows = rowIds.length
     ? db
-        .select({ itemId: orderLines.itemId, orderId: orderLines.orderId, status: orders.status })
+        .select({
+          itemId: orderLines.itemId,
+          orderId: orderLines.orderId,
+          status: orders.status,
+        })
         .from(orderLines)
         .innerJoin(orders, eq(orders.id, orderLines.orderId))
         .where(
@@ -229,28 +239,45 @@ export function summarizeItems(db: Db, collectionId: string, rows: ItemRow[]): I
   const orderOf = new Map(byDraftFirst.map((l) => [l.itemId as string, l.orderId]));
   // Exactly the orders these items are on: the newest 1000 missed older ones (L2 review C1).
   const orderInfo = new Map(
-    listOrderSummaries(db, collectionId, { direction: 'purchase', ids: [...new Set(orderOf.values())] }).map((o) => [
-      o.id,
-      o,
-    ]),
+    listOrderSummaries(db, collectionId, {
+      direction: 'purchase',
+      ids: [...new Set(orderOf.values())],
+    }).map((o) => [o.id, o]),
   );
   const itemOwed = itemBalancesForOrders(db, collectionId, [...orderInfo.keys()]);
 
   // Car type per item, with the main type in front of a sub-type.
   const carTypeIds = rowIds.length
     ? db
-        .select({ itemId: itemEquipment.itemId, carTypeId: itemEquipment.carTypeId })
+        .select({
+          itemId: itemEquipment.itemId,
+          carTypeId: itemEquipment.carTypeId,
+        })
         .from(itemEquipment)
         .where(inArray(itemEquipment.itemId, rowIds))
         .all()
         .filter((r): r is { itemId: string; carTypeId: string } => !!r.carTypeId)
     : [];
+  // Prototype model per item (a locomotive's GP38-2), for the list's first column.
+  const protoRows = rowIds.length
+    ? db
+        .select({ itemId: itemEquipment.itemId, name: referenceValues.name })
+        .from(itemEquipment)
+        .innerJoin(referenceValues, eq(referenceValues.id, itemEquipment.prototypeModelId))
+        .where(inArray(itemEquipment.itemId, rowIds))
+        .all()
+    : [];
+  const prototypeOf = new Map(protoRows.map((r) => [r.itemId, r.name] as const));
   const typeRows = new Map<string, { name: string; parentId: string | null }>();
   const loadTypes = (ids: string[]) => {
     const want = [...new Set(ids)].filter((id) => !typeRows.has(id));
     if (want.length === 0) return;
     for (const r of db
-      .select({ id: referenceValues.id, name: referenceValues.name, parentId: referenceValues.parentId })
+      .select({
+        id: referenceValues.id,
+        name: referenceValues.name,
+        parentId: referenceValues.parentId,
+      })
       .from(referenceValues)
       .where(inArray(referenceValues.id, want))
       .all())
@@ -291,6 +318,7 @@ export function summarizeItems(db: Db, collectionId: string, rows: ItemRow[]): I
       productId: r.productId,
       productName: p?.name ?? null,
       carType: carTypeOf.get(r.id) ?? null,
+      prototypeModel: prototypeOf.get(r.id) ?? null,
       manufacturerName: p?.manufacturerId ? (makers.get(p.manufacturerId)?.name ?? null) : null,
       catalogNumber: p?.catalogNumber ?? null,
       scaleName: p?.scaleId ? (scaleRows.get(p.scaleId)?.name ?? null) : null,
