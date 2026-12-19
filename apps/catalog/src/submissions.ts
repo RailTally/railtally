@@ -71,6 +71,7 @@ const CONTRIBUTOR_NAME_MESSAGES: Record<ContributorNameProblem | 'taken', string
   short: 'A display name needs at least 2 characters.',
   long: 'A display name can be at most 40 characters.',
   link: 'A display name can’t hold a web address or an email address.',
+  script: 'A display name can only use the Latin alphabet (A–Z, accents are fine) for now.',
   reserved: 'That name is kept for the RailTally catalog team. Please pick another.',
   taken: 'Another contributor already uses that name. Please pick another.',
 };

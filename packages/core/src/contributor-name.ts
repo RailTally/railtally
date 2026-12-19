@@ -28,7 +28,7 @@ const RESERVED = new Set([
   'theteam',
 ]);
 
-export type ContributorNameProblem = 'empty' | 'short' | 'long' | 'link' | 'reserved';
+export type ContributorNameProblem = 'empty' | 'short' | 'long' | 'link' | 'reserved' | 'script';
 
 export type ContributorNameCheck =
   | { ok: true; name: string; norm: string }
@@ -47,6 +47,9 @@ export function checkContributorName(input: string, opts: { allowReserved?: bool
   if ([...name].length < CONTRIBUTOR_NAME_MIN) return { ok: false, problem: 'short' };
   if ([...name].length > CONTRIBUTOR_NAME_MAX) return { ok: false, problem: 'long' };
   if (/@|https?:|www\.|\.(com|net|org|app|io|info)\b/i.test(name)) return { ok: false, problem: 'link' };
+  // The catalog is in English for now: a name in another writing system (鉄道, Алексей) is refused
+  // with its own reason, not as "too short" (the maintainer, 2026-12-19).
+  if (/(?!\p{Script=Latin})\p{L}/u.test(name)) return { ok: false, problem: 'script' };
   const norm = normalizeName(name);
   // Nothing letter-like left (only symbols), or too short once punctuation is gone.
   if (!norm || norm.length < CONTRIBUTOR_NAME_MIN) return { ok: false, problem: 'short' };

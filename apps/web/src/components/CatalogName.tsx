@@ -8,7 +8,17 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api } from '../lib/api.ts';
 
-export const NAME_PROBLEMS = ['empty', 'short', 'long', 'link', 'reserved', 'taken', 'hidden', 'agree'] as const;
+export const NAME_PROBLEMS = [
+  'empty',
+  'short',
+  'long',
+  'link',
+  'script',
+  'reserved',
+  'taken',
+  'hidden',
+  'agree',
+] as const;
 export type NameProblem = (typeof NAME_PROBLEMS)[number];
 
 export interface FirstSendName {

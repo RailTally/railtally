@@ -1001,6 +1001,7 @@
       "short": "That name is too short: use at least 2 characters.",
       "long": "That name is too long: use at most 40 characters.",
       "link": "A display name can't hold a web address or an email address.",
+      "script": "Use the Latin alphabet (A-Z, accents are fine) for now: the catalog is in English.",
       "reserved": "That name is kept for the RailTally catalog team. Pick another.",
       "taken": "Another contributor already uses that name. Pick another.",
       "hidden": "The catalog team has hidden this name. Email info@railtally.com to have it shown again.",

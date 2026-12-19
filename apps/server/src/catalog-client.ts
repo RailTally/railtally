@@ -58,7 +58,17 @@ export type KeyStatus =
   | { state: 'unknown'; reference: null };
 
 /** Why the catalog won't use a display name (docs/community-catalog.md §6.8). */
-export const NAME_PROBLEMS = ['empty', 'short', 'long', 'link', 'reserved', 'taken', 'hidden', 'agree'] as const;
+export const NAME_PROBLEMS = [
+  'empty',
+  'short',
+  'long',
+  'link',
+  'script',
+  'reserved',
+  'taken',
+  'hidden',
+  'agree',
+] as const;
 export type NameProblem = (typeof NAME_PROBLEMS)[number];
 
 /** The catalog refused a display name: the code says why, for the person to read in their language. */
