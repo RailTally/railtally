@@ -24,13 +24,16 @@ import { sqlTableName } from '../reference/foreign-keys.ts';
 import { mergeReference } from '../reference/merge.ts';
 import { type KindDef, kindDef, type ReferenceKind } from '../reference/registry.ts';
 import {
+  checkOneLevel,
   cleanReferenceInput,
   col,
   createReference,
+  ensureUniqueName,
   followMerges,
   type RefRow,
   resolveReference,
   SEARCHED_FIELDS,
+  scopeValue,
 } from '../reference/service.ts';
 import { reindexCollection } from '../search.ts';
 import { getSettings, updateSettings } from '../settings.ts';
@@ -327,6 +330,24 @@ function upsertOne(
       return;
     }
     if (patch.name !== undefined) patch.nameNorm = normalizeName(patch.name as string);
+    // A new parent or name goes through the same checks as an edit on the Lists page: one level of
+    // sub-types, and no twin names under one parent. If they fail, the row keeps its place and name.
+    if (patch.parentId !== undefined || patch.name !== undefined) {
+      try {
+        const next = { ...existing, ...patch } as RefRow;
+        checkOneLevel(db, def, ctx.collectionId, existing.id, next.parentId);
+        ensureUniqueName(db, def, ctx.collectionId, next.nameNorm as string, scopeValue(def, next), existing.id);
+      } catch (e) {
+        delete patch.parentId;
+        delete patch.name;
+        delete patch.nameNorm;
+        report.problems.push(`keeping ${key} where it is: ${e instanceof CoreError ? e.message : String(e)}`);
+        if (Object.keys(patch).length === 0) {
+          report.unchanged++;
+          return;
+        }
+      }
+    }
     const after = db
       .update(def.table)
       .set({ ...patch, version: existing.version + 1 } as never)
@@ -368,7 +389,9 @@ function upsertOne(
     if (norm) known.add(norm);
   }
   // A made-up road that happens to share a real one's name is not that road.
-  const madeUp = def.kind === 'road_name' && mine?.kind === 'fictional';
+  // (Seed entries that are not real roads themselves, like "Undecorated", do adopt yours.)
+  const madeUp =
+    def.kind === 'road_name' && mine?.kind === 'fictional' && input.kind !== 'fictional' && input.kind !== 'fantasy';
   if (mine && !madeUp) {
     const filled = fillBlanks(mine, cleanReferenceInput(def.kind, input));
     const after = db

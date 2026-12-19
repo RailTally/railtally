@@ -152,7 +152,7 @@ describe('correcting a catalog entry road number', () => {
     });
   });
 
-  it('keeps a relettering as recorded after a road name merge', () => {
+  it('keeps a relettering as recorded when the catalog road is corrected', () => {
     const w = world();
     const item = w.add();
     const csx = createReference(w.db, w.ctx, 'road_name', { name: 'CSX', kind: 'fictional' });

@@ -1,4 +1,11 @@
-import { auditLog, itemEquipment, manufacturers, products, roadNameSuccessions } from '@railtally/db/schema';
+import {
+  auditLog,
+  itemEquipment,
+  manufacturers,
+  products,
+  referenceValues,
+  roadNameSuccessions,
+} from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -197,6 +204,43 @@ describe('applySeed', () => {
     // Done once: a later seed leaves the merged-away entries alone.
     const again = applySeed(db, collectionId, { ...cars('car_type:boxcar,Boxcar,Box car,\n'), version: 'v9' });
     expect(again.retired).toBe(0);
+  });
+
+  it('does not move a car type under a parent when that would break the one-level rule', () => {
+    const { db, ctx, collectionId } = setup();
+    const cars = (rows: string, version: string) => ({
+      version,
+      files: { ...SEED_V1.files, 'lists/car_type.csv': `global_key,name,aliases,parent\n${rows}` },
+    });
+    applySeed(db, collectionId, cars('car_type:flatcar,Flatcar,,\ncar_type:bulkhead-flat,Bulkhead flatcar,,\n', 'a'));
+    const bulkhead = db
+      .select()
+      .from(referenceValues)
+      .where(eq(referenceValues.globalKey, 'car_type:bulkhead-flat'))
+      .get();
+    createReference(db, ctx, 'car_type', { name: 'Paper bulkhead flatcar', parentId: bulkhead?.id });
+    const report = applySeed(
+      db,
+      collectionId,
+      cars('car_type:flatcar,Flatcar,,\ncar_type:bulkhead-flat,Bulkhead flatcar,,car_type:flatcar\n', 'b'),
+    );
+    expect(report.problems).toHaveLength(1);
+    expect(report.problems[0]).toContain('car_type:bulkhead-flat');
+    expect(getReference(db, collectionId, 'car_type', bulkhead?.id as string).parentId).toBeNull();
+  });
+
+  it('adopts your own "Undecorated" road instead of failing on the seed one', () => {
+    const { db, ctx, collectionId } = setup();
+    const mine = createReference(db, ctx, 'road_name', { name: 'Undecorated', kind: 'fictional' });
+    const report = applySeed(db, collectionId, {
+      version: 'u',
+      files: {
+        'road_names.csv':
+          'global_key,name,aliases,reporting_mark,kind,country,active_from_year\nroad:undecorated,Undecorated,Unlettered,,fantasy,,\n',
+      },
+    });
+    expect(report.problems).toEqual([]);
+    expect(getReference(db, collectionId, 'road_name', mine.id)).toMatchObject({ globalKey: 'road:undecorated' });
   });
 
   it('adopts an entry you created before the seed instead of duplicating it', () => {

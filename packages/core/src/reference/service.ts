@@ -81,7 +81,7 @@ function liveFilter(def: KindDef, collectionId: string): SQL[] {
 }
 
 /** Value of the scope column for uniqueness (manufacturer or parent), if any. */
-function scopeValue(def: KindDef, row: Record<string, unknown>): string | null | undefined {
+export function scopeValue(def: KindDef, row: Record<string, unknown>): string | null | undefined {
   if (def.uniqueScope === 'manufacturer') return row.manufacturerId as string | undefined;
   if (def.uniqueScope === 'parent') return (row.parentId as string | null | undefined) ?? null;
   return undefined;
@@ -303,7 +303,7 @@ export interface InternalCreateOptions {
   globalKey?: string | null;
 }
 
-function ensureUniqueName(
+export function ensureUniqueName(
   db: Db,
   def: KindDef,
   collectionId: string,
@@ -372,7 +372,7 @@ function checkNoCycle(db: Db, def: KindDef, collectionId: string, id: string, pa
 const ONE_LEVEL: readonly ReferenceKind[] = ['car_type'];
 
 /** Car types: a sub-type sits under a top-level type, and a type with sub-types can't become one. */
-function checkOneLevel(db: Db, def: KindDef, collectionId: string, id: string | null, parentId: unknown): void {
+export function checkOneLevel(db: Db, def: KindDef, collectionId: string, id: string | null, parentId: unknown): void {
   if (!ONE_LEVEL.includes(def.kind) || typeof parentId !== 'string') return;
   const parent = getReference(db, collectionId, def.kind, parentId);
   if (parent.parentId) {

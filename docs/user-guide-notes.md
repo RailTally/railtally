@@ -421,14 +421,15 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   that uses it. Fixing its road name, road number or reporting mark (say the road number was
   typed as the product number) now carries the fix to those items: "As delivered" changes when
   it still shows the old value, and "As it is now" changes only when it still shows the old
-  value too and no modification ever changed its road name, number, mark or paint, so an item
+  value too and no modification (one still on the item) ever changed its road name, number, mark or paint, so an item
   you renumbered or relettered keeps all of its own (whole item from 0.9.5). An item typed in with its
   own delivered values (bought used) is left alone. Items in the trash get the fix too. Each
   item's History shows "Corrected from the catalog entry" with the before and after. This is a
   correction, not a modification, so nothing appears under Modifications. Modifications you
   already recorded are never rewritten: removing a renumbering later puts back the number it
-  recorded as "before" (from 0.9.5). RailTally's road name list now includes "Undecorated" for models sold without lettering (from 0.9.5). Applying the community catalog's road number to your copy
-  works the same way.
+  recorded as "before" (from 0.9.5). Applying the community catalog's road number to your copy
+  works the same way. RailTally's road name list also includes "Undecorated" for models sold
+  without lettering (from 0.9.5); if you already made your own "Undecorated", it is adopted.
 - **Since:** 0.2.0 (car type column 0.4.3)
 - **Screenshots:** items list; item form; search results.
 
@@ -572,7 +573,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   type (or the renamed one) and given that length, only where Length was empty. The old names
   still find the new entries (import, search). Sub-types you made yourself, or starter ones you
   edited, are untouched.
-- **Refrigerator and flatcar sub-types (next release):** "Refrigerator car" is now one car type
+- **Refrigerator and flatcar sub-types (0.9.5):** "Refrigerator car" is now one car type
   with sub-types "Ice bunker refrigerator car" and "Mechanical refrigerator car" (they were two
   separate car types). Bulkhead and centerbeam flatcars are now sub-types of Flatcar, beside
   Depressed-center flatcar. Cars keep what they had, since a car stores its sub-type. Where the

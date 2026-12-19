@@ -7,9 +7,9 @@
 //
 //  - delivered: when it still equals the product's old value (a used item typed in with its
 //    own delivered values keeps them);
-//  - current: only when it and delivered both still equal the old value and no modification
-//    ever changed that field, so an item that was renumbered or relettered keeps its own (even
-//    one renumbered back to the old number on purpose). This is a correction of what was copied, not a
+//  - current: only when it and delivered both still equal the old value and no live modification
+//    ever changed its road name, number, mark or paint, so an item that was renumbered or
+//    relettered keeps its own (even one renumbered back to the old number on purpose). This is a correction of what was copied, not a
 //    change to the model, so it is not a modification (rule 8 is about real changes).
 //
 // Trashed items get it too, so a restore doesn't bring the typo back. Each item's history
@@ -34,19 +34,16 @@ const FIELDS = [
     factory: 'factoryRoadNameId',
     delivered: 'deliveredRoadNameId',
     current: 'currentRoadNameId',
-    modField: 'current_road_name_id',
   },
   {
     factory: 'factoryRoadNumber',
     delivered: 'deliveredRoadNumber',
     current: 'currentRoadNumber',
-    modField: 'current_road_number',
   },
   {
     factory: 'factoryReportingMark',
     delivered: 'deliveredReportingMark',
     current: 'currentReportingMark',
-    modField: 'current_reporting_mark',
   },
 ] as const;
 
