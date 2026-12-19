@@ -66,6 +66,8 @@ after="$(find "$BACKUP_DIR" -maxdepth 1 -name 'catalog-*.sqlite' | wc -l)"
 # and the local copy stays as it is.
 case "$REMOTE" in *: | */) photos_src="${REMOTE}photos/" ;; *) photos_src="$REMOTE/photos/" ;; esac
 photos_failed=0
+max_delete="${PHOTOS_MAX_DELETE:-100}"
+case "$max_delete" in '' | *[!0-9]*) fail "PHOTOS_MAX_DELETE must be a whole number, not '$max_delete'" ;; esac
 photos_err="$(mktemp)"
 photos_plan="$(mktemp)"
 mkdir -p "$BACKUP_DIR/photos"
@@ -73,11 +75,11 @@ here="$(find "$BACKUP_DIR/photos" -type f | wc -l)"
 if rsync -a --delete -i --dry-run -e "$ssh_cmd" "$photos_src" "$BACKUP_DIR/photos/" >"$photos_plan" 2>"$photos_err"; then
   gone="$(grep -c '^\*deleting .*[^/]$' "$photos_plan" || true)"
   made="$(grep -c '^>f+++++++++' "$photos_plan" || true)"
-  if [ "$gone" -gt "${PHOTOS_MAX_DELETE:-100}" ] ||
+  if [ "$gone" -gt "$max_delete" ] ||
     { [ "$((here - gone + made))" -le 0 ] && [ "$here" -gt 0 ] && [ "${PHOTOS_ALLOW_EMPTY:-}" != 1 ]; }; then
     echo "catalog-backup: the photos mirror would delete $gone of $here local files (leaving $((here - gone + made))); nothing changed. Check the server's photos folder, then raise PHOTOS_MAX_DELETE or set PHOTOS_ALLOW_EMPTY=1 if it is right" >&2
     photos_failed=1
-  elif rsync -a --delete -e "$ssh_cmd" "$photos_src" "$BACKUP_DIR/photos/" 2>"$photos_err"; then
+  elif rsync -a --delete --max-delete="$max_delete" -e "$ssh_cmd" "$photos_src" "$BACKUP_DIR/photos/" 2>"$photos_err"; then
     log "photos mirrored ($(find "$BACKUP_DIR/photos" -type f | wc -l) files)"
   else
     cat "$photos_err" >&2

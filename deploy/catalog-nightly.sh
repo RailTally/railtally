@@ -87,6 +87,8 @@ log "backups staged ($added new, $(find "$STAGE_DIR" -maxdepth 1 -name 'catalog-
 # restarted without its data volume would otherwise empty both copies. PHOTOS_SRC reads a folder
 # instead of the container (for testing).
 photos_failed=0
+max_delete="${PHOTOS_MAX_DELETE:-100}"
+case "$max_delete" in '' | *[!0-9]*) fail "PHOTOS_MAX_DELETE must be a whole number, not '$max_delete'" ;; esac
 photos_here=""
 if [ -n "${PHOTOS_SRC:-}" ]; then
   if [ -d "$PHOTOS_SRC" ]; then photos_here=yes; else photos_here=no; fi
@@ -110,11 +112,11 @@ else
     echo "catalog-nightly: could not work out what the photos mirror would change; nothing changed" >&2
     photos_failed=1
   elif gone="$(grep -c '^\*deleting .*[^/]$' "$plan" || true)"; made="$(grep -c '^>f+++++++++' "$plan" || true)"
-    [ "$gone" -gt "${PHOTOS_MAX_DELETE:-100}" ] ||
+    [ "$gone" -gt "$max_delete" ] ||
       { [ "$((staged - gone + made))" -le 0 ] && [ "$staged" -gt 0 ] && [ "${PHOTOS_ALLOW_EMPTY:-}" != 1 ]; }; then
     echo "catalog-nightly: the photos mirror would delete $gone of $staged staged files (leaving $((staged - gone + made))); nothing changed. Check the catalog's /data/photos, then raise PHOTOS_MAX_DELETE or set PHOTOS_ALLOW_EMPTY=1 if it is right" >&2
     photos_failed=1
-  elif rsync -a --delete "$work/photos/" "$STAGE_DIR/photos/"; then
+  elif rsync -a --delete --max-delete="$max_delete" "$work/photos/" "$STAGE_DIR/photos/"; then
     chmod -R u=rwX,g=rX,o= "$STAGE_DIR/photos"
     if [ -n "${BACKUP_GROUP:-}" ]; then chgrp -R "$BACKUP_GROUP" "$STAGE_DIR/photos"; fi
     log "photos staged ($(find "$STAGE_DIR/photos" -type f | wc -l) files)"
