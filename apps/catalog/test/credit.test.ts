@@ -164,6 +164,9 @@ describe('the leaderboard', () => {
     // Per scale: Sam's two are N, Alex's added one is HO; the correction was to an N product.
     expect(leaderboard(db, 'scale:ho').rows).toEqual([{ name: 'Alex', added: 1, corrections: 0 }]);
     expect(leaderboard(db, 'scale:n').rows.map((r) => r.name)).toEqual(['Sam', 'Alex']);
+    // A scale nobody has worked in is ignored: the page then shows every scale.
+    expect(leaderboard(db, 'scale:nope')).toMatchObject({ scale: '', rows: [{ name: 'Sam' }, { name: 'Alex' }] });
+    expect(leaderboard(db, 'scale:ho').scale).toBe('scale:ho');
     // A blocked contributor drops into the anonymous line.
     setKeyBlocked(db, sam, true, '', 'maint');
     expect(leaderboard(db).rows.map((r) => r.name)).toEqual(['Alex']);
@@ -223,7 +226,10 @@ describe('catalog migration 10: crediting what is already published', () => {
       INSERT INTO submissions (id, batch_id, group_id, product_id, kind, manufacturer_key, catalog_number_norm, road_number_norm, data, submitter_key_id, status, reviewed_at, published_id, created_at)
         VALUES ('s1','b1','g1',NULL,'create','mfr:atlas','1','','{}','k1','approved',1000,'p1',1),
                ('s2','b2','g2',NULL,'create','mfr:atlas','1','','{}','k2','approved',3000,'p1',1),
-               ('s3','b2','g3','p1','update','mfr:atlas','1','','{}','k2','approved',4000,'p1',1);
+               ('s3','b2','g3','p1','update','mfr:atlas','1','','{}','k2','approved',4000,'p1',1),
+               ('s4','b2','g4','p2','update','mfr:atlas','2','','{}','k2','approved',4000,'p2',1);
+      INSERT INTO products (id, category, manufacturer_key, catalog_number, catalog_number_norm, name, source, licence, status, created_at, updated_at, revision)
+        VALUES ('p2','rolling_stock','mfr:atlas','2','2','y','manufacturer','CC0-1.0','published',1000,90000,3);
     `);
     db.pragma('foreign_keys = ON');
     db.exec(MIGRATIONS[9] as string);
@@ -235,6 +241,11 @@ describe('catalog migration 10: crediting what is already published', () => {
       c: 'k1',
       at: 4000,
       e: 'k2',
+    });
+    // A correction followed by a staff edit: who last changed it can't be told, so it is left empty.
+    expect(db.prepare("SELECT edited_at AS at, edited_by_key_id AS e FROM products WHERE id='p2'").get()).toEqual({
+      at: null,
+      e: null,
     });
   });
 });

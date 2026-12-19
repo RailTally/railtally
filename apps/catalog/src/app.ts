@@ -181,6 +181,7 @@ export function createCatalogApp(opts: AppOptions) {
       c.req.method !== 'GET' ||
       c.req.path.startsWith('/api/v1/submissions') ||
       c.req.path.startsWith('/api/v1/submitter-keys') ||
+      c.req.path.startsWith('/api/v1/display-names') ||
       c.req.header('authorization') !== undefined;
     c.header('Cache-Control', keyed ? 'no-store' : 'public, max-age=300');
     // Product answers depend on the categories the install says it knows (forClient), so a
@@ -600,7 +601,7 @@ export function createCatalogApp(opts: AppOptions) {
     const scale = (c.req.query('scale') ?? '').slice(0, 60);
     const board = leaderboard(opts.db(), scale || undefined);
     c.header('Cache-Control', 'public, max-age=60');
-    return c.html(contributorsPage(board, board.scales.includes(scale) ? scale : '', names, opts.publicUrl));
+    return c.html(contributorsPage(board, board.scale, names, opts.publicUrl));
   });
 
   app.get('/favicon.svg', (c) => {

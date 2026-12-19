@@ -4,7 +4,7 @@
 // picks that and ticks that they understand; the default is anonymous.
 
 import { Alert, Anchor, Checkbox, Radio, Stack, Text, TextInput } from '@mantine/core';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api } from '../lib/api.ts';
 
@@ -70,9 +70,9 @@ export function NameProblemText({ problem }: { problem: NameProblem }) {
 }
 
 /** Whether a name could be shown publicly, asked of the catalog (through the install's server). */
-export async function checkNameOnline(path: string, name: string): Promise<NameProblem | null> {
+export async function checkNameOnline(path: string, name: string): Promise<NameProblem | null | 'unknown'> {
   const base = /^\/api\/collections\/[^/]+/.exec(path)?.[0];
-  if (!base || !name.trim()) return null;
+  if (!base || !name.trim()) return 'unknown';
   try {
     const answer = await api<{ available: boolean; code?: NameProblem }>(
       `${base}/catalog/name-check?${new URLSearchParams({ name })}`,
@@ -80,18 +80,28 @@ export async function checkNameOnline(path: string, name: string): Promise<NameP
     return answer.available ? null : (answer.code ?? 'taken');
   } catch {
     // Can't ask now: the catalog checks again when sending.
-    return null;
+    return 'unknown';
   }
 }
 
 export function CatalogNameFields({ ctrl, path }: { ctrl: FirstSendName; path: string }) {
   const { t } = useTranslation('items');
   const [checked, setChecked] = useState(false);
+  // The latest name asked about: an older answer arriving late is dropped.
+  const asked = useRef('');
   const check = async () => {
     if (!ctrl.credit) return;
-    const problem = await checkNameOnline(path, ctrl.displayName);
-    ctrl.setProblem(problem);
-    setChecked(problem === null && ctrl.displayName.trim() !== '');
+    const name = ctrl.displayName;
+    asked.current = name;
+    const answer = await checkNameOnline(path, name);
+    if (asked.current !== name) return;
+    if (answer === 'unknown') {
+      // Couldn't ask: say nothing ("free" would be a guess); sending asks again.
+      setChecked(false);
+      return;
+    }
+    ctrl.setProblem(answer);
+    setChecked(answer === null);
   };
   return (
     <Stack gap="xs">
@@ -99,6 +109,7 @@ export function CatalogNameFields({ ctrl, path }: { ctrl: FirstSendName; path: s
         label={t('catalogName.creditLabel')}
         value={ctrl.credit ? 'public' : 'private'}
         onChange={(v) => {
+          asked.current = '';
           ctrl.setCredit(v === 'public');
           ctrl.setProblem(null);
           setChecked(false);
@@ -116,6 +127,7 @@ export function CatalogNameFields({ ctrl, path }: { ctrl: FirstSendName; path: s
         required
         value={ctrl.displayName}
         onChange={(e) => {
+          asked.current = '';
           ctrl.setDisplayName(e.currentTarget.value);
           setChecked(false);
         }}

@@ -47,7 +47,14 @@ export class KeyRefusedError extends CatalogError {
  * answers none of the three.
  */
 export type KeyStatus =
-  | { state: 'ok' | 'blocked'; reference: string | null; credit?: boolean; decided?: boolean; hidden?: boolean }
+  | {
+      state: 'ok' | 'blocked';
+      reference: string | null;
+      displayName?: string;
+      credit?: boolean;
+      decided?: boolean;
+      hidden?: boolean;
+    }
   | { state: 'unknown'; reference: null };
 
 /** Why the catalog won't use a display name (docs/community-catalog.md §6.8). */
@@ -77,8 +84,11 @@ const nameRefusal = (body: unknown) => {
   return NAME_PROBLEMS.includes(code as NameProblem) ? new NameRefusedError(code as NameProblem) : statusError(400);
 };
 const creditIn = (body: unknown) => {
-  const b = (body ?? {}) as { credit?: unknown; decided?: unknown; hidden?: unknown };
+  const b = (body ?? {}) as { displayName?: unknown; credit?: unknown; decided?: unknown; hidden?: unknown };
   return {
+    ...(typeof b.displayName === 'string' && b.displayName.length > 0 && b.displayName.length <= 60
+      ? { displayName: b.displayName }
+      : {}),
     ...(typeof b.credit === 'boolean' ? { credit: b.credit } : {}),
     ...(typeof b.decided === 'boolean' ? { decided: b.decided } : {}),
     ...(typeof b.hidden === 'boolean' ? { hidden: b.hidden } : {}),

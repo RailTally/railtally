@@ -412,7 +412,12 @@ export function allowed(method: string, path: string, collectionId: string): boo
   if (denied.some((p) => path === p || path.startsWith(`${p}/`))) return false;
   // The community catalog is a real public service: a visitor's search never reaches it, even
   // where lookups are on (reads are otherwise free, so this comes first).
-  if (/^\/api\/collections\/[^/]+\/(catalog\/search|catalog\/barcode-guess|series-catalog)$/.test(path)) return false;
+  if (
+    /^\/api\/collections\/[^/]+\/(catalog\/search|catalog\/barcode-guess|catalog\/name-check|series-catalog)$/.test(
+      path,
+    )
+  )
+    return false;
   if (method === 'GET' || method === 'HEAD') return true;
   if (path === '/api/auth/logout' || path === '/api/me/preferences') return true;
   // First-run setup checks its own token; an operator who tried the demo first may still have a

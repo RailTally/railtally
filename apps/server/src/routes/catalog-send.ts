@@ -97,15 +97,22 @@ export function catalogSendRoutes(
 ) {
   const routes = new Hono<CollectionEnv>();
   // One key per install: two first sends at once share one request for it, so neither's
-  // submissions end up under a key that was then replaced (Codex review of ed9de69).
-  let keyRequest: Promise<{ key: string; displayName: string }> | null = null;
-  const firstKey = (db: Db, name: string, credit: { credit: boolean; agreePublic: boolean }) => {
+  // submissions end up under a key that was then replaced (Codex review of ed9de69). The key is
+  // made with the first request's choices; submitterFor then brings it in line with the choices
+  // of any other request that carries them.
+  let keyRequest: Promise<{ key: string; displayName: string; madeWith: string }> | null = null;
+  const choiceId = (name: string, credit: boolean) => `${credit ? 'public' : 'private'}:${name}`;
+  const firstKey = (db: Db, name: string, credit: boolean) => {
     keyRequest ??= (async () => {
       try {
         const saved = getInstallSetting(db, 'catalog.submitter');
-        if (saved) return saved;
-        const key = await getClient().newKey(name, credit);
-        return setInstallSetting(db, 'catalog.submitter', { key, displayName: name }) ?? { key, displayName: name };
+        if (saved) return { ...saved, madeWith: '' };
+        const key = await getClient().newKey(name, { credit, agreePublic: credit });
+        const made = setInstallSetting(db, 'catalog.submitter', { key, displayName: name }) ?? {
+          key,
+          displayName: name,
+        };
+        return { ...made, madeWith: choiceId(name, credit) };
       } finally {
         keyRequest = null;
       }
@@ -117,6 +124,9 @@ export function catalogSendRoutes(
    * (docs/community-catalog.md §6.2, §6.8). A request that doesn't say whether to credit the name
    * is anonymous: a name is never published unless the person said so and ticked that they
    * understand it. The catalog may refuse the name (taken, reserved…): the answer says why.
+   * A request that carries the choices while the key already exists (a first send that failed
+   * and was tried again, or two at once) applies them to the key, so what the person chose last
+   * is what the catalog shows (Codex and Antigravity reviews of c4f98be).
    */
   const submitterFor = async (
     c: Context<CollectionEnv>,
@@ -124,13 +134,17 @@ export function catalogSendRoutes(
     input: SendInput,
   ): Promise<{ key: string; displayName: string } | Response> => {
     const saved = getInstallSetting(db, 'catalog.submitter');
-    if (saved) return saved;
+    const carriesChoices = typeof input.displayName === 'string' || typeof input.credit === 'boolean';
+    if (saved && !carriesChoices) return saved;
     const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
     const credit = input.credit === true;
     if (!name || name.length > 60 || input.agreeCc0 !== true || (credit && input.agreePublic !== true))
       return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
     try {
-      return await firstKey(db, name, { credit, agreePublic: credit });
+      const have = await firstKey(db, name, credit);
+      if (have.madeWith === choiceId(name, credit)) return have;
+      const done = await getClient().changeCredit(have.key, { displayName: name, credit, agreePublic: credit });
+      return setInstallSetting(db, 'catalog.submitter', { key: have.key, displayName: done.displayName }) ?? have;
     } catch (err) {
       if (err instanceof NameRefusedError)
         return c.json({ error: 'name_refused', code: err.code, ...say('server.catalogSend.nameRefused') }, 400);
@@ -237,7 +251,8 @@ export function catalogSendRoutes(
   // Whether a display name could be shown publicly (§6.8), asked while the person types it. Only
   // the typed name goes to the catalog (anonymous, no key unless the install already has one).
   routes.get('/api/collections/:collectionId/catalog/name-check', write, async (c) => {
-    if (!lookupOn(c)) return lookupOff(c);
+    // Only a name for sending matters, so the same switch (and the demo's block) as sending.
+    if (!submitOn(c)) return c.json({ error: 'catalog_off', ...say('server.catalogSend.turnedOff') }, 409);
     const name = (c.req.query('name') ?? '').slice(0, 200);
     try {
       return c.json(await getClient().checkName(name, getInstallSetting(c.get('db'), 'catalog.submitter')?.key));
@@ -731,7 +746,13 @@ export function catalogKeyRoutes(getDb: () => Db | null, getClient: () => Catalo
   routes.get('/api/admin/catalog-key', admin, async (c) => {
     const submitter = getInstallSetting(getDb() as Db, 'catalog.submitter');
     if (!submitter) return c.json({ displayName: null, state: 'none', reference: null });
-    return c.json({ displayName: submitter.displayName, ...(await ask(submitter.key)) });
+    const answer = await ask(submitter.key);
+    // The catalog is the authority on the name (a rename whose answer was lost, a restored
+    // backup, its own tidying of spaces): keep this copy in step.
+    const shown = 'displayName' in answer && answer.displayName ? answer.displayName : submitter.displayName;
+    if (shown !== submitter.displayName)
+      setInstallSetting(getDb() as Db, 'catalog.submitter', { key: submitter.key, displayName: shown });
+    return c.json({ ...answer, displayName: shown });
   });
   // How the install is credited: rename, or choose whether the name is shown (§6.8). The catalog
   // decides (taken, reserved…); the install keeps its copy of the name in step.

@@ -19,12 +19,29 @@ export interface Leaderboard {
   anonymous: { people: number; added: number; corrections: number } | null;
   /** Scales some contributor has added products in, for the filter links. */
   scales: string[];
+  /** The scale the rows are for ('' for all). */
+  scale: string;
 }
 
 /** SQL for "this key is shown by name". */
 const SHOWN = 'k.credit_public_at IS NOT NULL AND k.blocked_at IS NULL AND k.name_hidden_at IS NULL';
 
-export function leaderboard(db: CatalogDb, scaleKey?: string): Leaderboard {
+export function leaderboard(db: CatalogDb, requestedScale?: string): Leaderboard {
+  // Scales where someone added a product or had a correction approved. A scale not among them
+  // is ignored (the page then shows every scale, as its link row says).
+  const scales = (
+    db
+      .prepare(
+        `SELECT p.scale_key AS key FROM products p
+          WHERE p.status = 'published' AND p.created_by_key_id IS NOT NULL AND p.scale_key IS NOT NULL
+         UNION
+         SELECT p.scale_key FROM submissions s JOIN products p ON p.id = s.published_id
+          WHERE s.status = 'approved' AND s.kind = 'update' AND p.status = 'published' AND p.scale_key IS NOT NULL
+          ORDER BY 1`,
+      )
+      .all() as { key: string }[]
+  ).map((r) => r.key);
+  const scaleKey = requestedScale && scales.includes(requestedScale) ? requestedScale : undefined;
   const scale = scaleKey ? 'AND p.scale_key = ?' : '';
   const args = scaleKey ? [scaleKey] : [];
   type Count = { id: string; name: string; shown: number; n: number };
@@ -67,16 +84,7 @@ export function leaderboard(db: CatalogDb, scaleKey?: string): Leaderboard {
     }
   }
   rows.sort((a, b) => b.added - a.added || b.corrections - a.corrections || a.name.localeCompare(b.name));
-  const scales = (
-    db
-      .prepare(
-        `SELECT DISTINCT p.scale_key AS key FROM products p
-          WHERE p.status = 'published' AND p.created_by_key_id IS NOT NULL AND p.scale_key IS NOT NULL
-          ORDER BY p.scale_key`,
-      )
-      .all() as { key: string }[]
-  ).map((r) => r.key);
-  return { rows, anonymous: anon.people ? anon : null, scales };
+  return { rows, anonymous: anon.people ? anon : null, scales, scale: scaleKey ?? '' };
 }
 
 /** Who a product line credits: a named person, an unnamed contributor, or the catalog's staff. */

@@ -684,4 +684,63 @@ describe('crediting the name (docs/community-catalog.md §6.8)', () => {
     expect(await body(refused)).toMatchObject({ error: 'name_refused', code: 'reserved' });
     expect((await adminPost(w, '/api/admin/catalog-key/credit', {})).status).toBe(400);
   });
+
+  it('a first send that failed and is tried again anonymously makes the key anonymous (Codex review of c4f98be)', async () => {
+    const w = await world();
+    w.answerSubmit(new CatalogError('server.catalog.unreachable'));
+    const first = { sendId: 'send-00000301', displayName: 'Ada', agreeCc0: true, credit: true, agreePublic: true };
+    expect((await w.send('POST', `${w.path}/send`, first)).status).toBe(502);
+    w.answerSubmit({ ok: true, items: [{ ref: 'p1', id: 'sub-1' }] });
+    const retry = { sendId: 'send-00000302', displayName: 'Ada', agreeCc0: true, credit: false };
+    expect((await w.send('POST', `${w.path}/send`, retry)).status).toBe(200);
+    expect(w.calls.filter((c) => c.op === 'changeCredit')).toEqual([
+      { op: 'changeCredit', args: [KEY, { displayName: 'Ada', credit: false, agreePublic: false }] },
+    ]);
+  });
+
+  it('two first sends at once with different choices each get their own choice applied', async () => {
+    const w = await world();
+    const second = createProduct(w.db, w.ctx, {
+      category: 'rolling_stock',
+      name: 'Box car',
+      manufacturerId: w.product.manufacturerId,
+      catalogNumber: '50005998',
+    }).product;
+    // biome-ignore lint/suspicious/noConfusingVoidType: replaced by a Promise resolver, which returns void
+    let open = () => undefined as void;
+    w.holdKey(
+      new Promise<void>((r) => {
+        open = r;
+      }),
+    );
+    const a = w.send('POST', `${w.path}/send`, {
+      sendId: 'send-00000303',
+      displayName: 'Ada',
+      agreeCc0: true,
+      credit: true,
+      agreePublic: true,
+    });
+    const b = w.send('POST', `/products/${second.id}/catalog/send`, {
+      sendId: 'send-00000304',
+      displayName: 'Ada',
+      agreeCc0: true,
+      credit: false,
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    open();
+    expect((await a).status).toBe(200);
+    expect((await b).status).toBe(200);
+    expect(w.calls.filter((c) => c.op === 'newKey')).toHaveLength(1);
+    // Whichever asked second changed the key to its own choice.
+    expect(w.calls.filter((c) => c.op === 'changeCredit')).toHaveLength(1);
+  });
+
+  it('takes the catalog’s copy of the name when Settings looks (a rename whose answer was lost)', async () => {
+    const w = await world();
+    await w.send('POST', `${w.path}/send`, { sendId: 'send-00000305', displayName: 'Ada', agreeCc0: true });
+    w.answerKey({ state: 'ok', reference: 'RTK-0000ABCD', displayName: 'Ada L', credit: true });
+    const res = await w.app.request('/api/admin/catalog-key', { headers: { cookie: w.cookie } });
+    expect(await body(res)).toMatchObject({ displayName: 'Ada L', state: 'ok' });
+    expect((await body(w.send('GET', w.path))).submitterName).toBe('Ada L');
+  });
 });
