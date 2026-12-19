@@ -4,7 +4,9 @@ import {
   addPayment,
   createItem,
   createOrder,
+  createPack,
   createReference,
+  getOrder,
   itemCost,
   recordSale,
   roundToTotal,
@@ -35,7 +37,7 @@ describe('spending report: foreign-currency orders add up (Codex adversarial rev
     const c = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
     const d = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
     const e = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
-    createOrder(db, ctx, {
+    const foreign = createOrder(db, ctx, {
       orderedOn: '2027-06-01',
       currency: 'CAD',
       fxRateToBase: 1.5,
@@ -45,9 +47,37 @@ describe('spending report: foreign-currency orders add up (Codex adversarial rev
     // Each item's own cost agrees with the report to the cent: the order's lines are converted once.
     const e2 = [c, d, e].map((i) => itemCost(db, collectionId, i.id).totalMinor);
     expect(e2.reduce((a, b) => (a ?? 0) + (b ?? 0), 0)).toBe(148);
+    // The order page's line costs are the same figures.
+    const lineCosts = getOrder(db, collectionId, foreign.id).lines.map((l) => l.costBaseMinor);
+    expect(lineCosts.reduce((a, b) => (a ?? 0) + (b ?? 0), 0)).toBe(148);
     const report = spendingReport(db, collectionId);
     expect(report.years.find((x) => x.year === 2026)).toMatchObject({ itemsMinor: 1 });
     expect(report.years.find((x) => x.year === 2027)).toMatchObject({ itemsMinor: 148 });
+  });
+});
+
+describe('item costs on a foreign pack order', () => {
+  it("a pack's children add up to the pack line's converted cost", () => {
+    const { db, ctx, collectionId } = setup();
+    const { pack, children } = createPack(db, ctx, {
+      category: 'rolling_stock',
+      name: 'Pair',
+      status: 'owned',
+      children: [
+        { category: 'rolling_stock', name: 'A' },
+        { category: 'rolling_stock', name: 'B' },
+      ],
+    });
+    createOrder(db, ctx, {
+      orderedOn: '2027-06-01',
+      currency: 'CAD',
+      fxRateToBase: 1.5,
+      status: 'complete',
+      lines: [{ kind: 'item', itemId: pack.id, unitPriceMinor: 66 }],
+    });
+    // 66 × 1.5 = 99 for the pack line; two children converting 33 each would give 50 + 50 = 100.
+    const total = children.reduce((a, c) => a + (itemCost(db, collectionId, c.id).totalMinor ?? 0), 0);
+    expect(total).toBe(spendingReport(db, collectionId).allTime.itemsMinor);
   });
 });
 

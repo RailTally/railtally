@@ -12,6 +12,7 @@ import {
   deleteItem,
   duplicateRoadNumbers,
   getItem,
+  getOrder,
   itemCounts,
   recommendedWeightOz,
   setItemPrice,
@@ -186,6 +187,33 @@ describe('dashboard', () => {
     // The $400 order has $40 paid. The deposit is shared over the lines by cost: the loco still
     // owes 30000 − 3000. The car's unpaid 9000 is the collection's (counted at cost in its value).
     expect(dashboard(db, collectionId).preorders).toMatchObject({ count: 1, owedMinor: 27000 });
+  });
+
+  it("never reports more owed than the order's own balance, or owed on a trashed preorder", () => {
+    const { db, ctx, collectionId } = setup();
+    const here = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    const waiting = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-10-01',
+      currency: 'USD',
+      status: 'open',
+      totalMinor: 40000,
+      lines: [
+        { kind: 'item', itemId: here.id, unitPriceMinor: 10000 },
+        { kind: 'item', itemId: waiting.id, unitPriceMinor: 30000 },
+      ],
+    });
+    const carLine = getOrder(db, collectionId, order.id).lines.find((l) => l.itemId === here.id);
+    // A $150 payment tied to the received car: only $100 of it can pay for the car.
+    addPayment(db, ctx, order.id, {
+      kind: 'deposit',
+      amountMinor: 15000,
+      currency: 'USD',
+      paidOn: '2026-10-02',
+      orderLineId: carLine?.id,
+    });
+    changeItemStatus(db, ctx, here.id, { to: 'owned', version: getItem(db, collectionId, here.id).version });
+    expect(dashboard(db, collectionId).preorders.owedMinor).toBe(25000);
   });
 
   it('converts what is owed on foreign preorders, never adding yen to dollars (L2 review B2)', () => {

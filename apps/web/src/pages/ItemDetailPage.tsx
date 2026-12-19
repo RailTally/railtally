@@ -819,7 +819,7 @@ export function ItemDetailPage() {
           undo={history.data?.undo ?? null}
           collectionId={collectionId}
           item={i}
-          canEdit={role !== 'viewer'}
+          canEdit={role !== 'viewer' && !i.deletedAt}
           onDone={refresh}
         />
       </Card>

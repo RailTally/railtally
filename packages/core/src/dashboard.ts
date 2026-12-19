@@ -141,7 +141,12 @@ export function dashboard(
     // Only what the still-preordered lines owe (their share of the order's balance, orders/service.ts
     // lineBalances): an item already received on the same order is counted in the collection's value,
     // so what is unpaid on it isn't counted again here (2026-12-19).
-    const due = o.lines.reduce((sum, l) => (l.itemStatus === 'preordered' ? sum + l.balanceDueMinor : sum), 0);
+    // Never more than the order itself owes (a payment tied to a received line can't be passed on to
+    // the others), and not for an item in the trash.
+    const due = Math.min(
+      Math.max(0, o.balanceDueMinor),
+      o.lines.reduce((sum, l) => (l.itemStatus === 'preordered' && !l.itemInTrash ? sum + l.balanceDueMinor : sum), 0),
+    );
     if (due === 0) continue;
     if (o.currency === report.currency) {
       owedMinor += due;

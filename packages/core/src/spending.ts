@@ -20,7 +20,7 @@
 
 import type { Db } from '@railtally/db';
 import { items, modifications, orderLines, orders, payments, products, referenceValues } from '@railtally/db/schema';
-import { and, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { messageText } from './messages.ts';
 import { convertMinor, convertOrderParts, findRate } from './orders/cost.ts';
 import { lineRefunds } from './orders/refunds.ts';
@@ -192,7 +192,12 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
   const linesByOrder = new Map<string, (typeof orderLines.$inferSelect)[]>();
   const paysByOrder = new Map<string, (typeof payments.$inferSelect)[]>();
   if (orderIds.length > 0) {
-    for (const l of db.select().from(orderLines).where(inArray(orderLines.orderId, orderIds)).all()) {
+    for (const l of db
+      .select()
+      .from(orderLines)
+      .where(inArray(orderLines.orderId, orderIds))
+      .orderBy(asc(orderLines.lineNo), asc(orderLines.id))
+      .all()) {
       const list = linesByOrder.get(l.orderId) ?? [];
       list.push(l);
       linesByOrder.set(l.orderId, list);

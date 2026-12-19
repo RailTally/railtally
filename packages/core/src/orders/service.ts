@@ -55,7 +55,7 @@ import { reindexItems } from '../search.ts';
 import { dropOrderLineTrack, recordTrackMovement, syncOrderTrack } from '../track/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
 import { billItems, MADE_UP_BALANCE } from './billing.ts';
-import { convertMinor, itemCost, lotCostOfPieces, minorDigits, packCostAtSale } from './cost.ts';
+import { convertMinor, convertOrderParts, itemCost, lotCostOfPieces, minorDigits, packCostAtSale } from './cost.ts';
 import { lineRefunds, orderRefunds } from './refunds.ts';
 
 export type OrderRow = typeof orders.$inferSelect;
@@ -520,6 +520,13 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
       const proceeds =
         order.direction === 'sale' ? lineProceeds(lines, (c.netProceeds ?? 0) + c.refunds.costRefundMinor) : null;
       const owed = lineBalances(order, c.balanceDue, costs, pays);
+      // A purchase in another currency with its own rate is converted once and shared over its
+      // lines, as Spending and item costs do, so the page agrees with them to the cent.
+      const netCosts = lines.map((l, i) => (costs[i]?.costMinor ?? 0) - (refunds.get(l.id) ?? 0));
+      const baseCosts =
+        order.direction === 'purchase' && order.currency !== base && order.fxRateToBase !== null
+          ? convertOrderParts(db, base, order, netCosts)
+          : null;
       const itemIds = lines.map((l) => l.itemId).filter((x): x is string => !!x);
       const itemOf = new Map(
         itemIds.length === 0
@@ -573,7 +580,7 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
         return {
           ...l,
           costMinor: cost,
-          costBaseMinor: toBase(cost - (refunds.get(l.id) ?? 0)),
+          costBaseMinor: baseCosts ? (baseCosts[i] ?? null) : toBase(cost - (refunds.get(l.id) ?? 0)),
           proceedsMinor: share,
           gainMinor: gain,
           balanceDueMinor: owed.get(l.id) ?? 0,

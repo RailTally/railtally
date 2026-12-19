@@ -267,7 +267,12 @@ function ownLineBase(
 ): number | null {
   if (order.currency === base || line.itemId !== itemId) return null;
   const pays = db.select().from(payments).where(eq(payments.orderId, order.id)).all();
-  const lines = db.select().from(orderLines).where(eq(orderLines.orderId, order.id)).all();
+  const lines = db
+    .select()
+    .from(orderLines)
+    .where(eq(orderLines.orderId, order.id))
+    .orderBy(asc(orderLines.lineNo), asc(orderLines.id))
+    .all();
   const costs = lines.map((l) => ({ id: l.id, costMinor: lineCost(l) }));
   const refunds = lineRefunds(order, costs, pays);
   const shares = convertOrderParts(
@@ -341,6 +346,8 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
   }
   let found = item.trackingMode === 'lot' ? undefined : purchaseLine(db, collectionId, itemId);
   let amount: number | null = found ? netLineCost(db, found.order, found.line) : null;
+  // A pack child on a foreign order: its share of the pack line's already-converted cost.
+  let childBase: number | null = null;
   if (!found && item.partOfItemId) {
     found = purchaseLine(db, collectionId, item.partOfItemId);
     if (found) {
@@ -348,6 +355,11 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
         (s) => s.itemId === itemId,
       );
       amount = share?.amountMinor ?? 0;
+      const packBase = ownLineBase(db, base, found.order, found.line, item.partOfItemId);
+      if (packBase !== null)
+        childBase =
+          packCostShares(db, collectionId, item.partOfItemId, packBase).find((s) => s.itemId === itemId)?.amountMinor ??
+          0;
     }
   }
   const packShare = !found && item.partOfItemId ? packPricePaid(db, collectionId, item.partOfItemId, itemId) : null;
@@ -358,6 +370,7 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
       amountMinor: amount,
       currency: found.order.currency,
       baseMinor:
+        childBase ??
         ownLineBase(db, base, found.order, found.line, itemId) ??
         toBase(amount, found.order.currency, found.order.orderedOn, found.order.fxRateToBase),
     });
