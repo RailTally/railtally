@@ -517,6 +517,14 @@ async function main() {
     await page.getByRole('tab', { name: 'Underweight cars' }).click();
     await shoot(page, 'reports');
 
+    // Spending (0.9.6): the table, then the list behind a row.
+    await page.getByRole('tab', { name: 'Spending' }).click();
+    await page.getByRole('link', { name: /All time/ }).waitFor();
+    await shoot(page, 'spending');
+    await page.getByRole('link', { name: /All time/ }).click();
+    await page.getByRole('heading', { name: /^Spending:/ }).waitFor();
+    await shoot(page, 'spending-list');
+
     // Series checklists: Micro-Trains' state cars, partly collected (the demo has no series).
     {
       type Ref = { id: string; name: string };
