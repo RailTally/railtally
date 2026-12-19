@@ -243,7 +243,12 @@ export function convertOrderParts(
 function netLineCost(db: Db, order: typeof orders.$inferSelect, line: typeof orderLines.$inferSelect): number {
   const pays = db.select().from(payments).where(eq(payments.orderId, order.id)).all();
   if (!pays.some((p) => p.kind === 'refund')) return lineCost(line);
-  const lines = db.select().from(orderLines).where(eq(orderLines.orderId, order.id)).all();
+  const lines = db
+    .select()
+    .from(orderLines)
+    .where(eq(orderLines.orderId, order.id))
+    .orderBy(asc(orderLines.lineNo), asc(orderLines.id))
+    .all();
   const refunds = lineRefunds(
     order,
     lines.map((l) => ({ id: l.id, costMinor: lineCost(l) })),

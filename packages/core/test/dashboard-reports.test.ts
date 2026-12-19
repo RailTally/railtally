@@ -216,6 +216,25 @@ describe('dashboard', () => {
     expect(dashboard(db, collectionId).preorders.owedMinor).toBe(25000);
   });
 
+  it('leaves out what a preorder in the trash would owe', () => {
+    const { db, ctx, collectionId } = setup();
+    const keep = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const gone = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    createOrder(db, ctx, {
+      orderedOn: '2026-10-01',
+      currency: 'USD',
+      status: 'open',
+      totalMinor: 20000,
+      lines: [
+        { kind: 'item', itemId: keep.id, unitPriceMinor: 10000 },
+        { kind: 'item', itemId: gone.id, unitPriceMinor: 10000 },
+      ],
+    });
+    expect(dashboard(db, collectionId).preorders.owedMinor).toBe(20000);
+    deleteItem(db, ctx, gone.id);
+    expect(dashboard(db, collectionId).preorders.owedMinor).toBe(10000);
+  });
+
   it('converts what is owed on foreign preorders, never adding yen to dollars (L2 review B2)', () => {
     const { db, ctx, collectionId } = world();
     const preorder = (name: string, currency: string, totalMinor: number, fxRateToBase?: number) => {
