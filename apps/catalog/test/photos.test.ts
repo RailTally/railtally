@@ -148,8 +148,9 @@ describe('uploads that overlap', () => {
     const s = setup();
     const pic = await jpeg(300, 200);
     const [a, b] = await Promise.all([send(s, pic, 'twin'), send(s, pic, 'twin')]);
-    expect(a).toMatchObject({ ok: true });
-    expect(b).toMatchObject({ ok: true, replayed: true });
+    // Whichever finishes decoding first is the send; the other is told the same answer.
+    expect([a, b].map((r) => r.ok && r.replayed).sort()).toEqual([false, true]);
+    expect(a.ok && b.ok && a.id === b.id).toBe(true);
     expect(s.db.prepare('SELECT count(*) AS n FROM product_photos').get()).toEqual({ n: 1 });
     const files = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [e.name]));
