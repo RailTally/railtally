@@ -72,9 +72,22 @@ Sending needs a browser sign-in: API tokens and Claude can't send, because sendi
 
 If sending fails or takes too long, press **Send** again in the same window without changing anything: it can't arrive twice. Closing the window and starting over makes a separate send.
 
-![The Send to the community catalog window: what goes, what's never sent, the as-sold note, where the facts come from, the name the reviewer sees and the CC0 tick](/screenshots/catalog-send-dialog.webp){.shot}
+![The Send to the community catalog window: what goes, what's never sent, the as-sold note, where the facts come from, how to be listed, the display name and the CC0 tick](/screenshots/catalog-send-dialog.webp){.shot}
 
-The first time anyone on your install sends something, the window also asks for **Name the reviewer sees** and a tick to give the facts away under CC0 (public domain). The name is asked only once and is never published with the product.
+The first time anyone on your install sends something, the window also asks how the catalog should list you, for a **Display name**, and for a tick to give the facts away under CC0 (public domain). It is asked only once per install.
+
+#### Being credited by name
+
+The catalog can credit the people who add and correct products. You choose:
+
+- **Keep me anonymous** (the default). Only the person reviewing your sends sees your name. The catalog's public pages say "an anonymous contributor".
+- **Credit me by name.** Your display name is shown **publicly** on the catalog: next to the products you add or correct, with the dates, and on its **Contributors** page, which lists everyone credited with how many products they added and corrected (and, by scale, how many in each). Because it's public, RailTally asks you to tick **I understand my display name will be shown publicly** before it lets you send. Pages someone has already saved or archived can't be taken back, so pick a name you're happy to see there.
+
+A credited name has to be unique. Capitals, accents, spaces and punctuation don't count, so "Sam R" and "sam r." are the same name, and RailTally tells you when a name is taken. Names can't contain a web or email address, or look like the catalog team's (admin, support, RailTally…). If a name is offensive or pretends to be someone else, the catalog's maintainer can hide it; that person then shows as anonymous.
+
+To rename yourself, or to switch between anonymous and credited later, open **Settings → Admin → Community catalog key** and press **Change name or credit**. If your install sent products before credit existed, that page shows **Show your name on the catalog?** once. Until you answer, your name stays private.
+
+Names appear only on the catalog's web pages, never in the files the catalog publishes for download.
 
 If the catalog already has the product, press **Link to the catalog's copy** instead. Facts the catalog has differently are listed one by one, with **Use the catalog's** and **Keep mine**. Nothing changes until you choose. Linking works with lookups on, even when sending isn't.
 

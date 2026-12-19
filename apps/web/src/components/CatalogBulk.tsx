@@ -23,6 +23,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, type CoreMessage, coreMessageText, inCollection } from '../lib/api.ts';
 import { useReferenceList, useRefreshInstallSettings } from '../lib/queries.ts';
+import { CatalogNameFields, useFirstSendName } from './CatalogName.tsx';
 
 export interface CatalogRow {
   productId: string;
@@ -307,8 +308,7 @@ function SendSelected({
   const [sendId] = useState(newSendId);
   const refreshInstall = useRefreshInstallSettings();
   const [sourceNote, setSourceNote] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [agree, setAgree] = useState(false);
+  const name = useFirstSendName();
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
 
@@ -323,7 +323,7 @@ function SendSelected({
             sendId,
             productIds: rows.map((r) => r.productId),
             sourceNote: sourceNote.trim() || null,
-            ...(firstSend ? { displayName: displayName.trim(), agreeCc0: agree } : {}),
+            ...(firstSend ? name.payload : {}),
           },
         }),
       );
@@ -343,6 +343,7 @@ function SendSelected({
             .filter(Boolean),
         );
       }
+      if (name.noteRefusal(err)) return;
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('catalogBulk.failed') });
     } finally {
       setBusy(false);
@@ -365,23 +366,7 @@ function SendSelected({
           value={sourceNote}
           onChange={(e) => setSourceNote(e.currentTarget.value)}
         />
-        {firstSend && (
-          <>
-            <TextInput
-              label={t('catalogBulk.displayName')}
-              description={t('catalogBulk.displayNameHint')}
-              maxLength={60}
-              required
-              value={displayName}
-              onChange={(e) => setDisplayName(e.currentTarget.value)}
-            />
-            <Checkbox
-              label={t('catalogBulk.agreeCc0')}
-              checked={agree}
-              onChange={(e) => setAgree(e.currentTarget.checked)}
-            />
-          </>
-        )}
+        {firstSend && <CatalogNameFields ctrl={name} path={path} />}
         {problems.length > 0 && (
           <Alert color="red" title={t('catalogBulk.refused')}>
             {problems.map((p) => (
@@ -395,7 +380,7 @@ function SendSelected({
           <Button variant="default" onClick={onClose}>
             {t('catalogBulk.cancel')}
           </Button>
-          <Button onClick={send} loading={busy} disabled={firstSend && (!displayName.trim() || !agree)}>
+          <Button onClick={send} loading={busy} disabled={firstSend && !name.ready}>
             {t('catalogBulk.send')}
           </Button>
         </Group>

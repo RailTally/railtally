@@ -49,6 +49,8 @@ function fakeCatalog() {
       return productStatus.filter((a) => ids.includes((a as { id: string }).id));
     },
     keyStatus: never,
+    checkName: never,
+    changeCredit: never,
     async submitSeries(key, input) {
       calls.push({ op: 'submitSeries', args: [key, input] });
       return seriesAnswer;

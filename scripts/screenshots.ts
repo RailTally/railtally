@@ -307,7 +307,9 @@ async function main() {
     // rest (the send window's What goes list) is this install's own.
     await api('/admin/settings', { method: 'PUT', body: { catalogSubmit: true } });
     await page.route('**/api/admin/catalog-key', (route) =>
-      route.fulfill({ json: { displayName: 'Sample Club', state: 'ok', reference: 'RTK-0a1b2c3d' } }),
+      route.fulfill({
+        json: { displayName: 'Sample Club', state: 'ok', reference: 'RTK-0a1b2c3d', credit: true, decided: true },
+      }),
     );
     let cardState: Record<string, unknown> = {};
     const cardFix = async (route: Route) => {
@@ -333,7 +335,15 @@ async function main() {
       await page.getByRole('button', { name: 'Send to the community catalog' }).click();
       await page.getByText('What goes', { exact: true }).waitFor();
       await page.getByLabel('Where these facts come from (optional)').fill('From the box');
-      await page.getByLabel('Name the reviewer sees').fill('Sample Club');
+      // The name check would ask the real catalog: answered here.
+      await page.route('**/catalog/name-check**', (route) =>
+        route.fulfill({ json: { available: true, name: 'Sample Club' } }),
+      );
+      await page.getByLabel(/Credit me by name/).check();
+      await page.getByLabel('Your display name').fill('Sample Club');
+      await page.getByLabel('Your display name').blur();
+      await page.getByText('This name is free.').waitFor();
+      await page.getByLabel(/I understand my display name will be shown publicly/).check();
       // Taller, so the whole window fits with its Send button.
       await page.setViewportSize({ width: 1360, height: 1180 });
       await shoot(page, 'catalog-send-dialog');

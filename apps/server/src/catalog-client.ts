@@ -40,8 +40,50 @@ export class KeyRefusedError extends CatalogError {
   }
 }
 
-/** What the catalog says about the install's key (GET /api/v1/submitter-keys/me). */
-export type KeyStatus = { state: 'ok' | 'blocked'; reference: string | null } | { state: 'unknown'; reference: null };
+/**
+ * What the catalog says about the install's key (GET /api/v1/submitter-keys/me). `credit`: shown
+ * by name on the public pages; `decided`: the install has answered the credit question (keys
+ * from before it haven't); `hidden`: the maintainer hid the name. A catalog from before credit
+ * answers none of the three.
+ */
+export type KeyStatus =
+  | { state: 'ok' | 'blocked'; reference: string | null; credit?: boolean; decided?: boolean; hidden?: boolean }
+  | { state: 'unknown'; reference: null };
+
+/** Why the catalog won't use a display name (docs/community-catalog.md §6.8). */
+export const NAME_PROBLEMS = ['empty', 'short', 'long', 'link', 'reserved', 'taken', 'hidden', 'agree'] as const;
+export type NameProblem = (typeof NAME_PROBLEMS)[number];
+
+/** The catalog refused a display name: the code says why, for the person to read in their language. */
+export class NameRefusedError extends CatalogError {
+  readonly code: NameProblem;
+  constructor(code: NameProblem) {
+    super('server.catalogSend.nameRefused');
+    this.code = code;
+  }
+}
+
+export type NameCheck = { available: true; name: string } | { available: false; code: NameProblem };
+
+const NameCheckAnswer = z.object({
+  available: z.boolean(),
+  name: z.string().max(100).optional(),
+  code: z.enum(NAME_PROBLEMS).optional(),
+});
+const CreditAnswer = z.object({ displayName: z.string().min(1).max(100), credit: z.boolean() });
+/** The catalog's reason for refusing a name (a 400 with the problem as `error`). */
+const nameRefusal = (body: unknown) => {
+  const code = (body as { error?: unknown } | null)?.error;
+  return NAME_PROBLEMS.includes(code as NameProblem) ? new NameRefusedError(code as NameProblem) : statusError(400);
+};
+const creditIn = (body: unknown) => {
+  const b = (body ?? {}) as { credit?: unknown; decided?: unknown; hidden?: unknown };
+  return {
+    ...(typeof b.credit === 'boolean' ? { credit: b.credit } : {}),
+    ...(typeof b.decided === 'boolean' ? { decided: b.decided } : {}),
+    ...(typeof b.hidden === 'boolean' ? { hidden: b.hidden } : {}),
+  };
+};
 
 const REFERENCE = /^RTK-[0-9A-F]{8}$/;
 const referenceIn = (body: unknown): string | null => {
@@ -81,8 +123,19 @@ export interface CatalogClient {
   get(id: string): Promise<z.infer<typeof CatalogProductInput> | null>;
   /** Which of these the catalog has (maker key, catalog number, road number): anonymous. */
   lookup(items: { maker: string; catalog: string; road: string | null }[]): Promise<LookupAnswer[]>;
-  /** A new submit key (the first send, docs/community-catalog.md §6.2). */
-  newKey(displayName: string): Promise<string>;
+  /**
+   * A new submit key (the first send, docs/community-catalog.md §6.2). With `credit` the name is
+   * shown on the public pages and `agreePublic` says the person understood that (§6.8); a refused
+   * name throws NameRefusedError.
+   */
+  newKey(displayName: string, credit?: { credit: boolean; agreePublic: boolean }): Promise<string>;
+  /** Whether a display name could be shown publicly (anonymous; `key` lets a rename keep its own name). */
+  checkName(name: string, key?: string): Promise<NameCheck>;
+  /** Changes how the key is credited: the name, and whether it is shown (§6.8). */
+  changeCredit(
+    key: string,
+    change: { displayName?: string; credit?: boolean; agreePublic?: boolean },
+  ): Promise<{ displayName: string; credit: boolean }>;
   /** One send with the install's key. */
   submit(key: string, body: { sendId: string; items: unknown[] }): Promise<SubmitAnswer>;
   /** The status of the key's own submissions (each still to be checked by the caller). */
@@ -210,8 +263,9 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       if (!parsed.success || parsed.data.results.length !== items.length) throw unreadable();
       return parsed.data.results;
     },
-    async newKey(displayName) {
-      const { status, body } = await post('/api/v1/submitter-keys', { displayName, agreeCc0: true });
+    async newKey(displayName, credit) {
+      const { status, body } = await post('/api/v1/submitter-keys', { displayName, agreeCc0: true, ...credit });
+      if (status === 400) throw nameRefusal(body);
       if (status !== 201) throw statusError(status);
       const parsed = KeyAnswer.safeParse(body);
       if (!parsed.success) throw unreadable();
@@ -231,6 +285,36 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       }
       throw statusError(status);
     },
+    async checkName(name, key) {
+      let res: Response;
+      try {
+        res = await fetchImpl(`${base}/api/v1/display-names/check?${new URLSearchParams({ name })}`, {
+          headers: {
+            accept: 'application/json',
+            'user-agent': 'RailTally',
+            ...(key ? { authorization: `Bearer ${key}` } : {}),
+          },
+          signal: AbortSignal.timeout(8000),
+        });
+      } catch {
+        throw new CatalogError('server.catalog.unreachable');
+      }
+      if (res.status === 429) throw new CatalogError('server.catalog.busy');
+      if (res.status !== 200) throw statusError(res.status);
+      const parsed = NameCheckAnswer.safeParse(await res.json().catch(() => null));
+      if (!parsed.success) throw unreadable();
+      return parsed.data.available
+        ? { available: true, name: parsed.data.name ?? name }
+        : { available: false, code: parsed.data.code ?? 'taken' };
+    },
+    async changeCredit(key, change) {
+      const { status, body } = await post('/api/v1/submitter-keys/me', change, key);
+      if (status === 400) throw nameRefusal(body);
+      if (status !== 200) throw statusError(status);
+      const parsed = CreditAnswer.safeParse(body);
+      if (!parsed.success) throw unreadable();
+      return parsed.data;
+    },
     async keyStatus(key) {
       let res: Response;
       try {
@@ -242,7 +326,7 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
         throw new CatalogError('server.catalog.unreachable');
       }
       const answer = await res.json().catch(() => null);
-      if (res.status === 200) return { state: 'ok', reference: referenceIn(answer) };
+      if (res.status === 200) return { state: 'ok', reference: referenceIn(answer), ...creditIn(answer) };
       if (res.status === 401) return { state: 'unknown', reference: null };
       if (res.status === 403) return { state: 'blocked', reference: referenceIn(answer) };
       throw statusError(res.status);

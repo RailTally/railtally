@@ -27,6 +27,7 @@ import type { ItemView, ProductView } from '../lib/items.ts';
 import { CATEGORY_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { useReferenceList, useRefreshInstallSettings } from '../lib/queries.ts';
+import { CatalogNameFields, useFirstSendName } from './CatalogName.tsx';
 import { Card } from './Facts.tsx';
 
 export interface CatalogCardView {
@@ -532,8 +533,7 @@ function SendModal({
   // Kept for this dialog: trying again after a failed or timed-out send reuses it.
   const [sendId] = useState(newSendId);
   const [sourceNote, setSourceNote] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [agree, setAgree] = useState(false);
+  const name = useFirstSendName();
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const firstSend = !card.submitterName;
@@ -553,7 +553,7 @@ function SendModal({
         body: {
           sendId,
           sourceNote: sourceNote.trim() || null,
-          ...(firstSend ? { displayName: displayName.trim(), agreeCc0: agree } : {}),
+          ...(firstSend ? name.payload : {}),
         },
       });
       // The first send turns on "something was sent" for the install (Settings' CC0 note).
@@ -568,6 +568,7 @@ function SendModal({
             .filter(Boolean),
         );
       }
+      if (name.noteRefusal(err)) return;
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('catalogCard.failed') });
     } finally {
       setBusy(false);
@@ -666,30 +667,7 @@ function SendModal({
           value={sourceNote}
           onChange={(e) => setSourceNote(e.currentTarget.value)}
         />
-        {firstSend && (
-          <>
-            <TextInput
-              label={t('catalogCard.displayName')}
-              description={t('catalogCard.displayNameHint')}
-              maxLength={60}
-              required
-              value={displayName}
-              onChange={(e) => setDisplayName(e.currentTarget.value)}
-            />
-            <Checkbox
-              label={
-                <>
-                  {t('catalogCard.agreeCc0')}{' '}
-                  <Anchor href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">
-                    {t('catalogCard.cc0')}
-                  </Anchor>
-                </>
-              }
-              checked={agree}
-              onChange={(e) => setAgree(e.currentTarget.checked)}
-            />
-          </>
-        )}
+        {firstSend && <CatalogNameFields ctrl={name} path={path} />}
         {problems.length > 0 && (
           <Alert color="red" title={t('catalogCard.refused')}>
             <List size="sm">
@@ -703,11 +681,7 @@ function SendModal({
           <Button variant="default" onClick={onClose}>
             {t('common:cancel')}
           </Button>
-          <Button
-            onClick={send}
-            loading={busy}
-            disabled={!preview.data || (firstSend && (!displayName.trim() || !agree))}
-          >
+          <Button onClick={send} loading={busy} disabled={!preview.data || (firstSend && !name.ready)}>
             {t('catalogCard.sendButton')}
           </Button>
         </Group>
@@ -734,8 +708,7 @@ function CorrectModal({
   // Kept for this dialog: trying again after a failed or timed-out send reuses it.
   const [sendId] = useState(newSendId);
   const [sourceNote, setSourceNote] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [agree, setAgree] = useState(false);
+  const name = useFirstSendName();
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const firstSend = !card.submitterName;
@@ -751,7 +724,7 @@ function CorrectModal({
           sendId,
           fields,
           sourceNote: sourceNote.trim() || null,
-          ...(firstSend ? { displayName: displayName.trim(), agreeCc0: agree } : {}),
+          ...(firstSend ? name.payload : {}),
         },
       });
       if (firstSend) await refreshInstall();
@@ -769,6 +742,7 @@ function CorrectModal({
             .filter(Boolean),
         );
       }
+      if (name.noteRefusal(err)) return;
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('catalogCard.failed') });
     } finally {
       setBusy(false);
@@ -789,23 +763,7 @@ function CorrectModal({
           value={sourceNote}
           onChange={(e) => setSourceNote(e.currentTarget.value)}
         />
-        {firstSend && (
-          <>
-            <TextInput
-              label={t('catalogCard.displayName')}
-              description={t('catalogCard.displayNameHint')}
-              maxLength={60}
-              required
-              value={displayName}
-              onChange={(e) => setDisplayName(e.currentTarget.value)}
-            />
-            <Checkbox
-              label={t('catalogCard.agreeCc0Full')}
-              checked={agree}
-              onChange={(e) => setAgree(e.currentTarget.checked)}
-            />
-          </>
-        )}
+        {firstSend && <CatalogNameFields ctrl={name} path={path} />}
         {problems.length > 0 && (
           <Alert color="red" title={t('catalogCard.refused')}>
             <List size="sm">
@@ -819,7 +777,7 @@ function CorrectModal({
           <Button variant="default" onClick={onClose}>
             {t('common:cancel')}
           </Button>
-          <Button onClick={send} loading={busy} disabled={firstSend && (!displayName.trim() || !agree)}>
+          <Button onClick={send} loading={busy} disabled={firstSend && !name.ready}>
             {t('catalogCard.sendButton')}
           </Button>
         </Group>

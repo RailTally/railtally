@@ -54,6 +54,12 @@ const notSending = {
   async status() {
     return [];
   },
+  async checkName(): Promise<never> {
+    throw new Error('unused');
+  },
+  async changeCredit(): Promise<never> {
+    throw new Error('unused');
+  },
   async keyStatus(): Promise<never> {
     throw new CatalogError('server.catalog.failed', { status: 500 });
   },

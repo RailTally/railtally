@@ -867,8 +867,6 @@
     "roadOwnMark": "{{mark}} (the road name's own, which the catalog already has)",
     "sourceNote": "Where these facts come from (optional)",
     "sourceNoteHint": "For the reviewer, for example \"From the box\" or \"Manufacturer's 2026 catalog, page 12\".",
-    "displayName": "Name the reviewer sees",
-    "displayNameHint": "Asked once for this install. It isn't published with the product.",
     "agreeCc0": "I agree to give these facts to everyone under",
     "refused": "The community catalog didn't take it",
     "sendButton": "Send",
@@ -906,8 +904,7 @@
     "suggest": "Suggest these corrections",
     "correctionSent": "Sent. A person will review your correction.",
     "suggestTitle": "Suggest corrections to the community catalog",
-    "suggestIntro": "These go to catalog.railtally.app for a person to review. Only the facts below go, with the revision you copied.",
-    "agreeCc0Full": "I agree to give these facts to everyone under CC0 (public domain)."
+    "suggestIntro": "These go to catalog.railtally.app for a person to review. Only the facts below go, with the revision you copied."
   },
   "saleSheet": {
     "title": "Sale sheet",
@@ -963,5 +960,27 @@
     "cancel": "Cancel",
     "save": "Add preorder",
     "failed": "The preorder couldn't be added. Try again."
+  },
+  "catalogName": {
+    "creditLabel": "How should the catalog list you?",
+    "private": "Keep me anonymous: only the reviewer sees my name",
+    "public": "Credit me by name: show it on the catalog's public pages",
+    "nameLabel": "Your display name",
+    "nameHintPrivate": "Asked once for this install. Only the person reviewing your sends sees it.",
+    "nameHintPublic": "2 to 40 characters, no web or email addresses. Each name can belong to one contributor, so pick one nobody else has.",
+    "available": "This name is free.",
+    "publicTitle": "This name will be public",
+    "publicWarning": "It's shown on catalog.railtally.app next to the products you add or correct, with each product's dates, and on the contributors page with your counts. You can change it or switch to anonymous later in Settings, but a page someone has already saved or archived can't be taken back.",
+    "agreePublic": "I understand my display name will be shown publicly.",
+    "problem": {
+      "empty": "Give a display name.",
+      "short": "That name is too short: use at least 2 characters.",
+      "long": "That name is too long: use at most 40 characters.",
+      "link": "A display name can't hold a web address or an email address.",
+      "reserved": "That name is kept for the RailTally catalog team. Pick another.",
+      "taken": "Another contributor already uses that name. Pick another.",
+      "hidden": "The catalog team has hidden this name. Email info@railtally.com to have it shown again.",
+      "agree": "Tick the box to confirm you understand the name is shown publicly."
+    }
   }
 }

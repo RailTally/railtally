@@ -72,10 +72,11 @@ Nothing about your install or collection is sent: GitHub only sees that your ser
 
 ### Community catalog key
 
-![Settings → Admin → Community catalog key, showing the install's name and its RTK reference](/screenshots/catalog-key.webp){.shot}
+![Settings → Admin → Community catalog key, showing the install's name, whether it is credited publicly, and its RTK reference](/screenshots/catalog-key.webp){.shot}
 
 The first time someone on your install sends a product to the [community catalog](./lists/catalog#send-your-products-to-the-catalog), the catalog gives your install its own key. The key stays on your server; nobody sees it. This box shows the name your install sends as and a reference starting with **RTK-**. The reference isn't the key: it's safe to quote.
 
+- **Credited or anonymous:** the box says whether the catalog shows your name publicly (next to the products you add and on its Contributors page) or only to its reviewer. **Change name or credit** renames it or switches between the two; a credited name must be one nobody else uses. If your install sent products before credit existed, the box asks once whether to show your name, and it stays private until you answer. See [being credited by name](./lists/catalog#being-credited-by-name).
 - **Blocked:** if the catalog has blocked your install, the box says so. To ask why or to get access back, email info@railtally.com and quote the reference.
 - **The catalog no longer knows this key:** this can happen if the catalog was reset or restored from an older copy. Press **Forget this install's catalog key** and confirm. Products waiting for review go back to not sent, so you can send them again. The next send gets a new key.
 

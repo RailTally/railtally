@@ -61,8 +61,26 @@ import type { Db } from '@railtally/db';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import type { AuthEnv } from '../auth/routes.ts';
-import { type CatalogClient, CatalogError, KeyRefusedError, type SendProblemAnswer } from '../catalog-client.ts';
+import {
+  type CatalogClient,
+  CatalogError,
+  KeyRefusedError,
+  NameRefusedError,
+  type SendProblemAnswer,
+} from '../catalog-client.ts';
 import { say } from '../say.ts';
+
+/** What a send request may carry for the install's first key (the person's name and choices). */
+type SendInput = {
+  sendId?: unknown;
+  sourceNote?: unknown;
+  displayName?: unknown;
+  agreeCc0?: unknown;
+  /** Credit the name on the catalog's public pages (§6.8). */
+  credit?: unknown;
+  /** The person ticked that they understand the name is public. */
+  agreePublic?: unknown;
+};
 
 const BASE = '/api/collections/:collectionId/products/:productId/catalog';
 const BULK = '/api/collections/:collectionId/catalog/products';
@@ -81,18 +99,43 @@ export function catalogSendRoutes(
   // One key per install: two first sends at once share one request for it, so neither's
   // submissions end up under a key that was then replaced (Codex review of ed9de69).
   let keyRequest: Promise<{ key: string; displayName: string }> | null = null;
-  const firstKey = (db: Db, name: string) => {
+  const firstKey = (db: Db, name: string, credit: { credit: boolean; agreePublic: boolean }) => {
     keyRequest ??= (async () => {
       try {
         const saved = getInstallSetting(db, 'catalog.submitter');
         if (saved) return saved;
-        const key = await getClient().newKey(name);
+        const key = await getClient().newKey(name, credit);
         return setInstallSetting(db, 'catalog.submitter', { key, displayName: name }) ?? { key, displayName: name };
       } finally {
         keyRequest = null;
       }
     })();
     return keyRequest;
+  };
+  /**
+   * The install's submit key; the first send makes it from the name and choices in the request
+   * (docs/community-catalog.md §6.2, §6.8). A request that doesn't say whether to credit the name
+   * is anonymous: a name is never published unless the person said so and ticked that they
+   * understand it. The catalog may refuse the name (taken, reserved…): the answer says why.
+   */
+  const submitterFor = async (
+    c: Context<CollectionEnv>,
+    db: Db,
+    input: SendInput,
+  ): Promise<{ key: string; displayName: string } | Response> => {
+    const saved = getInstallSetting(db, 'catalog.submitter');
+    if (saved) return saved;
+    const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
+    const credit = input.credit === true;
+    if (!name || name.length > 60 || input.agreeCc0 !== true || (credit && input.agreePublic !== true))
+      return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
+    try {
+      return await firstKey(db, name, { credit, agreePublic: credit });
+    } catch (err) {
+      if (err instanceof NameRefusedError)
+        return c.json({ error: 'name_refused', code: err.code, ...say('server.catalogSend.nameRefused') }, 400);
+      throw err;
+    }
   };
   const read = requireCollection(getDb, 'read');
   const write = requireCollection(getDb, 'write');
@@ -191,6 +234,18 @@ export function catalogSendRoutes(
     });
   };
 
+  // Whether a display name could be shown publicly (§6.8), asked while the person types it. Only
+  // the typed name goes to the catalog (anonymous, no key unless the install already has one).
+  routes.get('/api/collections/:collectionId/catalog/name-check', write, async (c) => {
+    if (!lookupOn(c)) return lookupOff(c);
+    const name = (c.req.query('name') ?? '').slice(0, 200);
+    try {
+      return c.json(await getClient().checkName(name, getInstallSetting(c.get('db'), 'catalog.submitter')?.key));
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
   routes.post(`${BASE}/check`, write, async (c) => {
     if (!lookupOn(c)) return lookupOff(c);
     const id = productId(c);
@@ -203,8 +258,6 @@ export function catalogSendRoutes(
       return failed(c, err);
     }
   });
-
-  type SendInput = { sendId?: unknown; sourceNote?: unknown; displayName?: unknown; agreeCc0?: unknown };
 
   /** Checks the request may send; the reason it can't as a response, or null. */
   const mayNotSend = (c: Context<CollectionEnv>, input: SendInput | null) => {
@@ -227,13 +280,8 @@ export function catalogSendRoutes(
     built: { batch: { items: unknown[] }; refs: Record<string, string>; sent: Record<string, never> | object },
   ): Promise<{ problems: SendProblemAnswer[] } | Response | null> => {
     const db = c.get('db');
-    let submitter = getInstallSetting(db, 'catalog.submitter');
-    if (!submitter) {
-      const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
-      if (!name || name.length > 60 || input.agreeCc0 !== true)
-        return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
-      submitter = await firstKey(db, name);
-    }
+    const submitter = await submitterFor(c, db, input);
+    if (submitter instanceof Response) return submitter;
     const answer = await getClient().submit(submitter.key, { sendId: input.sendId, items: built.batch.items });
     // The catalog's own words (English): nothing is marked as sent.
     if (!answer.ok) return { problems: answer.problems };
@@ -498,13 +546,8 @@ export function catalogSendRoutes(
         409,
       );
     try {
-      let submitter = getInstallSetting(db, 'catalog.submitter');
-      if (!submitter) {
-        const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
-        if (!name || name.length > 60 || input.agreeCc0 !== true)
-          return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
-        submitter = await firstKey(db, name);
-      }
+      const submitter = await submitterFor(c, db, input);
+      if (submitter instanceof Response) return submitter;
       const answer = await getClient().submitSeries(submitter.key, { ...preview.send, sendId: input.sendId });
       if (!answer.ok) return refused(c, answer.problems);
       markSeriesSent(db, ctx(c), seriesId, preview, answer.id);
@@ -624,13 +667,8 @@ export function catalogSendRoutes(
     const seriesId = c.req.param('seriesId') ?? '';
     const built = buildSeriesCorrection(db, c.get('collection').id, seriesId, input.keys as string[], noteOf(input));
     try {
-      let submitter = getInstallSetting(db, 'catalog.submitter');
-      if (!submitter) {
-        const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
-        if (!name || name.length > 60 || input.agreeCc0 !== true)
-          return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
-        submitter = await firstKey(db, name);
-      }
+      const submitter = await submitterFor(c, db, input);
+      if (submitter instanceof Response) return submitter;
       const answer = await getClient().submitSeries(submitter.key, { ...built.send, sendId: input.sendId });
       if (!answer.ok) return refused(c, answer.problems);
       markSeriesCorrectionSent(db, ctx(c), seriesId, built, answer.id);
@@ -667,6 +705,7 @@ export function catalogSendRoutes(
 /**
  * The install's submit key, for administrators (Settings → Admin):
  *   GET  /api/admin/catalog-key          -> { displayName, state: none|ok|blocked|unknown|unreachable, reference }
+ *   POST /api/admin/catalog-key/credit   { displayName?, credit?, agreePublic? } -> rename, or show/hide the name publicly
  *   POST /api/admin/catalog-key/forget   -> only when the catalog says it doesn't know the key
  * A blocked key is never forgotten: the administrator writes to the maintainer quoting the
  * reference (the maintainer, 2026-12-12). The key itself never leaves the server.
@@ -693,6 +732,37 @@ export function catalogKeyRoutes(getDb: () => Db | null, getClient: () => Catalo
     const submitter = getInstallSetting(getDb() as Db, 'catalog.submitter');
     if (!submitter) return c.json({ displayName: null, state: 'none', reference: null });
     return c.json({ displayName: submitter.displayName, ...(await ask(submitter.key)) });
+  });
+  // How the install is credited: rename, or choose whether the name is shown (§6.8). The catalog
+  // decides (taken, reserved…); the install keeps its copy of the name in step.
+  routes.post('/api/admin/catalog-key/credit', admin, async (c) => {
+    const db = getDb() as Db;
+    const submitter = getInstallSetting(db, 'catalog.submitter');
+    if (!submitter) return c.json({ error: 'no_key', ...say('server.catalogSend.noKey') }, 409);
+    const input = (await c.req.json().catch(() => null)) as {
+      displayName?: unknown;
+      credit?: unknown;
+      agreePublic?: unknown;
+    } | null;
+    const change = {
+      ...(typeof input?.displayName === 'string' ? { displayName: input.displayName.trim().slice(0, 60) } : {}),
+      ...(typeof input?.credit === 'boolean' ? { credit: input.credit } : {}),
+      ...(typeof input?.agreePublic === 'boolean' ? { agreePublic: input.agreePublic } : {}),
+    };
+    if (!Object.keys(change).length) return c.json({ error: 'validation_failed' }, 400);
+    try {
+      const done = await getClient().changeCredit(submitter.key, change);
+      if (done.displayName !== submitter.displayName)
+        setInstallSetting(db, 'catalog.submitter', { key: submitter.key, displayName: done.displayName });
+      return c.json(done);
+    } catch (err) {
+      if (err instanceof NameRefusedError)
+        return c.json({ error: 'name_refused', code: err.code, ...say('server.catalogSend.nameRefused') }, 400);
+      if (err instanceof KeyRefusedError)
+        return c.json({ error: 'key_refused', ...say('server.catalogSend.keyRefused') }, 409);
+      if (err instanceof CatalogError) return c.json({ error: 'catalog_failed', ...say(err.key, err.params) }, 502);
+      throw err;
+    }
   });
   routes.post('/api/admin/catalog-key/forget', admin, async (c) => {
     const db = getDb() as Db;

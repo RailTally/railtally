@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, type CoreMessage, coreMessageText, inCollection } from '../lib/api.ts';
 import { useRefreshInstallSettings } from '../lib/queries.ts';
+import { CatalogNameFields, useFirstSendName } from './CatalogName.tsx';
 import { Card } from './Facts.tsx';
 import { FindSeriesModal } from './FindSeriesModal.tsx';
 
@@ -456,8 +457,7 @@ function SendSeriesModal({
   // Kept for this dialog: trying again after a failed or timed-out send reuses it.
   const [sendId] = useState(newSendId);
   const [sourceNote, setSourceNote] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [agree, setAgree] = useState(false);
+  const name = useFirstSendName();
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const firstSend = !card.submitterName;
@@ -479,7 +479,7 @@ function SendSeriesModal({
           ...(keys ? { keys } : {}),
           sendId,
           sourceNote: sourceNote.trim() || null,
-          ...(firstSend ? { displayName: displayName.trim(), agreeCc0: agree } : {}),
+          ...(firstSend ? name.payload : {}),
         },
       });
       if (firstSend) await refreshInstall();
@@ -493,6 +493,7 @@ function SendSeriesModal({
             .filter(Boolean),
         );
       }
+      if (name.noteRefusal(err)) return;
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('catalog.failed') });
     } finally {
       setBusy(false);
@@ -559,30 +560,7 @@ function SendSeriesModal({
           value={sourceNote}
           onChange={(e) => setSourceNote(e.currentTarget.value)}
         />
-        {firstSend && (
-          <>
-            <TextInput
-              label={t('items:catalogCard.displayName')}
-              description={t('items:catalogCard.displayNameHint')}
-              maxLength={60}
-              required
-              value={displayName}
-              onChange={(e) => setDisplayName(e.currentTarget.value)}
-            />
-            <Checkbox
-              label={
-                <>
-                  {t('items:catalogCard.agreeCc0')}{' '}
-                  <Anchor href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noreferrer">
-                    {t('items:catalogCard.cc0')}
-                  </Anchor>
-                </>
-              }
-              checked={agree}
-              onChange={(e) => setAgree(e.currentTarget.checked)}
-            />
-          </>
-        )}
+        {firstSend && <CatalogNameFields ctrl={name} path={path} />}
         {problems.length > 0 && (
           <Alert color="red" title={t('items:catalogCard.refused')}>
             <List size="sm">
@@ -596,7 +574,7 @@ function SendSeriesModal({
           <Button variant="default" onClick={onClose}>
             {t('common:cancel')}
           </Button>
-          <Button onClick={go} loading={busy} disabled={firstSend && (!displayName.trim() || !agree)}>
+          <Button onClick={go} loading={busy} disabled={firstSend && !name.ready}>
             {keys ? t('catalog.suggest') : t('catalog.sendButton')}
           </Button>
         </Group>

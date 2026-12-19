@@ -17,6 +17,7 @@ import {
   CatalogError,
   KeyRefusedError,
   type KeyStatus,
+  NameRefusedError,
   type SeriesSubmitAnswer,
   type SubmitAnswer,
 } from '../src/catalog-client.ts';
@@ -56,6 +57,7 @@ function fakeCatalog() {
   let submitAnswer: SubmitAnswer | Error = { ok: true, items: [{ ref: 'p1', id: 'sub-1' }] };
   let statusAnswer: unknown[] = [];
   let keyGate: Promise<void> = Promise.resolve();
+  let nameAnswer: Error | null = null;
   let keyState: KeyStatus | Error = { state: 'ok', reference: 'RTK-0000ABCD' };
   let keyStatusGate: Promise<void> = Promise.resolve();
   let keyStatusAsked: (key: string) => void = () => {};
@@ -75,10 +77,20 @@ function fakeCatalog() {
       await lookupGate;
       return items.map(() => ({ productId: published.id, revision: 1, similar: [] }));
     },
-    async newKey(name) {
-      calls.push({ op: 'newKey', args: [name] });
+    async newKey(name, credit) {
+      calls.push({ op: 'newKey', args: [name, credit] });
       await keyGate;
+      if (nameAnswer) throw nameAnswer;
       return KEY;
+    },
+    async checkName(name, key) {
+      calls.push({ op: 'checkName', args: [name, key] });
+      return name.toLowerCase() === 'taken' ? { available: false, code: 'taken' } : { available: true, name };
+    },
+    async changeCredit(key, change) {
+      calls.push({ op: 'changeCredit', args: [key, change] });
+      if (nameAnswer) throw nameAnswer;
+      return { displayName: change.displayName ?? 'Tester', credit: change.credit ?? false };
     },
     async submit(key, input) {
       calls.push({ op: 'submit', args: [key, input] });
@@ -139,6 +151,9 @@ function fakeCatalog() {
     },
     /** Resolves with the key the next key-status check asks about. */
     nextKeyStatus: () => new Promise<string>((r) => (keyStatusAsked = r)),
+    answerName: (e: Error | null) => {
+      nameAnswer = e;
+    },
     holdKey: (gate: Promise<void>) => {
       keyGate = gate;
     },
@@ -595,5 +610,78 @@ describe("the install's catalog key on Settings → Admin (the maintainer, 2026-
     const w = await world();
     const res = await w.app.request('/api/admin/catalog-key', { headers: {} });
     expect(res.status).toBe(401);
+  });
+});
+
+describe('crediting the name (docs/community-catalog.md §6.8)', () => {
+  const adminPost = (w: Awaited<ReturnType<typeof world>>, path: string, payload: unknown) =>
+    w.app.request(path, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:8080', cookie: w.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+  it('asks the catalog for a credited key only when the person chose it and ticked that the name is public', async () => {
+    const w = await world();
+    const base = { sendId: 'send-00000201', displayName: 'Ada', agreeCc0: true };
+    const unticked = await w.send('POST', `${w.path}/send`, { ...base, credit: true });
+    expect(unticked.status).toBe(400);
+    expect((await body(unticked)).error).toBe('needs_name');
+    expect(w.calls).toEqual([]);
+    expect((await w.send('POST', `${w.path}/send`, { ...base, credit: true, agreePublic: true })).status).toBe(200);
+    expect(w.calls[0]).toEqual({ op: 'newKey', args: ['Ada', { credit: true, agreePublic: true }] });
+  });
+
+  it('keeps the name private when the request doesn’t say otherwise', async () => {
+    const w = await world();
+    await w.send('POST', `${w.path}/send`, { sendId: 'send-00000202', displayName: 'Ada', agreeCc0: true });
+    expect(w.calls[0]).toEqual({ op: 'newKey', args: ['Ada', { credit: false, agreePublic: false }] });
+  });
+
+  it('passes on the catalog’s reason when it won’t take the name, and sends nothing', async () => {
+    const w = await world();
+    w.answerName(new NameRefusedError('taken'));
+    const res = await w.send('POST', `${w.path}/send`, {
+      sendId: 'send-00000203',
+      displayName: 'Ada',
+      agreeCc0: true,
+      credit: true,
+      agreePublic: true,
+    });
+    expect(res.status).toBe(400);
+    expect(await body(res)).toMatchObject({ error: 'name_refused', code: 'taken' });
+    expect(w.calls.map((c) => c.op)).toEqual(['newKey']);
+    expect((await body(w.send('GET', w.path))).state).toBe('none');
+  });
+
+  it('checks a name while it is typed', async () => {
+    const w = await world();
+    const check = (name: string) => w.send('GET', `/catalog/name-check?name=${encodeURIComponent(name)}`);
+    expect(await body(check('Sam'))).toEqual({ available: true, name: 'Sam' });
+    expect(await body(check('taken'))).toEqual({ available: false, code: 'taken' });
+    const off = await world({ lookup: false, submit: false });
+    expect((await off.send('GET', '/catalog/name-check?name=Sam')).status).toBe(409);
+  });
+
+  it('renames or hides the name from Settings, keeping the install’s copy in step', async () => {
+    const w = await world();
+    expect((await adminPost(w, '/api/admin/catalog-key/credit', { credit: true })).status).toBe(409);
+    await w.send('POST', `${w.path}/send`, { sendId: 'send-00000204', displayName: 'Ada', agreeCc0: true });
+    const done = await adminPost(w, '/api/admin/catalog-key/credit', {
+      displayName: 'Ada L',
+      credit: true,
+      agreePublic: true,
+    });
+    expect(await body(done)).toEqual({ displayName: 'Ada L', credit: true });
+    expect(w.calls.at(-1)).toEqual({
+      op: 'changeCredit',
+      args: [KEY, { displayName: 'Ada L', credit: true, agreePublic: true }],
+    });
+    expect((await body(w.send('GET', w.path))).submitterName).toBe('Ada L');
+    w.answerName(new NameRefusedError('reserved'));
+    const refused = await adminPost(w, '/api/admin/catalog-key/credit', { displayName: 'Admin' });
+    expect(refused.status).toBe(400);
+    expect(await body(refused)).toMatchObject({ error: 'name_refused', code: 'reserved' });
+    expect((await adminPost(w, '/api/admin/catalog-key/credit', {})).status).toBe(400);
   });
 });

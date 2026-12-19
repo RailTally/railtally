@@ -128,11 +128,11 @@ describe('the community catalog card', () => {
 
     const send = screen.getByRole('button', { name: 'Send' });
     expect((send as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText(/Name the reviewer sees/), { target: { value: 'Ada' } });
+    fireEvent.change(screen.getByLabelText(/Your display name/), { target: { value: 'Ada' } });
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(send);
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ displayName: 'Ada', agreeCc0: true });
+    expect(sent[0]).toMatchObject({ displayName: 'Ada', agreeCc0: true, credit: false, agreePublic: false });
 
     await waitFor(() =>
       expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false),
@@ -140,6 +140,44 @@ describe('the community catalog card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]?.sendId).toBe(sent[0]?.sendId);
+    expect(await screen.findByText('Sent. Waiting for a person to review it.')).toBeTruthy();
+  });
+
+  it('credits the name publicly only when chosen and the person ticks that they understand', async () => {
+    const sent: Record<string, unknown>[] = [];
+    let refuse = true;
+    render(CARD, (_url, body) => {
+      sent.push(body as Record<string, unknown>);
+      if (refuse) {
+        refuse = false;
+        return json(
+          { error: 'name_refused', code: 'taken', message: 'The community catalog can’t use that name.' },
+          400,
+        );
+      }
+      return json({ ...CARD, state: 'submitted', submitterName: 'Ada' });
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to the community catalog' }));
+    await screen.findByText(/Left blank on purpose/);
+    // Anonymous is the default: nothing public is shown or asked.
+    expect(screen.queryByText('This name will be public')).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Credit me by name/));
+    expect(screen.getByText('This name will be public')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Your display name/), { target: { value: 'Ada' } });
+    fireEvent.click(screen.getByLabelText(/agree to give these facts/));
+    const send = () => screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement;
+    // Not until they confirm they understand the name is shown publicly.
+    expect(send().disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(/I understand my display name will be shown publicly/));
+    expect(send().disabled).toBe(false);
+    fireEvent.click(send());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ displayName: 'Ada', agreeCc0: true, credit: true, agreePublic: true });
+    // The catalog says the name is taken: the reason shows under the name, nothing else changes.
+    expect(await screen.findByText(/Another contributor already uses that name/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Your display name/), { target: { value: 'Ada L' } });
+    await waitFor(() => expect(send().disabled).toBe(false));
+    fireEvent.click(send());
     expect(await screen.findByText('Sent. Waiting for a person to review it.')).toBeTruthy();
   });
 

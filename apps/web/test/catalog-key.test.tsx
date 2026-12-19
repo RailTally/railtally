@@ -43,6 +43,73 @@ function Settings() {
   return null;
 }
 
+describe('crediting the name (docs/community-catalog.md §6.8)', () => {
+  function renderCredit(answer: unknown, post: () => Promise<Response>) {
+    const calls: { url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          calls.push({ url, body: JSON.parse(String(init.body)) });
+          return post();
+        }
+        return json(answer);
+      }),
+    );
+    renderApp(<CatalogKeySection />);
+    return calls;
+  }
+
+  it('asks once, in Settings, whether a name that was private should now be credited', async () => {
+    const calls = renderCredit(
+      { displayName: 'Ada', state: 'ok', reference: 'RTK-0000ABCD', credit: false, decided: false, hidden: false },
+      () => json({ displayName: 'Ada', credit: true }),
+    );
+    expect(await screen.findByText('Show your name on the catalog?')).toBeTruthy();
+    const credit = screen.getByRole('button', { name: 'Credit me by name' }) as HTMLButtonElement;
+    expect(credit.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(/I understand this display name will be shown publicly/));
+    fireEvent.click(credit);
+    await waitFor(() =>
+      expect(calls).toEqual([{ url: '/api/admin/catalog-key/credit', body: { credit: true, agreePublic: true } }]),
+    );
+  });
+
+  it('can keep the name anonymous, and says how the install is listed', async () => {
+    const calls = renderCredit(
+      { displayName: 'Ada', state: 'ok', reference: 'RTK-0000ABCD', credit: false, decided: false },
+      () => json({ displayName: 'Ada', credit: false }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep me anonymous' }));
+    await waitFor(() => expect(calls).toEqual([{ url: '/api/admin/catalog-key/credit', body: { credit: false } }]));
+  });
+
+  it('shows a credited name, renames it, and says why when the catalog refuses the new name', async () => {
+    const calls = renderCredit(
+      { displayName: 'Ada', state: 'ok', reference: 'RTK-0000ABCD', credit: true, decided: true, hidden: false },
+      () => json({ error: 'name_refused', code: 'taken', message: 'No.' }, 400),
+    );
+    expect(await screen.findByText(/Credited publicly as Ada/)).toBeTruthy();
+    expect(screen.queryByText('Show your name on the catalog?')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Change name or credit' }));
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Sam' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(calls[0]).toEqual({
+        url: '/api/admin/catalog-key/credit',
+        body: { displayName: 'Sam', credit: true, agreePublic: true },
+      }),
+    );
+    expect(await screen.findByText(/Another contributor already uses that name/)).toBeTruthy();
+  });
+
+  it('offers nothing to change on a catalog that predates credit', async () => {
+    renderCredit({ displayName: 'Ada', state: 'ok', reference: 'RTK-0000ABCD' }, () => json({}));
+    await screen.findByText(/The catalog takes this install/);
+    expect(screen.queryByRole('button', { name: 'Change name or credit' })).toBeNull();
+  });
+});
+
 describe('the catalog key section', () => {
   it('shows a blocked install the address to write to and its reference, with nothing to forget', async () => {
     render({ displayName: 'Ada', state: 'blocked', reference: 'RTK-0000ABCD' });
