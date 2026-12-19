@@ -37,9 +37,10 @@ export type ContributorNameCheck =
 /**
  * Tidies a typed name (control characters and extra spaces removed) and says whether it may be
  * used. `norm` is what names are compared by: capitals, accents, spaces and punctuation don't
- * make two names different ("Ben R", "ben  r." and "Bén-R" are one name).
+ * make two names different ("Ben R", "ben  r." and "Bén-R" are one name). `allowReserved`:
+ * the maintainer giving a name kept for the catalog team to a contributor (the one rule skipped).
  */
-export function checkContributorName(input: string): ContributorNameCheck {
+export function checkContributorName(input: string, opts: { allowReserved?: boolean } = {}): ContributorNameCheck {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point
   const name = cleanText(input.replace(/[\u0000-\u001f\u007f]/g, ' '));
   if (!name) return { ok: false, problem: 'empty' };
@@ -49,6 +50,7 @@ export function checkContributorName(input: string): ContributorNameCheck {
   const norm = normalizeName(name);
   // Nothing letter-like left (only symbols), or too short once punctuation is gone.
   if (!norm || norm.length < CONTRIBUTOR_NAME_MIN) return { ok: false, problem: 'short' };
-  if (RESERVED.has(norm) || norm.startsWith('railtally')) return { ok: false, problem: 'reserved' };
+  if (!opts.allowReserved && (RESERVED.has(norm) || norm.startsWith('railtally')))
+    return { ok: false, problem: 'reserved' };
   return { ok: true, name, norm };
 }

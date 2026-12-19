@@ -21,6 +21,7 @@ import type { References } from './references.ts';
 import { pendingSeriesCount } from './series.ts';
 import {
   checkFacts,
+  checkPublicName,
   type Facts,
   factsOf,
   keyReference,
@@ -789,6 +790,50 @@ export function setNameHidden(db: CatalogDb, keyId: string, hidden: boolean, act
     });
   })();
   return true;
+}
+
+/**
+ * The maintainer gives a contributor a public name, even one kept for the catalog team (the
+ * maintainer's own key: "RailTally"; the maintainer, 2026-12-19). Everything else still holds: the
+ * name must be tidy, not a link, and not another contributor's. It turns credit on and clears a
+ * hidden mark. Maintainer only, enforced by the admin routes (§6.8).
+ */
+export function assignPublicName(
+  db: CatalogDb,
+  keyId: string,
+  input: string,
+  actor: string,
+  now = Date.now(),
+): { ok: true; name: string } | { ok: false; code: string; message: string } {
+  const key = db.prepare('SELECT blocked_at FROM submitter_keys WHERE id = ?').get(keyId) as
+    | { blocked_at: number | null }
+    | undefined;
+  if (!key) return { ok: false, code: 'missing', message: 'No such contributor.' };
+  if (key.blocked_at !== null)
+    return { ok: false, code: 'blocked', message: 'A blocked key can’t be given a public name. Unblock it first.' };
+  const checked = checkPublicName(db, input, keyId, { allowReserved: true });
+  if (!checked.ok) return checked;
+  try {
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE submitter_keys SET display_name = ?, display_name_norm = ?, credit_public_at = ?,
+           credit_decided_at = ?, name_hidden_at = NULL WHERE id = ?`,
+      ).run(checked.name, checked.norm, now, now, keyId);
+      audit(db, {
+        actor,
+        action: 'submitter_key.assign_name',
+        targetType: 'submitter_keys',
+        targetId: keyId,
+        detail: { name: checked.name },
+      });
+    })();
+  } catch (err) {
+    // Another contributor took the name between the check and the write.
+    if (String(err).includes('UNIQUE'))
+      return { ok: false, code: 'taken', message: 'Another contributor already uses that name.' };
+    throw err;
+  }
+  return { ok: true, name: checked.name };
 }
 
 /**

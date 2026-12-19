@@ -32,6 +32,7 @@ import type { References, RefKind } from './references.ts';
 import {
   approveAsExisting,
   approveGroups,
+  assignPublicName,
   type Decision,
   EDIT_FIELDS,
   label,
@@ -749,6 +750,25 @@ export function adminRoutes(opts: AdminOptions) {
     return c.redirect(`${to}${to.includes('?') ? '&' : '?'}msg=${hidden ? 'nameHidden' : 'nameAllowed'}`, 303);
   });
 
+  // Giving a contributor a public name, even one kept for the catalog team (maintainer only,
+  // above; the maintainer 2026-12-19): how the maintainer's own key is "RailTally".
+  app.post('/admin/senders/:id/set-name', async (c) => {
+    const f = await c.req.parseBody();
+    const done = assignPublicName(db(), c.req.param('id'), String(f.name ?? ''), c.get('staff').username);
+    if (!done.ok && done.code === 'missing') return c.notFound();
+    const back = String(f.back ?? '');
+    const sendersView = /^\/admin\/senders\?show=(all|trusted)(&q=[^&#]{0,300})?(&after=[0-9a-f-]{1,60})?$/.test(back);
+    const to = back === '/admin/senders' || sendersView ? back : '/admin/senders?show=all';
+    const msg = done.ok
+      ? 'nameSet'
+      : done.code === 'taken'
+        ? 'nameTaken'
+        : done.code === 'blocked'
+          ? 'nameBlocked'
+          : 'nameBad';
+    return c.redirect(`${to}${to.includes('?') ? '&' : '?'}msg=${msg}`, 303);
+  });
+
   // Trusting a key (maintainer only, above; the maintainer 2026-12-18): its sends are approved as
   // they arrive, unless a check flags them (trusted.ts).
   app.post('/admin/senders/:id/trust', async (c) => {
@@ -815,6 +835,13 @@ export function adminRoutes(opts: AdminOptions) {
           ['trusted', '<p class="good">Trusted: its sends are published as they arrive.</p>'],
           ['untrusted', '<p class="good">No longer trusted: its sends wait for review.</p>'],
           ['nameHidden', '<p class="good">Name hidden: the contributor is shown as anonymous.</p>'],
+          ['nameSet', '<p class="good">Public name set: the contributor is now credited by it.</p>'],
+          ['nameTaken', '<p class="bad">Another contributor already uses that name.</p>'],
+          ['nameBlocked', '<p class="bad">A blocked key can’t be given a public name. Unblock it first.</p>'],
+          [
+            'nameBad',
+            '<p class="bad">That name can’t be used: it needs 2 to 40 characters and no web or email address.</p>',
+          ],
           ['nameAllowed', '<p class="good">Name allowed again: the contributor can choose to be credited.</p>'],
           ['trustBlocked', '<p class="bad">A blocked key can’t be trusted. Unblock it first.</p>'],
         ]).get(msg ?? '') ?? ''
@@ -844,7 +871,14 @@ export function adminRoutes(opts: AdminOptions) {
               }<form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/hide-name" class="inline">${csrfField(staff)}
                 <input type="hidden" name="back" value="${h(here)}">
                 ${r.nameHidden ? '<button class="secondary">Allow name</button>' : `<input type="hidden" name="hidden" value="on"><button class="secondary" aria-label="Hide ${h(r.displayName)} from the public pages">Hide name</button>`}
-              </form> <form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/block" class="inline">${csrfField(staff)}
+              </form> ${
+                r.blocked
+                  ? ''
+                  : `<form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/set-name" class="inline">${csrfField(staff)}
+                <input type="hidden" name="back" value="${h(here)}">
+                <input type="text" name="name" maxlength="40" placeholder="Public name" aria-label="Public name for ${h(r.displayName)}"> <button class="secondary">Set public name</button>
+              </form> `
+              }<form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/block" class="inline">${csrfField(staff)}
                 <input type="hidden" name="back" value="${h(here)}">
                 ${r.blocked ? '<button class="secondary">Unblock</button>' : `<input type="hidden" name="blocked" value="on"><input type="text" name="note" maxlength="500" placeholder="Why (kept privately)" aria-label="Why block ${h(r.displayName)} (kept privately)"> <button class="secondary">Block</button>`}
               </form></td></tr>`,

@@ -727,6 +727,38 @@ describe('the Review pages', () => {
   });
 });
 
+describe('giving a contributor a public name (the maintainer, 2026-12-19)', () => {
+  it('is the maintainer’s alone, and sets a reserved name on the key', async () => {
+    const { db, app, key, maint, mod } = await setup();
+    const list = await (await app.request('/admin/senders?show=all', { headers: { cookie: maint } })).text();
+    expect(list).toContain('Set public name');
+    const form = (name: string) => new URLSearchParams({ csrf: csrfOf(list), name, back: '/admin/senders?show=all' });
+    const denied = await app.request(`/admin/senders/${key}/set-name`, {
+      method: 'POST',
+      headers: { cookie: mod },
+      body: form('RailTally'),
+    });
+    expect(denied.status).toBe(403);
+    const bad = await app.request(`/admin/senders/${key}/set-name`, {
+      method: 'POST',
+      headers: { cookie: maint },
+      body: form('me@example.com'),
+    });
+    expect(bad.headers.get('location')).toBe('/admin/senders?show=all&msg=nameBad');
+    const done = await app.request(`/admin/senders/${key}/set-name`, {
+      method: 'POST',
+      headers: { cookie: maint },
+      body: form('RailTally'),
+    });
+    expect(done.headers.get('location')).toBe('/admin/senders?show=all&msg=nameSet');
+    expect(db.prepare('SELECT display_name, credit_public_at FROM submitter_keys WHERE id = ?').get(key)).toMatchObject(
+      {
+        display_name: 'RailTally',
+      },
+    );
+  });
+});
+
 describe('fixes from the Codex adversarial review of 5814c27', () => {
   it('refuses a correction approved from a form older than the product, keeping the newer facts', async () => {
     const { db, app, key, hopper, mod } = await setup();

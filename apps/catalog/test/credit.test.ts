@@ -11,7 +11,7 @@ import { BUNDLED_SEED_DIR } from '../src/config.ts';
 import { leaderboard, productCredit } from '../src/contributors.ts';
 import { MIGRATIONS, openCatalog } from '../src/db.ts';
 import { loadReferences } from '../src/references.ts';
-import { setKeyBlocked, setKeyTrusted, setNameHidden } from '../src/review.ts';
+import { assignPublicName, setKeyBlocked, setKeyTrusted, setNameHidden } from '../src/review.ts';
 import { authenticateKey, changeCredit, checkPublicName, createSubmitterKey, submitBatch } from '../src/submissions.ts';
 import { approveTrustedSend } from '../src/trusted.ts';
 
@@ -196,6 +196,53 @@ describe('the leaderboard', () => {
     expect(page).toMatch(/Added on .* by &lt;b&gt;Sam&lt;\/b&gt;/);
     const api = await (await app.request(`/api/v1/products/${id}`)).text();
     expect(api).not.toContain('Sam');
+  });
+});
+
+describe('the maintainer giving a reserved name', () => {
+  it('lets one key hold "RailTally", keeps it through later changes, and refuses everyone else', () => {
+    const db = openCatalog(':memory:');
+    const mine = newKey(db, 'Ben', true);
+    const other = newKey(db, 'Sam', true);
+    // Nobody can take it themselves.
+    expect(changeCredit(db, mine, { displayName: 'RailTally' })).toMatchObject({ ok: false, code: 'reserved' });
+    expect(assignPublicName(db, mine, 'RailTally', 'maint')).toEqual({ ok: true, name: 'RailTally' });
+    expect(leaderboard(db).rows).toEqual([]);
+    // Unchanged, it stays usable: turning credit off and on again, or saving the same name.
+    expect(changeCredit(db, mine, { credit: false })).toMatchObject({ ok: true, credit: false });
+    expect(changeCredit(db, mine, { credit: true, agreePublic: true })).toMatchObject({
+      ok: true,
+      displayName: 'RailTally',
+    });
+    expect(changeCredit(db, mine, { displayName: 'railtally' })).toMatchObject({ ok: true });
+    // Another key still can't take it, by typing it or by being assigned it.
+    expect(changeCredit(db, other, { displayName: 'RailTally' })).toMatchObject({ ok: false, code: 'reserved' });
+    expect(assignPublicName(db, other, 'RailTally', 'maint')).toMatchObject({ ok: false, code: 'taken' });
+    // Changing to another reserved name, or away, is not covered by the exception.
+    expect(changeCredit(db, mine, { displayName: 'Admin' })).toMatchObject({ ok: false, code: 'reserved' });
+    expect(changeCredit(db, mine, { displayName: 'Ben R' })).toMatchObject({ ok: true });
+    expect(changeCredit(db, mine, { displayName: 'RailTally' })).toMatchObject({ ok: false, code: 'reserved' });
+    const audit = db.prepare("SELECT action FROM audit_log WHERE action = 'submitter_key.assign_name'").all();
+    expect(audit).toHaveLength(1);
+  });
+
+  it('still needs a usable name, an existing key that isn’t blocked, and clears a hidden mark', () => {
+    const db = openCatalog(':memory:');
+    const key = newKey(db, 'Ben', true);
+    expect(assignPublicName(db, key, 'me@example.com', 'maint')).toMatchObject({ ok: false, code: 'link' });
+    expect(assignPublicName(db, key, 'x', 'maint')).toMatchObject({ ok: false, code: 'short' });
+    expect(assignPublicName(db, 'nobody', 'Admin', 'maint')).toMatchObject({ ok: false, code: 'missing' });
+    setNameHidden(db, key, true, 'maint');
+    expect(assignPublicName(db, key, 'Admin', 'maint')).toMatchObject({ ok: true });
+    expect(leaderboard(db).rows).toEqual([]);
+    const row = db.prepare('SELECT name_hidden_at, credit_public_at FROM submitter_keys').get() as {
+      name_hidden_at: number | null;
+      credit_public_at: number | null;
+    };
+    expect(row.name_hidden_at).toBeNull();
+    expect(row.credit_public_at).not.toBeNull();
+    setKeyBlocked(db, key, true, '', 'maint');
+    expect(assignPublicName(db, key, 'Support', 'maint')).toMatchObject({ ok: false, code: 'blocked' });
   });
 });
 

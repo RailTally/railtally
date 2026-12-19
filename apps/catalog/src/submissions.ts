@@ -18,7 +18,13 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { type ContributorNameProblem, checkContributorName } from '@railtally/core/contributor-name';
-import { isValidGtin, normalizeBarcode, normalizeCatalogNumber, normalizeRoadNumber } from '@railtally/core/normalize';
+import {
+  isValidGtin,
+  normalizeBarcode,
+  normalizeCatalogNumber,
+  normalizeName,
+  normalizeRoadNumber,
+} from '@railtally/core/normalize';
 import { CATEGORIES } from '@railtally/shared';
 import { z } from 'zod';
 import { audit, type CatalogDb, IDENTIFIER_KINDS, newId } from './db.ts';
@@ -90,8 +96,9 @@ export function checkPublicName(
   db: CatalogDb,
   input: string,
   exceptKeyId?: string,
+  opts: { allowReserved?: boolean } = {},
 ): { ok: true; name: string; norm: string } | Extract<NameAnswer, { ok: false }> {
-  const checked = checkContributorName(input);
+  const checked = checkContributorName(input, opts);
   if (!checked.ok) return FAIL(checked.problem) as Extract<NameAnswer, { ok: false }>;
   const taken = db
     .prepare('SELECT id FROM submitter_keys WHERE display_name_norm = ? AND credit_public_at IS NOT NULL AND id <> ?')
@@ -167,8 +174,17 @@ export function changeCredit(
   const parsed = KeyChange.safeParse(input);
   if (!parsed.success) return { ok: false, code: 'invalid', message: 'Send a display name or a credit choice.' };
   const row = db
-    .prepare('SELECT display_name, credit_public_at, name_hidden_at FROM submitter_keys WHERE id = ?')
-    .get(keyId) as { display_name: string; credit_public_at: number | null; name_hidden_at: number | null } | undefined;
+    .prepare(
+      'SELECT display_name, display_name_norm, credit_public_at, name_hidden_at FROM submitter_keys WHERE id = ?',
+    )
+    .get(keyId) as
+    | {
+        display_name: string;
+        display_name_norm: string | null;
+        credit_public_at: number | null;
+        name_hidden_at: number | null;
+      }
+    | undefined;
   if (!row) return { ok: false, code: 'invalid', message: 'Unknown key.' };
   const wasPublic = row.credit_public_at !== null;
   const credit = parsed.data.credit ?? wasPublic;
@@ -183,13 +199,22 @@ export function changeCredit(
         message: 'The maintainer has hidden this name. Email info@railtally.com to have it shown again.',
       };
     if (!wasPublic && parsed.data.agreePublic !== true) return { ok: false, code: 'agree', message: MUST_AGREE };
-    const name = checkPublicName(db, typed ?? row.display_name, keyId);
+    // A name the maintainer gave this key (one kept for the catalog team) stays usable while it
+    // is unchanged: changing credit or sending again must not bounce it. Any other key trying
+    // for that name is still refused.
+    const candidate = typed ?? row.display_name;
+    const unchanged = row.display_name_norm !== null && normalizeName(candidate) === row.display_name_norm;
+    const name = checkPublicName(db, candidate, keyId, { allowReserved: unchanged });
     if (!name.ok) return { ok: false, code: name.code, message: name.message };
     displayName = name.name;
     norm = name.norm;
   } else if (typed !== undefined) {
     displayName = clean(typed).slice(0, 60);
     if (!displayName) return { ok: false, code: 'empty', message: CONTRIBUTOR_NAME_MESSAGES.empty };
+  } else {
+    // Going anonymous keeps the name's comparison form, so a name the maintainer gave this key
+    // is still its own when credit comes back on (the unique index only counts public names).
+    norm = row.display_name_norm;
   }
   try {
     db.transaction(() => {
