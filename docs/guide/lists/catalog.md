@@ -122,6 +122,10 @@ Opening the item page asks for the answer, or press **Check for an answer**. Rai
 
 Once a product is in the catalog (approved, or copied from it), the item page's catalog area lists the photos you have on your items of that product, under **Photos for the community catalog**. Only photos of your own models count: never a manufacturer's picture, a shop's picture, a receipt, or a photo on a modification.
 
+![The Photos for the community catalog card on an item page: two photos, one waiting for review, and a Send button](/screenshots/catalog-photos-card.webp){.shot}
+
+![The Send this photo window: the picture, what goes, a check-the-contents note, the CC0 tick and Send photo](/screenshots/catalog-photo-send-dialog.webp){.shot}
+
 - **Nothing goes by itself.** Press **Send…** next to one photo. The window shows exactly the picture that would go. Nothing about your item goes with it: no price, notes, place or serial number.
 - **Check the picture first.** No people, house numbers, serial numbers or paperwork, and no watermark. It has to be your own photo of the model.
 - **Tick I took this photo and I agree that it is public domain (CC0)** to enable **Send photo**. The first time anyone on your install sends anything, the window also asks for a display name and how you'd like to be credited (see [Being credited by name](#being-credited-by-name)).

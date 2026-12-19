@@ -356,6 +356,59 @@ async function main() {
       await waiting.waitFor();
       await waiting.evaluate(CENTRE);
       await shoot(page, 'catalog-card-waiting');
+
+      // Photos of your own model (design doc 6.9): the product is in the catalog now, and two
+      // item photos are made up (a drawing stands in for the picture; nothing is sent).
+      cardState = {
+        source: 'community',
+        state: 'approved',
+        stateAt: Date.now(),
+        communityId: 'sample-catalog-1',
+        lookup: null,
+        offers: [],
+        corrections: [],
+        submitterName: 'Sample Club',
+      };
+      const drawing = (colour: string) =>
+        `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#e9efe9"/><rect x="120" y="230" width="560" height="170" rx="10" fill="${colour}"/><rect x="100" y="400" width="600" height="14" fill="#444"/><circle cx="220" cy="430" r="26" fill="#222"/><circle cx="580" cy="430" r="26" fill="#222"/></svg>`;
+      await page.route('**/attachments/sample-photo-*/file**', (route) =>
+        route.fulfill({
+          contentType: 'image/svg+xml',
+          body: drawing(route.request().url().includes('sample-photo-1') ? '#2e5e47' : '#8a5a2b'),
+        }),
+      );
+      const photo = (n: number, extra: Record<string, unknown>) => ({
+        attachmentId: `sample-photo-${n}`,
+        itemId: withPhoto.id,
+        sizeBytes: 420_000,
+        widthPx: 3000,
+        heightPx: 2250,
+        state: null,
+        note: null,
+        blocked: null,
+        ...extra,
+      });
+      await page.route('**/catalog/photos', (route) =>
+        route.fulfill({
+          json: {
+            catalogId: 'sample-catalog-1',
+            photos: [photo(1, {}), photo(2, { state: 'pending', blocked: 'waiting' })],
+            submitOn: true,
+            submitterName: 'Sample Club',
+          },
+        }),
+      );
+      await page.reload();
+      const photosCard = page.getByText('Photos for the community catalog');
+      await photosCard.waitFor();
+      await photosCard.evaluate(CENTRE);
+      await shoot(page, 'catalog-photos-card');
+      await page.getByRole('button', { name: /^Send…/ }).click();
+      await page.getByLabel(/I took this photo/).check();
+      await shoot(page, 'catalog-photo-send-dialog');
+      await page.keyboard.press('Escape');
+      await page.unroute('**/catalog/photos');
+      await page.unroute('**/attachments/sample-photo-*/file**');
     }
     await page.unroute(/\/products\/[^/]+\/catalog(\/check)?$/, cardFix);
 

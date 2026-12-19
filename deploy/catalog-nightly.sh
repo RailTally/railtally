@@ -73,6 +73,21 @@ find "$STAGE_DIR" -maxdepth 1 -type f -name 'catalog-*.sqlite' -exec chmod 640 {
 if [ -n "${BACKUP_GROUP:-}" ]; then chgrp -R "$BACKUP_GROUP" "$STAGE_DIR"; fi
 log "backups staged ($added new, $(find "$STAGE_DIR" -maxdepth 1 -name 'catalog-*.sqlite' | wc -l) kept)"
 
+# --- 1b. Photos for the homelab (design doc 6.9) -----------------------------------------------
+# People's photos live in /data/photos, named by checksum and never changed. Mirrored into
+# STAGE_DIR/photos so the same read-only account can pull them. A removed photo (a takedown) is
+# removed here too. A catalog with no photos folder yet is not an error. PHOTOS_SRC reads a folder
+# instead of the container (for testing).
+if fetch /data/photos "${PHOTOS_SRC:-}" "$work/photos" 2>/dev/null; then
+  mkdir -p "$STAGE_DIR/photos"
+  rsync -a --delete "$work/photos/" "$STAGE_DIR/photos/"
+  chmod -R u=rwX,g=rX,o= "$STAGE_DIR/photos"
+  if [ -n "${BACKUP_GROUP:-}" ]; then chgrp -R "$BACKUP_GROUP" "$STAGE_DIR/photos"; fi
+  log "photos staged ($(find "$STAGE_DIR/photos" -type f | wc -l) files)"
+else
+  log "no photos folder yet"
+fi
+
 # --- 2. Public export -----------------------------------------------------------------------
 fetch /data/exports/v1 "${EXPORT_SRC:-}" "$work/v1" ||
   fail "no export to publish (switched off after a failed rewrite? use Export now in /admin)"

@@ -6,6 +6,7 @@
 #      account can only read its backup folder (rrsync -ro), and this machine connects out, so
 #      nothing at home is exposed and a broken-into server can't reach these copies.
 #      Files are never deleted here because the server deleted them; the newest KEEP_FILES stay.
+#      It also mirrors the photos folder (people's photos, which can't be rebuilt from the database).
 #   2. Optionally updates a local mirror of the public RailTally/catalog-data repository.
 #   3. Optionally sends everything to one or more restic repositories (encrypted, deduplicated,
 #      with history): a local disk or NAS, and Backblaze B2 through its S3-compatible API.
@@ -53,6 +54,14 @@ before="$(find "$BACKUP_DIR" -maxdepth 1 -name 'catalog-*.sqlite' | wc -l)"
 rsync -a --include='catalog-*.sqlite' --exclude='*' -e "$ssh_cmd" "$REMOTE" "$BACKUP_DIR/"
 after="$(find "$BACKUP_DIR" -maxdepth 1 -name 'catalog-*.sqlite' | wc -l)"
 [ "$after" -gt 0 ] || fail "no backups pulled from $REMOTE"
+
+# Photos people sent (design doc 6.9): a mirror, so a photo the maintainer removed is removed here
+# too (older restic snapshots still hold it). A server with no photos yet is not an error.
+if rsync -a --delete -e "$ssh_cmd" "${REMOTE}photos/" "$BACKUP_DIR/photos/" 2>/dev/null; then
+  log "photos mirrored ($(find "$BACKUP_DIR/photos" -type f 2>/dev/null | wc -l) files)"
+else
+  log "no photos pulled (none on the server yet?)"
+fi
 
 # Keep the newest KEEP_FILES (names sort by date).
 find "$BACKUP_DIR" -maxdepth 1 -name 'catalog-*.sqlite' -printf '%f\n' | sort -r | tail -n +"$((KEEP_FILES + 1))" |

@@ -2035,7 +2035,7 @@ release after 0.7.1). Keep this list in sync as settings are added.
 - **How:** **Send…** next to a photo opens a window with the picture, what goes (only the picture), a check-the-contents note, and the tick **I took this photo and I agree that it is public domain (CC0)**. On the install's first send it also asks for the display name and credit choice. **Send photo** sends it; the card shows **Waiting for review**, **Check for an answer** asks the catalog, and an answer shows **Shown in the catalog**, the reviewer's note on a rejection (**Send again…**), or that the catalog took it down.
 - **Rules and limits:** one photo per request, never in bulk, never by default, browser sign-in only (no API token, no MCP tool). The stored copy must have its metadata removed (it always is for photos added since 1.24). 8 MB at most. The catalog re-encodes and strips the picture again, keeps a 1600 px copy and a 400 px thumbnail, and a person approves it (trusted keys too). 3 photos show per product; 20 a day per install. CC0, credit as the sender chose (name only if credited publicly). Not in the nightly export's files; the API lists photo addresses without names.
 - **Since:** the release after 0.9.6 (a guess: 0.9.7).
-- **Screenshots:** not taken yet: the photo card and its Send window (catalog answers need making up in `scripts/screenshots.ts`).
+- **Screenshots (taken 2026-12-19, catalog answers and the picture made up in `scripts/screenshots.ts`):** `catalog-photos-card`, `catalog-photo-send-dialog`.
 
 ### Community catalog website
 
