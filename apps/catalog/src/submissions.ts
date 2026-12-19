@@ -17,6 +17,7 @@
 // - a pack and the new pieces sent with it share a group, approved or rejected together.
 
 import { createHash, randomBytes } from 'node:crypto';
+import { type ContributorNameProblem, checkContributorName } from '@railtally/core/contributor-name';
 import { isValidGtin, normalizeBarcode, normalizeCatalogNumber, normalizeRoadNumber } from '@railtally/core/normalize';
 import { CATEGORIES } from '@railtally/shared';
 import { z } from 'zod';
@@ -38,6 +39,16 @@ export const MAX_LOOKUP = 100;
 const KeyInput = z.object({
   displayName: z.string().max(200),
   agreeCc0: z.literal(true),
+  /** Credit the name on the public pages (§6.8). An install from before that sends nothing: anonymous. */
+  credit: z.boolean().optional(),
+  /** The person understood the name is shown publicly. Needed with `credit`. */
+  agreePublic: z.boolean().optional(),
+});
+
+const KeyChange = z.object({
+  displayName: z.string().max(200).optional(),
+  credit: z.boolean().optional(),
+  agreePublic: z.boolean().optional(),
 });
 
 /** Strips control characters and runs of spaces from text people type. */
@@ -48,34 +59,170 @@ const clean = (s: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** The catalog's wording for each problem (English, as the rest of its answers; installs word their own). */
+const CONTRIBUTOR_NAME_MESSAGES: Record<ContributorNameProblem | 'taken', string> = {
+  empty: 'Give a display name.',
+  short: 'A display name needs at least 2 characters.',
+  long: 'A display name can be at most 40 characters.',
+  link: 'A display name can’t hold a web address or an email address.',
+  reserved: 'That name is kept for the RailTally catalog team. Please pick another.',
+  taken: 'Another contributor already uses that name. Please pick another.',
+};
+
+export type NameAnswer =
+  | { ok: true; name: string }
+  | { ok: false; code: ContributorNameProblem | 'taken' | 'hidden' | 'agree'; message: string };
+
+const MUST_AGREE = 'Tick the box to confirm you understand your name is shown publicly on the catalog.';
+const FAIL = (code: ContributorNameProblem | 'taken' | 'hidden' | 'agree', message?: string): NameAnswer => ({
+  ok: false,
+  code,
+  message:
+    message ?? (code === 'agree' ? MUST_AGREE : CONTRIBUTOR_NAME_MESSAGES[code as ContributorNameProblem | 'taken']),
+});
+
+/**
+ * Whether a name may be shown publicly: it follows the contributor name rules and no other
+ * contributor shows it (capitals, accents, spaces and punctuation ignored). `exceptKeyId` is the
+ * key that already has it, when renaming.
+ */
+export function checkPublicName(
+  db: CatalogDb,
+  input: string,
+  exceptKeyId?: string,
+): { ok: true; name: string; norm: string } | Extract<NameAnswer, { ok: false }> {
+  const checked = checkContributorName(input);
+  if (!checked.ok) return FAIL(checked.problem) as Extract<NameAnswer, { ok: false }>;
+  const taken = db
+    .prepare('SELECT id FROM submitter_keys WHERE display_name_norm = ? AND credit_public_at IS NOT NULL AND id <> ?')
+    .get(checked.norm, exceptKeyId ?? '');
+  if (taken) return FAIL('taken') as Extract<NameAnswer, { ok: false }>;
+  return checked;
+}
+
 /**
  * Makes a submit key. The key itself is returned once, here, and only its hash is stored. The
- * person must agree that what they send is CC0 (§10).
+ * person must agree that what they send is CC0 (§10). With `credit` they also agree the name is
+ * shown publicly (§6.8); without it (or from an install that predates credit) it is shown to
+ * reviewers only.
  */
 export function createSubmitterKey(
   db: CatalogDb,
   input: unknown,
   now = Date.now(),
-): { ok: true; key: string } | { ok: false; message: string } {
+): { ok: true; key: string } | { ok: false; message: string; code?: string } {
   const parsed = KeyInput.safeParse(input);
   if (!parsed.success) return { ok: false, message: 'Give a display name and agree that what you send is CC0.' };
-  const displayName = clean(parsed.data.displayName).slice(0, 60);
-  if (!displayName) return { ok: false, message: 'Give a display name and agree that what you send is CC0.' };
+  const wantsCredit = parsed.data.credit === true;
+  let displayName = clean(parsed.data.displayName).slice(0, 60);
+  let norm: string | null = null;
+  if (wantsCredit) {
+    if (parsed.data.agreePublic !== true) return { ok: false, code: 'agree', message: MUST_AGREE };
+    const name = checkPublicName(db, parsed.data.displayName);
+    if (!name.ok) return { ok: false, code: name.code, message: name.message };
+    displayName = name.name;
+    norm = name.norm;
+  } else if (!displayName) {
+    return { ok: false, message: 'Give a display name and agree that what you send is CC0.' };
+  }
   const key = `rtk_${randomBytes(32).toString('base64url')}`;
   const id = newId();
-  db.transaction(() => {
-    db.prepare(
-      'INSERT INTO submitter_keys (id, key_hash, display_name, agreed_cc0_at, created_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(id, sha256(key), displayName, now, now);
-    audit(db, { actor: `key:${id}`, action: 'submitter_key.create', targetType: 'submitter_key', targetId: id });
-  })();
+  try {
+    db.transaction(() => {
+      db.prepare(
+        `INSERT INTO submitter_keys (id, key_hash, display_name, display_name_norm, credit_public_at,
+           credit_decided_at, agreed_cc0_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        id,
+        sha256(key),
+        displayName,
+        norm,
+        wantsCredit ? now : null,
+        parsed.data.credit === undefined ? null : now,
+        now,
+        now,
+      );
+      audit(db, { actor: `key:${id}`, action: 'submitter_key.create', targetType: 'submitter_key', targetId: id });
+    })();
+  } catch (err) {
+    // Two installs taking the same name at once: the unique index decides.
+    if (wantsCredit && String(err).includes('UNIQUE'))
+      return { ok: false, code: 'taken', message: CONTRIBUTOR_NAME_MESSAGES.taken };
+    throw err;
+  }
   return { ok: true, key };
+}
+
+/**
+ * A contributor changes how they are credited: the name, or whether it is shown at all. Going
+ * public (or renaming while public) follows the same rules as a new key. A name the maintainer
+ * hid stays hidden until the maintainer allows it again.
+ */
+export function changeCredit(
+  db: CatalogDb,
+  keyId: string,
+  input: unknown,
+  now = Date.now(),
+): { ok: true; displayName: string; credit: boolean } | { ok: false; message: string; code: string } {
+  const parsed = KeyChange.safeParse(input);
+  if (!parsed.success) return { ok: false, code: 'invalid', message: 'Send a display name or a credit choice.' };
+  const row = db
+    .prepare('SELECT display_name, credit_public_at, name_hidden_at FROM submitter_keys WHERE id = ?')
+    .get(keyId) as { display_name: string; credit_public_at: number | null; name_hidden_at: number | null } | undefined;
+  if (!row) return { ok: false, code: 'invalid', message: 'Unknown key.' };
+  const wasPublic = row.credit_public_at !== null;
+  const credit = parsed.data.credit ?? wasPublic;
+  const typed = parsed.data.displayName;
+  let displayName = row.display_name;
+  let norm: string | null = null;
+  if (credit) {
+    if (row.name_hidden_at !== null)
+      return {
+        ok: false,
+        code: 'hidden',
+        message: 'The maintainer has hidden this name. Email info@railtally.com to have it shown again.',
+      };
+    if (!wasPublic && parsed.data.agreePublic !== true) return { ok: false, code: 'agree', message: MUST_AGREE };
+    const name = checkPublicName(db, typed ?? row.display_name, keyId);
+    if (!name.ok) return { ok: false, code: name.code, message: name.message };
+    displayName = name.name;
+    norm = name.norm;
+  } else if (typed !== undefined) {
+    displayName = clean(typed).slice(0, 60);
+    if (!displayName) return { ok: false, code: 'empty', message: CONTRIBUTOR_NAME_MESSAGES.empty };
+  }
+  try {
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE submitter_keys SET display_name = ?, display_name_norm = ?, credit_public_at = ?, credit_decided_at = ?
+          WHERE id = ?`,
+      ).run(displayName, norm, credit ? (row.credit_public_at ?? now) : null, now, keyId);
+      audit(db, {
+        actor: `key:${keyId}`,
+        action: 'submitter_key.credit',
+        targetType: 'submitter_key',
+        targetId: keyId,
+        detail: { credit, renamed: displayName !== row.display_name },
+      });
+    })();
+  } catch (err) {
+    if (credit && String(err).includes('UNIQUE'))
+      return { ok: false, code: 'taken', message: CONTRIBUTOR_NAME_MESSAGES.taken };
+    throw err;
+  }
+  return { ok: true, displayName, credit };
 }
 
 export interface SubmitterKey {
   id: string;
   displayName: string;
   blocked: boolean;
+  /** Shown by name on the public pages. */
+  credit: boolean;
+  /** The install has answered the credit question (keys from before it haven't). */
+  decided: boolean;
+  /** The maintainer hid the name. */
+  hidden: boolean;
 }
 
 /**
@@ -91,9 +238,29 @@ export function authenticateKey(db: CatalogDb, header: string | undefined): Subm
   const m = /^Bearer\s+(rtk_[A-Za-z0-9_-]{20,100})\s*$/.exec(header ?? '');
   if (!m) return null;
   const row = db
-    .prepare('SELECT id, display_name, blocked_at FROM submitter_keys WHERE key_hash = ?')
-    .get(sha256(m[1] as string)) as { id: string; display_name: string; blocked_at: number | null } | undefined;
-  return row ? { id: row.id, displayName: row.display_name, blocked: row.blocked_at !== null } : null;
+    .prepare(
+      'SELECT id, display_name, blocked_at, credit_public_at, credit_decided_at, name_hidden_at FROM submitter_keys WHERE key_hash = ?',
+    )
+    .get(sha256(m[1] as string)) as
+    | {
+        id: string;
+        display_name: string;
+        blocked_at: number | null;
+        credit_public_at: number | null;
+        credit_decided_at: number | null;
+        name_hidden_at: number | null;
+      }
+    | undefined;
+  return row
+    ? {
+        id: row.id,
+        displayName: row.display_name,
+        blocked: row.blocked_at !== null,
+        credit: row.credit_public_at !== null,
+        decided: row.credit_decided_at !== null,
+        hidden: row.name_hidden_at !== null,
+      }
+    : null;
 }
 
 // --- What a batch holds -------------------------------------------------------------------------

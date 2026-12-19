@@ -325,7 +325,8 @@ export function approveGroups(
   db.transaction(() => {
     const made = new Map<string, string>();
     for (const p of plans)
-      if (p.row.kind === 'create') made.set(p.row.id, insertProduct(db, refs, p.facts, p.waiting, now));
+      if (p.row.kind === 'create')
+        made.set(p.row.id, insertProduct(db, refs, p.facts, p.waiting, now, p.row.submitter_key_id));
     const insertContent = db.prepare(
       'INSERT INTO product_contents (id, parent_id, child_id, quantity) VALUES (?, ?, ?, ?)',
     );
@@ -341,7 +342,7 @@ export function approveGroups(
     const changed: string[] = [];
     for (const p of plans) {
       if (p.row.kind !== 'update' || !p.changes) continue;
-      updateFacts(db, refs, p.row.product_id as string, p.changes, now);
+      updateFacts(db, refs, p.row.product_id as string, p.changes, now, p.row.submitter_key_id);
       changed.push(p.row.product_id as string);
     }
     // Packs holding a corrected product change with it (§13 2026-12-11, T7).
@@ -661,6 +662,10 @@ export interface SenderRow extends Sender {
   blockedAt: number | null;
   blockedNote: string | null;
   trustedAt: number | null;
+  /** Credited by name on the public pages (§6.8). */
+  credited: boolean;
+  /** The maintainer hid the name. */
+  nameHidden: boolean;
 }
 
 /** How many contributors one page of "All contributors" shows. */
@@ -697,9 +702,11 @@ export function listSenders(db: CatalogDb, q: SenderQuery = {}): { rows: SenderR
     blocked_at: number | null;
     blocked_note: string | null;
     trusted_at: number | null;
+    credit_public_at: number | null;
+    name_hidden_at: number | null;
   };
   const cols =
-    'id, display_name, approved_count, rejected_count, created_at, last_used_at, blocked_at, blocked_note, trusted_at';
+    'id, display_name, approved_count, rejected_count, created_at, last_used_at, blocked_at, blocked_note, trusted_at, credit_public_at, name_hidden_at';
   let rows: Row[];
   let more = false;
   const wanted = q.reference
@@ -752,8 +759,34 @@ export function listSenders(db: CatalogDb, q: SenderQuery = {}): { rows: SenderR
       blockedAt: r.blocked_at,
       blockedNote: r.blocked_note,
       trustedAt: r.trusted_at,
+      credited: r.credit_public_at !== null,
+      nameHidden: r.name_hidden_at !== null,
     })),
   };
+}
+
+/**
+ * Hides a contributor's name from the public pages (an offensive name, or someone else's), or
+ * allows it again (maintainer only, enforced by the admin routes). While hidden the key is
+ * counted as anonymous and can't turn credit back on by itself (§6.8).
+ */
+export function setNameHidden(db: CatalogDb, keyId: string, hidden: boolean, actor: string): boolean {
+  const row = db.prepare('SELECT id FROM submitter_keys WHERE id = ?').get(keyId);
+  if (!row) return false;
+  db.transaction(() => {
+    if (hidden)
+      db.prepare(
+        'UPDATE submitter_keys SET name_hidden_at = ?, credit_public_at = NULL, display_name_norm = NULL WHERE id = ?',
+      ).run(Date.now(), keyId);
+    else db.prepare('UPDATE submitter_keys SET name_hidden_at = NULL WHERE id = ?').run(keyId);
+    audit(db, {
+      actor,
+      action: hidden ? 'submitter_key.hide_name' : 'submitter_key.allow_name',
+      targetType: 'submitter_keys',
+      targetId: keyId,
+    });
+  })();
+  return true;
 }
 
 /**
@@ -878,7 +911,14 @@ function columnsOf(refs: References, f: Facts) {
 }
 
 /** A new community product: CC0, no credit line (§10). */
-function insertProduct(db: CatalogDb, refs: References, f: Facts, waiting: boolean, now: number): string {
+function insertProduct(
+  db: CatalogDb,
+  refs: References,
+  f: Facts,
+  waiting: boolean,
+  now: number,
+  keyId: string,
+): string {
   const id = newId();
   const cols = {
     id,
@@ -890,6 +930,7 @@ function insertProduct(db: CatalogDb, refs: References, f: Facts, waiting: boole
     credit: null,
     created_at: now,
     updated_at: now,
+    created_by_key_id: keyId,
   };
   const keys = Object.keys(cols);
   db.prepare(`INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(
@@ -912,11 +953,18 @@ function updateFacts(
   productId: string,
   changes: Partial<Record<UpdateField, unknown>>,
   now: number,
+  keyId: string,
 ): void {
   const current = getProduct(db, productId);
   if (!current) return;
   const f = { ...factsOf(current), ...changes } as Facts;
-  const cols = { ...columnsOf(refs, f), revision: current.revision + 1, updated_at: now };
+  const cols = {
+    ...columnsOf(refs, f),
+    revision: current.revision + 1,
+    updated_at: now,
+    edited_at: now,
+    edited_by_key_id: keyId,
+  };
   db.prepare(
     `UPDATE products SET ${Object.keys(cols)
       .map((k) => `${k} = ?`)

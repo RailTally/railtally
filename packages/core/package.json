@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./amount": "./src/amount.ts",
     "./barcode-guess": "./src/barcode-guess.ts",
+    "./contributor-name": "./src/contributor-name.ts",
     "./invoice": "./src/invoice/index.ts",
     "./normalize": "./src/normalize.ts",
     "./units": "./src/units.ts",

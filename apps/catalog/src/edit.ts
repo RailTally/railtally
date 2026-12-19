@@ -120,7 +120,16 @@ export function updateProduct(
 
   const changed = Object.entries(next).filter(([k, v]) => row[k] !== v);
   if (!changed.length) return { ok: true, changed: [] };
-  const cols = { ...next, search_norm: searchText(next, refs), revision: row.revision + 1, updated_at: Date.now() };
+  const now = Date.now();
+  const cols = {
+    ...next,
+    search_norm: searchText(next, refs),
+    revision: row.revision + 1,
+    updated_at: now,
+    // Staff's own edit: credited to the catalog team (§6.8).
+    edited_at: now,
+    edited_by_key_id: null,
+  };
   db.transaction(() => {
     db.prepare(
       `UPDATE products SET ${Object.keys(cols)

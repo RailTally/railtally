@@ -1129,7 +1129,9 @@
     "catalogSend": {
       "turnedOff": "Sending to the community catalog is turned off. An administrator can turn it on in Settings → Admin.",
       "browserOnly": "Sending to the community catalog needs a browser sign-in, not an API token.",
-      "needsName": "Give a display name and agree to CC0 before the first send.",
+      "needsName": "Give a display name and agree to CC0 before the first send. To be credited by name, tick that you understand the name is shown publicly.",
+      "nameRefused": "The community catalog can't use that name.",
+      "noKey": "This install hasn't sent anything to the community catalog yet, so it has no name to change.",
       "keyRefused": "The community catalog no longer knows this install's key. An administrator can forget it on Settings → Admin, and the next send gets a new one.",
       "keyBlocked": "This install has been blocked from the RailTally community catalog. To regain access or for more information, email info@railtally.com and quote reference {{reference}}.",
       "keyNotForgettable": "Only a key the community catalog no longer knows can be forgotten. A blocked key stays: email info@railtally.com and quote its reference.",

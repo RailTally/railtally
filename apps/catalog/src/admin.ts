@@ -45,6 +45,7 @@ import {
   type SubmissionRow,
   setKeyBlocked,
   setKeyTrusted,
+  setNameHidden,
   waitingEntries,
 } from './review.ts';
 import {
@@ -666,6 +667,17 @@ export function adminRoutes(opts: AdminOptions) {
     return c.redirect(`${to}${to.includes('?') ? '&' : '?'}msg=${blocked ? 'blocked' : 'unblocked'}`, 303);
   });
 
+  // Hiding a contributor's name from the public pages (maintainer only, above; §6.8).
+  app.post('/admin/senders/:id/hide-name', async (c) => {
+    const f = await c.req.parseBody();
+    const hidden = f.hidden === 'on';
+    if (!setNameHidden(db(), c.req.param('id'), hidden, c.get('staff').username)) return c.notFound();
+    const back = String(f.back ?? '');
+    const sendersView = /^\/admin\/senders\?show=(all|trusted)(&q=[^&#]{0,300})?(&after=[0-9a-f-]{1,60})?$/.test(back);
+    const to = back === '/admin/senders' || sendersView ? back : '/admin/senders?show=all';
+    return c.redirect(`${to}${to.includes('?') ? '&' : '?'}msg=${hidden ? 'nameHidden' : 'nameAllowed'}`, 303);
+  });
+
   // Trusting a key (maintainer only, above; the maintainer 2026-12-18): its sends are approved as
   // they arrive, unless a check flags them (trusted.ts).
   app.post('/admin/senders/:id/trust', async (c) => {
@@ -731,6 +743,8 @@ export function adminRoutes(opts: AdminOptions) {
           ['blocked', '<p class="good">Blocked.</p>'],
           ['trusted', '<p class="good">Trusted: its sends are published as they arrive.</p>'],
           ['untrusted', '<p class="good">No longer trusted: its sends wait for review.</p>'],
+          ['nameHidden', '<p class="good">Name hidden: the contributor is shown as anonymous.</p>'],
+          ['nameAllowed', '<p class="good">Name allowed again: the contributor can choose to be credited.</p>'],
           ['trustBlocked', '<p class="bad">A blocked key can’t be trusted. Unblock it first.</p>'],
         ]).get(msg ?? '') ?? ''
       }
@@ -740,12 +754,12 @@ export function adminRoutes(opts: AdminOptions) {
       ${
         rows.length === 0
           ? `<p>${empty}</p>`
-          : `<table><thead><tr><th>Reference</th><th>Name</th><th>Approved / rejected</th><th>Made</th><th>Last used</th><th>Blocked</th><th>Trusted</th><th></th></tr></thead><tbody>
+          : `<table><thead><tr><th>Reference</th><th>Name</th><th>Credited</th><th>Approved / rejected</th><th>Made</th><th>Last used</th><th>Blocked</th><th>Trusted</th><th></th></tr></thead><tbody>
         ${rows
           .map(
             (
               r,
-            ) => `<tr><td><code>${h(r.reference)}</code></td><td>${h(r.displayName)}</td><td>${r.approved} / ${r.rejected}</td>
+            ) => `<tr><td><code>${h(r.reference)}</code></td><td>${h(r.displayName)}</td><td>${r.nameHidden ? 'Hidden' : r.credited ? 'Public' : 'Anonymous'}</td><td>${r.approved} / ${r.rejected}</td>
               <td>${h(date(r.createdAt))}</td><td>${h(date(r.lastUsedAt))}</td>
               <td>${r.blocked ? `${h(date(r.blockedAt))}${r.blockedNote ? `<br><span class="muted">${h(r.blockedNote)}</span>` : ''}` : 'No'}</td>
               <td>${r.trusted ? h(date(r.trustedAt)) : 'No'}</td>
@@ -756,7 +770,10 @@ export function adminRoutes(opts: AdminOptions) {
                 <input type="hidden" name="back" value="${h(here)}">
                 ${r.trusted ? `<button class="secondary" aria-label="Stop trusting ${h(r.displayName)}">Stop trusting</button>` : `<input type="hidden" name="trusted" value="on"><button class="secondary" aria-label="Trust ${h(r.displayName)}">Trust</button>`}
               </form> `
-              }<form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/block" class="inline">${csrfField(staff)}
+              }<form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/hide-name" class="inline">${csrfField(staff)}
+                <input type="hidden" name="back" value="${h(here)}">
+                ${r.nameHidden ? '<button class="secondary">Allow name</button>' : `<input type="hidden" name="hidden" value="on"><button class="secondary" aria-label="Hide ${h(r.displayName)} from the public pages">Hide name</button>`}
+              </form> <form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/block" class="inline">${csrfField(staff)}
                 <input type="hidden" name="back" value="${h(here)}">
                 ${r.blocked ? '<button class="secondary">Unblock</button>' : `<input type="hidden" name="blocked" value="on"><input type="text" name="note" maxlength="500" placeholder="Why (kept privately)" aria-label="Why block ${h(r.displayName)} (kept privately)"> <button class="secondary">Block</button>`}
               </form></td></tr>`,

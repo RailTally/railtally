@@ -901,7 +901,13 @@ describe('blocked installs and their reference', () => {
     expect(ok.status).toBe(200);
     // An answer about one key must never sit in a shared cache (Antigravity review K4).
     expect(ok.headers.get('cache-control')).toBe('no-store');
-    expect(await ok.json()).toEqual({ displayName: 'Tester', reference: keyReference(key) });
+    expect(await ok.json()).toEqual({
+      displayName: 'Tester',
+      reference: keyReference(key),
+      credit: false,
+      decided: false,
+      hidden: false,
+    });
     expect((await me('rtk_unknownunknownunknownunknown')).status).toBe(401);
     setKeyBlocked(db, key, true, 'Spam', 'maint');
     const blocked = await me(secret);

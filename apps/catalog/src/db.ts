@@ -426,6 +426,43 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE submitter_keys ADD COLUMN trusted_at INTEGER;
   `,
+  // 10: credit for contributors (the maintainer, 2026-12-19; docs/community-catalog.md §6.8).
+  // A contributor may choose to be credited by display name on the public pages. Names given
+  // before this were promised private, so every existing key stays anonymous until its install
+  // confirms (credit_decided_at is empty until it has answered). A public name is unique once
+  // capitals, accents, spaces and punctuation are ignored (display_name_norm). Products keep who
+  // created them and who last changed them through a published send or an admin edit or upload
+  // (the key is empty for staff and manufacturer uploads); worked out from the approved
+  // submissions for what is already published: a creating approval is the one made at the
+  // moment the product was created, an approved correction later than that is an edit.
+  `
+  ALTER TABLE submitter_keys ADD COLUMN display_name_norm TEXT;
+  ALTER TABLE submitter_keys ADD COLUMN credit_public_at INTEGER;
+  ALTER TABLE submitter_keys ADD COLUMN credit_decided_at INTEGER;
+  ALTER TABLE submitter_keys ADD COLUMN name_hidden_at INTEGER;
+  CREATE UNIQUE INDEX submitter_keys_public_name_uq ON submitter_keys (display_name_norm)
+    WHERE credit_public_at IS NOT NULL;
+  ALTER TABLE products ADD COLUMN created_by_key_id TEXT REFERENCES submitter_keys(id);
+  ALTER TABLE products ADD COLUMN edited_at INTEGER;
+  ALTER TABLE products ADD COLUMN edited_by_key_id TEXT REFERENCES submitter_keys(id);
+  CREATE INDEX products_created_by_idx ON products (created_by_key_id);
+  UPDATE products SET created_by_key_id = (
+    SELECT s.submitter_key_id FROM submissions s
+     WHERE s.published_id = products.id AND s.status = 'approved' AND s.kind = 'create'
+       AND ABS(s.reviewed_at - products.created_at) <= 2000
+     ORDER BY s.reviewed_at, s.id LIMIT 1)
+   WHERE source = 'community';
+  UPDATE products SET edited_at = (
+      SELECT s.reviewed_at FROM submissions s
+       WHERE s.published_id = products.id AND s.status = 'approved' AND s.kind = 'update'
+       ORDER BY s.reviewed_at DESC, s.id DESC LIMIT 1),
+    edited_by_key_id = (
+      SELECT s.submitter_key_id FROM submissions s
+       WHERE s.published_id = products.id AND s.status = 'approved' AND s.kind = 'update'
+       ORDER BY s.reviewed_at DESC, s.id DESC LIMIT 1)
+   WHERE EXISTS (SELECT 1 FROM submissions s
+       WHERE s.published_id = products.id AND s.status = 'approved' AND s.kind = 'update');
+  `,
 ];
 
 /**

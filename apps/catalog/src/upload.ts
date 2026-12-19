@@ -1162,6 +1162,9 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
         ),
         revision: existing.revision + 1,
         updated_at: now,
+        // Changed by staff's upload, not by a contributor (§6.8).
+        edited_at: now,
+        edited_by_key_id: null,
       };
       db.prepare(
         `UPDATE products SET ${Object.keys(cols)

@@ -14,6 +14,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { type AdminOptions, adminRoutes } from './admin.ts';
+import { leaderboard, productCredit } from './contributors.ts';
 import type { CatalogDb } from './db.ts';
 import { EXPORT_VERSION, exportIsCurrent } from './export.ts';
 import { prefixesEtag, publicPrefixes } from './prefixes.ts';
@@ -34,10 +35,12 @@ import {
   seriesSubmissionStatus,
   submitSeries,
 } from './series.ts';
-import { homePage, logo, messagePage, Names, productPage, searchPage } from './site.ts';
+import { contributorsPage, homePage, logo, messagePage, Names, productPage, searchPage } from './site.ts';
 import { type CatalogStats, catalogStats } from './stats.ts';
 import {
   authenticateKey,
+  changeCredit,
+  checkPublicName,
   createSubmitterKey,
   keyReference,
   lookupProducts,
@@ -304,7 +307,44 @@ export function createCatalogApp(opts: AppOptions) {
   app.get('/api/v1/submitter-keys/me', (c) => {
     const key = keyOf(c);
     if (key instanceof Response) return key;
-    return c.json({ displayName: key.displayName, reference: keyReference(key.id) });
+    return c.json({
+      displayName: key.displayName,
+      reference: keyReference(key.id),
+      credit: key.credit,
+      decided: key.decided,
+      hidden: key.hidden,
+    });
+  });
+
+  // Whether a display name can be shown publicly (§6.8): the same check a new key or a rename
+  // makes, so the install can tell the person while they type. Anonymous, rate-limited.
+  const nameLimiter = new MinuteLimiter(60);
+  app.get('/api/v1/display-names/check', (c) => {
+    const ip = opts.clientAddress(c.req.raw, c.env?.incoming?.socket?.remoteAddress);
+    if (!nameLimiter.allow(ip)) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'rate_limited', message: 'Too many name checks. Try again in a minute.' }, 429);
+    }
+    const key = authenticateKey(opts.db(), c.req.header('authorization'));
+    const checked = checkPublicName(opts.db(), (c.req.query('name') ?? '').slice(0, 200), key?.id);
+    return c.json(
+      checked.ok
+        ? { available: true, name: checked.name }
+        : { available: false, code: checked.code, message: checked.message },
+    );
+  });
+
+  // The contributor changes the name or whether it is credited (the maintainer, 2026-12-19).
+  app.post('/api/v1/submitter-keys/me', limitBody, async (c) => {
+    const key = keyOf(c);
+    if (key instanceof Response) return key;
+    if (!sendLimiter.allow(key.id)) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'rate_limited', message: 'Too many changes. Try again in a minute.' }, 429);
+    }
+    const done = changeCredit(opts.db(), key.id, await body(c));
+    if (!done.ok) return c.json({ error: done.code, message: done.message }, 400);
+    return c.json({ displayName: done.displayName, credit: done.credit });
   });
 
   app.post('/api/v1/submitter-keys', limitBody, async (c) => {
@@ -317,7 +357,7 @@ export function createCatalogApp(opts: AppOptions) {
       );
     }
     const made = createSubmitterKey(opts.db(), await body(c));
-    if (!made.ok) return c.json({ error: 'validation_failed', message: made.message }, 400);
+    if (!made.ok) return c.json({ error: made.code ?? 'validation_failed', message: made.message }, 400);
     return c.json({ key: made.key }, 201);
   });
 
@@ -552,7 +592,15 @@ export function createCatalogApp(opts: AppOptions) {
     if (!product) return c.html(messagePage('Not in the catalog', 'There is no product at this address.'), 404);
     // A withdrawn duplicate leads to the product that replaced it.
     if (product.id !== id) return c.redirect(`/products/${product.id}`, 301);
-    return c.html(productPage(product, names, opts.publicUrl));
+    return c.html(productPage(product, names, opts.publicUrl, productCredit(opts.db(), product.id)));
+  });
+
+  app.use('/contributors', pageLimit);
+  app.get('/contributors', (c) => {
+    const scale = (c.req.query('scale') ?? '').slice(0, 60);
+    const board = leaderboard(opts.db(), scale || undefined);
+    c.header('Cache-Control', 'public, max-age=60');
+    return c.html(contributorsPage(board, board.scales.includes(scale) ? scale : '', names, opts.publicUrl));
   });
 
   app.get('/favicon.svg', (c) => {

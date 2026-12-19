@@ -1,0 +1,240 @@
+// Crediting contributors (docs/community-catalog.md §6.8; the maintainer, 2026-12-19): public
+// display names that are unique, who added and last changed a product, and the leaderboard.
+
+import Database from 'better-sqlite3';
+import { describe, expect, it } from 'vitest';
+import { createCatalogApp } from '../src/app.ts';
+import { BUNDLED_SEED_DIR } from '../src/config.ts';
+import { leaderboard, productCredit } from '../src/contributors.ts';
+import { MIGRATIONS, openCatalog } from '../src/db.ts';
+import { loadReferences } from '../src/references.ts';
+import { setKeyBlocked, setKeyTrusted, setNameHidden } from '../src/review.ts';
+import { authenticateKey, changeCredit, checkPublicName, createSubmitterKey, submitBatch } from '../src/submissions.ts';
+import { approveTrustedSend } from '../src/trusted.ts';
+
+const refs = loadReferences(BUNDLED_SEED_DIR);
+
+function newKey(db: ReturnType<typeof openCatalog>, name: string, credit?: boolean) {
+  const made = createSubmitterKey(db, {
+    displayName: name,
+    agreeCc0: true,
+    ...(credit === undefined ? {} : { credit, agreePublic: credit }),
+  });
+  if (!made.ok) throw new Error(made.message);
+  const key = authenticateKey(db, `Bearer ${made.key}`);
+  if (!key) throw new Error('no key');
+  setKeyTrusted(db, key.id, true, 'maint');
+  return key.id;
+}
+
+let n = 0;
+const facts = (extra: Record<string, unknown> = {}) => ({
+  category: 'rolling_stock',
+  manufacturerKey: 'mfr:atlas',
+  catalogNumber: `5000${String(++n).padStart(4, '0')}`,
+  name: 'Covered hopper',
+  scaleKey: 'scale:n',
+  roadNameKey: 'road:cn',
+  roadNumber: String(1000 + n),
+  ...extra,
+});
+/** Sends and publishes products as a trusted key; returns the new product ids. */
+function publish(db: ReturnType<typeof openCatalog>, keyId: string, items: unknown[]) {
+  const r = submitBatch(db, refs, keyId, { sendId: `send-${String(++n).padStart(6, '0')}`, items });
+  if (!r.ok) throw new Error(JSON.stringify(r.problems));
+  approveTrustedSend(db, refs, keyId, r.batchId);
+  return db
+    .prepare('SELECT id FROM products ORDER BY created_at, id')
+    .all()
+    .map((x) => (x as { id: string }).id);
+}
+
+describe('public display names', () => {
+  it('are unique whatever the capitals, accents, spaces or punctuation', () => {
+    const db = openCatalog(':memory:');
+    newKey(db, 'Ben R', true);
+    for (const same of ['ben r', 'BÉN  R.', 'b-e-n r'])
+      expect(
+        createSubmitterKey(db, { displayName: same, agreeCc0: true, credit: true, agreePublic: true }),
+      ).toMatchObject({
+        ok: false,
+        code: 'taken',
+      });
+    expect(checkPublicName(db, 'Sam')).toMatchObject({ ok: true, name: 'Sam' });
+    expect(checkPublicName(db, 'ben r')).toMatchObject({ ok: false, code: 'taken' });
+  });
+
+  it('can’t be a staff-looking name, a link, or taken without the tick', () => {
+    const db = openCatalog(':memory:');
+    const ask = (displayName: string, agreePublic = true) =>
+      createSubmitterKey(db, { displayName, agreeCc0: true, credit: true, agreePublic });
+    expect(ask('Admin')).toMatchObject({ ok: false, code: 'reserved' });
+    expect(ask('me@example.com')).toMatchObject({ ok: false, code: 'link' });
+    expect(ask('Sam', false)).toMatchObject({ ok: false, code: 'agree' });
+    expect(ask('Sam')).toMatchObject({ ok: true });
+  });
+
+  it('stay private for an install that doesn’t ask to be credited, and for keys from before', () => {
+    const db = openCatalog(':memory:');
+    newKey(db, 'Quiet'); // an older install: no credit choice sent
+    const key = newKey(db, 'Quiet', false); // a newer one that chose anonymous
+    expect(authenticateKey(db, 'Bearer nope')).toBeNull();
+    const row = db.prepare('SELECT credit_public_at, credit_decided_at FROM submitter_keys').all() as {
+      credit_public_at: number | null;
+      credit_decided_at: number | null;
+    }[];
+    expect(row[0]).toEqual({ credit_public_at: null, credit_decided_at: null });
+    expect(row[1]?.credit_public_at).toBeNull();
+    expect(row[1]?.credit_decided_at).not.toBeNull();
+    // Anonymous names may repeat; a public one can then still take that name.
+    expect(checkPublicName(db, 'Quiet')).toMatchObject({ ok: true });
+    expect(key).toBeTruthy();
+  });
+
+  it('can be changed: renamed, hidden, shown again; a hidden name stays hidden until the maintainer allows it', () => {
+    const db = openCatalog(':memory:');
+    const a = newKey(db, 'Alex', true);
+    newKey(db, 'Sam', true);
+    expect(changeCredit(db, a, { displayName: 'sam' })).toMatchObject({ ok: false, code: 'taken' });
+    expect(changeCredit(db, a, { displayName: 'Alexis' })).toEqual({ ok: true, displayName: 'Alexis', credit: true });
+    expect(changeCredit(db, a, { credit: false })).toEqual({ ok: true, displayName: 'Alexis', credit: false });
+    // Going public again needs the tick.
+    expect(changeCredit(db, a, { credit: true })).toMatchObject({ ok: false, code: 'agree' });
+    expect(changeCredit(db, a, { credit: true, agreePublic: true })).toMatchObject({ ok: true, credit: true });
+    db.prepare('UPDATE submitter_keys SET name_hidden_at = 1, credit_public_at = NULL WHERE id = ?').run(a);
+    expect(changeCredit(db, a, { credit: true, agreePublic: true })).toMatchObject({ ok: false, code: 'hidden' });
+  });
+});
+
+describe('who added and changed a product', () => {
+  it('records the sender of a new product and of a correction, shown by name only when credited', () => {
+    const db = openCatalog(':memory:');
+    const sam = newKey(db, 'Sam', true);
+    const quiet = newKey(db, 'Quiet', false);
+    const [first] = publish(db, sam, [{ kind: 'create', ref: 'a', facts: facts() }]);
+    expect(productCredit(db, first as string)).toMatchObject({
+      createdBy: { kind: 'person', name: 'Sam' },
+      edited: null,
+    });
+    publish(db, quiet, [
+      { kind: 'update', ref: 'u', productId: first, baseRevision: 1, changes: { paintScheme: 'Black' } },
+    ]);
+    expect(productCredit(db, first as string)?.edited?.by).toEqual({ kind: 'anonymous' });
+    // Blocking a key stops its name being shown; hiding does too.
+    setKeyBlocked(db, sam, true, '', 'maint');
+    expect(productCredit(db, first as string)?.createdBy).toEqual({ kind: 'anonymous' });
+  });
+
+  it('credits staff edits and uploads to the team or the maker', () => {
+    const db = openCatalog(':memory:');
+    db.prepare(
+      "INSERT INTO products (id, category, manufacturer_key, catalog_number, catalog_number_norm, name, source, licence, status, created_at, updated_at) VALUES ('m', 'rolling_stock', 'mfr:atlas', '1', '1', 'x', 'manufacturer', 'CC-BY-4.0', 'published', 1, 1)",
+    ).run();
+    db.prepare(
+      "INSERT INTO products (id, category, manufacturer_key, catalog_number, catalog_number_norm, name, source, licence, status, created_at, updated_at) VALUES ('c', 'rolling_stock', 'mfr:atlas', '2', '2', 'x', 'community', 'CC0-1.0', 'published', 1, 1)",
+    ).run();
+    expect(productCredit(db, 'm')?.createdBy).toEqual({ kind: 'maker' });
+    expect(productCredit(db, 'c')?.createdBy).toEqual({ kind: 'team' });
+    db.prepare("UPDATE products SET edited_at = 5 WHERE id = 'c'").run();
+    expect(productCredit(db, 'c')?.edited).toEqual({ at: 5, by: { kind: 'team' } });
+  });
+});
+
+describe('the leaderboard', () => {
+  it('counts products added and corrections per credited person, with everyone else together', () => {
+    const db = openCatalog(':memory:');
+    const sam = newKey(db, 'Sam', true);
+    const alex = newKey(db, 'Alex', true);
+    const quiet = newKey(db, 'Quiet', false);
+    const [h1] = publish(db, sam, [
+      { kind: 'create', ref: 'a', facts: facts() },
+      { kind: 'create', ref: 'b', facts: facts() },
+    ]);
+    publish(db, alex, [{ kind: 'create', ref: 'c', facts: facts({ scaleKey: 'scale:ho' }) }]);
+    publish(db, quiet, [{ kind: 'create', ref: 'd', facts: facts() }]);
+    publish(db, alex, [{ kind: 'update', ref: 'u', productId: h1, baseRevision: 1, changes: { paintScheme: 'Red' } }]);
+    expect(leaderboard(db)).toMatchObject({
+      rows: [
+        { name: 'Sam', added: 2, corrections: 0 },
+        { name: 'Alex', added: 1, corrections: 1 },
+      ],
+      anonymous: { people: 1, added: 1, corrections: 0 },
+      scales: ['scale:ho', 'scale:n'],
+    });
+    // Per scale: Sam's two are N, Alex's added one is HO; the correction was to an N product.
+    expect(leaderboard(db, 'scale:ho').rows).toEqual([{ name: 'Alex', added: 1, corrections: 0 }]);
+    expect(leaderboard(db, 'scale:n').rows.map((r) => r.name)).toEqual(['Sam', 'Alex']);
+    // A blocked contributor drops into the anonymous line.
+    setKeyBlocked(db, sam, true, '', 'maint');
+    expect(leaderboard(db).rows.map((r) => r.name)).toEqual(['Alex']);
+    expect(leaderboard(db).anonymous).toMatchObject({ people: 2, added: 3 });
+  });
+
+  it('shows on the public pages, with names escaped, and never in the API', async () => {
+    const db = openCatalog(':memory:');
+    const sam = newKey(db, '<b>Sam</b>', true);
+    const [id] = publish(db, sam, [{ kind: 'create', ref: 'a', facts: facts() }]);
+    const app = createCatalogApp({
+      db: () => db,
+      refs,
+      exportsDir: '/tmp/none',
+      publicUrl: 'https://catalog.example',
+      ratePerMinute: 1000,
+      clientAddress: () => 'x',
+    });
+    const board = await (await app.request('/contributors')).text();
+    expect(board).toContain('&lt;b&gt;Sam&lt;/b&gt;');
+    expect(board).not.toContain('<b>Sam</b>');
+    expect(await (await app.request('/contributors?scale=scale:n')).text()).toContain('Sam');
+    const page = await (await app.request(`/products/${id}`)).text();
+    expect(page).toMatch(/Added on .* by &lt;b&gt;Sam&lt;\/b&gt;/);
+    const api = await (await app.request(`/api/v1/products/${id}`)).text();
+    expect(api).not.toContain('Sam');
+  });
+});
+
+describe('hiding a name', () => {
+  it('shows the contributor as anonymous and stops them turning credit back on until allowed again', () => {
+    const db = openCatalog(':memory:');
+    const sam = newKey(db, 'Sam', true);
+    publish(db, sam, [{ kind: 'create', ref: 'a', facts: facts() }]);
+    expect(setNameHidden(db, sam, true, 'maint')).toBe(true);
+    expect(leaderboard(db)).toMatchObject({ rows: [], anonymous: { people: 1, added: 1 } });
+    expect(changeCredit(db, sam, { credit: true, agreePublic: true })).toMatchObject({ ok: false, code: 'hidden' });
+    setNameHidden(db, sam, false, 'maint');
+    expect(changeCredit(db, sam, { credit: true, agreePublic: true })).toMatchObject({ ok: true });
+    expect(leaderboard(db).rows.map((r) => r.name)).toEqual(['Sam']);
+    expect(setNameHidden(db, 'nobody', true, 'maint')).toBe(false);
+  });
+});
+
+describe('catalog migration 10: crediting what is already published', () => {
+  it('works out the creator from the approval made when the product was created, and the last correction', () => {
+    const path = ':memory:';
+    const db = new Database(path);
+    db.pragma('foreign_keys = OFF');
+    for (let v = 0; v < 9; v++) db.exec(MIGRATIONS[v] as string);
+    db.pragma('user_version = 9');
+    db.exec(`
+      INSERT INTO submitter_keys (id, key_hash, display_name, agreed_cc0_at, created_at) VALUES ('k1','h1','Old',1,1),('k2','h2','Other',1,1);
+      INSERT INTO products (id, category, manufacturer_key, catalog_number, catalog_number_norm, name, source, licence, status, created_at, updated_at, revision)
+        VALUES ('p1','rolling_stock','mfr:atlas','1','1','x','community','CC0-1.0','published',1000,5000,3);
+      INSERT INTO submission_batches (id, submitter_key_id, send_id, digest, result, created_at) VALUES ('b1','k1','s1','d','{}',1000),('b2','k2','s2','d','{}',1000);
+      INSERT INTO submissions (id, batch_id, group_id, product_id, kind, manufacturer_key, catalog_number_norm, road_number_norm, data, submitter_key_id, status, reviewed_at, published_id, created_at)
+        VALUES ('s1','b1','g1',NULL,'create','mfr:atlas','1','','{}','k1','approved',1000,'p1',1),
+               ('s2','b2','g2',NULL,'create','mfr:atlas','1','','{}','k2','approved',3000,'p1',1),
+               ('s3','b2','g3','p1','update','mfr:atlas','1','','{}','k2','approved',4000,'p1',1);
+    `);
+    db.pragma('foreign_keys = ON');
+    db.exec(MIGRATIONS[9] as string);
+    expect(
+      db
+        .prepare("SELECT created_by_key_id AS c, edited_at AS at, edited_by_key_id AS e FROM products WHERE id='p1'")
+        .get(),
+    ).toEqual({
+      c: 'k1',
+      at: 4000,
+      e: 'k2',
+    });
+  });
+});

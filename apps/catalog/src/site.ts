@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CATEGORIES, type Category } from '@railtally/shared';
 import { h } from './admin.ts';
+import type { Credited, Leaderboard, ProductCredit } from './contributors.ts';
 import type { CatalogProduct, Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
 import type { CatalogStats } from './stats.ts';
@@ -166,6 +167,8 @@ const CSS = `
   .tiles span { display: block; color: var(--muted); font-size: .92rem; margin-top: .15rem; }
   .tiles a.empty { background: transparent; border-style: dashed; border-left-style: solid; }
   .tiles a.empty b { color: var(--muted); }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  td.num, th.num { text-align: right; }
   .chips { display: flex; flex-wrap: wrap; gap: .45rem; }
   .chip { display: inline-flex; gap: .45rem; align-items: baseline; padding: .3rem .75rem; border-radius: 99px; border: 1px solid var(--line); background: var(--card); text-decoration: none; color: var(--text); font-size: .95rem; }
   .chip small { color: var(--muted); } .chip:hover { border-color: var(--green); }
@@ -206,7 +209,7 @@ ${o.canonical ? `<link rel="canonical" href="${h(o.canonical)}">` : ''}
 <style>${CSS}</style></head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="/">${logo().replace('<svg ', '<svg aria-hidden="true" ')}<b>RailTally</b><span>community catalog</span></a>
-  <nav><a href="/search">Search</a><a href="${LINKS.website}">About RailTally</a></nav>
+  <nav><a href="/search">Search</a><a href="/contributors">Contributors</a><a href="${LINKS.website}">About RailTally</a></nav>
 </div></header>
 <main class="wrap">${o.body}</main>
 <footer><div class="wrap">
@@ -393,7 +396,26 @@ ${v.category ? `<p class="hint">Only ${h(CATEGORY_LABELS[v.category] ?? v.catego
 
 // --- One product ------------------------------------------------------------------------
 
-export function productPage(p: CatalogProduct, names: Names, publicUrl: string): string {
+/** "by Sam", "by an anonymous contributor": who a credit line names. */
+function by(who: Credited): string {
+  switch (who.kind) {
+    case 'person':
+      return `by ${h(who.name)}`;
+    case 'anonymous':
+      return 'by an anonymous contributor';
+    case 'maker':
+      return 'from the manufacturer’s list';
+    case 'team':
+      return 'by the RailTally catalog team';
+  }
+}
+
+export function productPage(
+  p: CatalogProduct,
+  names: Names,
+  publicUrl: string,
+  credit: ProductCredit | null = null,
+): string {
   const maker = names.of('manufacturer', p.manufacturerKey);
   const mark = names.mark(p.roadNameKey);
   const road = p.roadNameKey ? names.of('road_name', p.roadNameKey) + (mark ? ` (${mark})` : '') : '';
@@ -448,7 +470,7 @@ ${p.status === 'withdrawn' ? '<p class="notice">This product was withdrawn from 
   <section class="card" style="margin-top:0"><h2>Details</h2><dl class="facts-table">${facts}</dl></section>
   <div style="display:grid;gap:1rem;align-content:start">
     <section class="card accent-green" style="margin-top:0"><h3>In RailTally</h3><p>With the community catalog turned on, type <code>${h(p.catalogNumber || p.name)}</code> under <b>Add item → Find in the community catalog</b> to add this product to your collection. Your own weathering, repaints or DCC installs go there as modifications: the catalog keeps the model as it was sold.</p><p><a href="${LINKS.website}">What's RailTally?</a></p></section>
-    <section class="card" style="margin-top:0"><h3>Data</h3>${p.credit ? `<p><b>${h(p.credit)}</b></p>` : ''}<p>Source: ${p.source === 'manufacturer' ? 'the manufacturer' : 'the community'}. Licence: ${licence}.</p><p>Updated ${h(day(p.updatedAt))} (revision ${p.revision}).</p></section>
+    <section class="card" style="margin-top:0"><h3>Data</h3>${p.credit ? `<p><b>${h(p.credit)}</b></p>` : ''}<p>Source: ${p.source === 'manufacturer' ? 'the manufacturer' : 'the community'}. Licence: ${licence}.</p><p>Updated ${h(day(p.updatedAt))} (revision ${p.revision}).</p>${credit ? `<p>Added on ${h(day(credit.createdAt))} ${by(credit.createdBy)}${credit.edited ? `. Last changed on ${h(day(credit.edited.at))} ${by(credit.edited.by)}` : ''}.</p>` : ''}</section>
   </div>
 </div>
 ${releases}
@@ -457,6 +479,46 @@ ${codes}`;
     title: `${maker} ${p.catalogNumber}: ${p.name} · RailTally community catalog`,
     description: `${maker} ${p.catalogNumber}: ${p.name}${road ? `, ${road}` : ''}${p.roadNumber ? ` ${p.roadNumber}` : ''}${p.scaleKey ? `, ${names.of('scale', p.scaleKey)} scale` : ''}.`,
     canonical: `${publicUrl}/products/${p.id}`,
+    body,
+  });
+}
+
+// --- Contributors ----------------------------------------------------------------------
+
+export function contributorsPage(board: Leaderboard, scale: string, names: Names, publicUrl: string): string {
+  const link = (key: string, label: string) =>
+    key === scale
+      ? `<span class="tag" aria-current="page">${h(label)}</span>`
+      : `<a class="tag" href="${key ? `/contributors?scale=${encodeURIComponent(key)}` : '/contributors'}">${h(label)}</a>`;
+  const filter = board.scales.length
+    ? `<p class="chips" aria-label="Filter by scale">${link('', 'All scales')} ${board.scales.map((s) => link(s, names.of('scale', s))).join(' ')}</p>`
+    : '';
+  const total = board.rows.length + (board.anonymous?.people ?? 0);
+  const line = (name: string, added: number, corrections: number, rank = '') =>
+    `<tr><td>${rank}</td><td>${name}</td><td class="num">${n(added)}</td><td class="num">${n(corrections)}</td></tr>`;
+  const rows = board.rows.map((r, i) => line(h(r.name), r.added, r.corrections, String(i + 1))).join('');
+  const anon = board.anonymous
+    ? line(
+        `<span class="muted">Anonymous (${plural(board.anonymous.people, 'contributor', 'contributors')})</span>`,
+        board.anonymous.added,
+        board.anonymous.corrections,
+      )
+    : '';
+  const what = scale ? ` in ${h(names.of('scale', scale))} scale` : '';
+  const body = `
+<h1>Contributors</h1>
+<p class="lead">People who send products and corrections from RailTally. Names are shown only for people who chose to be credited.</p>
+${filter}
+${
+  total
+    ? `<section class="card"><table><thead><tr><th scope="col"><span class="visually-hidden">Rank</span></th><th scope="col">Contributor</th><th scope="col" class="num">Products added${what}</th><th scope="col" class="num">Corrections${what}</th></tr></thead><tbody>${rows}${anon}</tbody></table></section>`
+    : `<p>Nobody has contributed${what} yet.</p>`
+}
+<p class="hint">Products from a manufacturer’s own list and the catalog team’s work aren’t counted here.</p>`;
+  return page({
+    title: 'Contributors · RailTally community catalog',
+    description: 'The people who have added products and corrections to the RailTally community catalog.',
+    canonical: `${publicUrl}/contributors`,
     body,
   });
 }
