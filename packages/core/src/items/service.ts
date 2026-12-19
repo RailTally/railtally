@@ -24,6 +24,7 @@ import {
   modifications,
   orderLines,
   orders,
+  referenceValues,
   series,
   seriesEntries,
   seriesEntryProducts,
@@ -268,6 +269,34 @@ function checkItemLinks(
   }
 }
 
+/** Car types (global keys) of rolling stock that can ride on a car: containers and trailers. */
+const LOAD_CAR_TYPES: readonly string[] = ['car_type:container', 'car_type:highway-trailer'];
+/** Categories that can always ride on a car: loads (accessories), road vehicles, loose decoders. */
+const LOAD_CATEGORIES: readonly Category[] = ['accessory', 'vehicle', 'electronics'];
+
+/**
+ * Whether an item of this category and car type can be a load (§13 2026-12-19). Rolling stock
+ * qualifies only as an intermodal container or highway trailer (a sub-type counts too);
+ * locomotives, and every other car, never do.
+ */
+export function isLoadKind(db: Db, category: Category, carTypeId: string | null | undefined): boolean {
+  if (LOAD_CATEGORIES.includes(category)) return true;
+  if (category !== 'rolling_stock' || !carTypeId) return false;
+  const type = db.select().from(referenceValues).where(eq(referenceValues.id, carTypeId)).get();
+  const parent = type?.parentId
+    ? db.select().from(referenceValues).where(eq(referenceValues.id, type.parentId)).get()
+    : undefined;
+  return [type?.globalKey, parent?.globalKey].some((k) => !!k && LOAD_CAR_TYPES.includes(k));
+}
+
+/** The car type an item has now, or the one a change to its equipment details sets. */
+export function itemCarTypeId(db: Db, itemId: string | null, details?: Record<string, unknown>): string | null {
+  const given = details?.carTypeId;
+  if (typeof given === 'string') return given;
+  if (given === null || !itemId) return null;
+  return db.select().from(itemEquipment).where(eq(itemEquipment.itemId, itemId)).get()?.carTypeId ?? null;
+}
+
 /** Categories a load (or a loose decoder) can ride on (§13 2026-12-11). */
 const MOUNT_HOSTS: readonly Category[] = ['rolling_stock', 'locomotive'];
 
@@ -279,10 +308,12 @@ const MOUNT_HOSTS: readonly Category[] = ['rolling_stock', 'locomotive'];
 function checkMount(
   db: Db,
   collectionId: string,
-  self: { id: string | null; role: ItemRow['role']; status: ItemStatus },
+  self: { id: string | null; role: ItemRow['role']; status: ItemStatus; category: Category },
   hostId: string,
+  carTypeId: string | null,
 ): void {
   if (hostId === self.id) throw invalid('mountedOnItemId', msg('items.itemCannotMountedItself'));
+  if (!isLoadKind(db, self.category, carTypeId)) throw invalid('mountedOnItemId', msg('items.mountNotALoad'));
   const host = getLiveItemRow(db, collectionId, hostId);
   if (!MOUNT_HOSTS.includes(host.category)) throw invalid('mountedOnItemId', msg('items.mountHostKind'));
   if (host.role === 'pack' || self.role === 'pack') throw invalid('mountedOnItemId', msg('items.mountSet'));
@@ -590,7 +621,13 @@ export function createItem(
   const allFields = { ...fields, ...delivered, ...current };
   checkItemLinks(db, ctx, null, allFields, details, tagIds);
   if (typeof fields.mountedOnItemId === 'string') {
-    checkMount(db, ctx.collectionId, { id: null, role, status }, fields.mountedOnItemId);
+    checkMount(
+      db,
+      ctx.collectionId,
+      { id: null, role, status, category },
+      fields.mountedOnItemId,
+      itemCarTypeId(db, null, details.equipment),
+    );
   }
 
   const now = Date.now();
@@ -688,7 +725,7 @@ export function updateItem(
   }
   checkItemLinks(db, ctx, itemId, fields, details, tagIds);
   if (typeof fields.mountedOnItemId === 'string' && fields.mountedOnItemId !== before.mountedOnItemId) {
-    checkMount(db, ctx.collectionId, before, fields.mountedOnItemId);
+    checkMount(db, ctx.collectionId, before, fields.mountedOnItemId, itemCarTypeId(db, itemId, details.equipment));
   }
 
   if (patch.forSale !== undefined || patch.askingPrice !== undefined || patch.saleNote !== undefined) {

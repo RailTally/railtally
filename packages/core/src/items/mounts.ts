@@ -9,7 +9,7 @@ import { items } from '@railtally/db/schema';
 import { CATEGORIES, GONE_STATUSES } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { hasEquipmentDetails } from './schemas.ts';
-import { carriedItemIds, getItem, type ItemRow } from './service.ts';
+import { carriedItemIds, getItem, type ItemRow, isLoadKind, itemCarTypeId } from './service.ts';
 import { type ItemSummary, summarizeItems } from './summaries.ts';
 
 type Category = (typeof CATEGORIES)[number];
@@ -25,11 +25,13 @@ export interface ItemMounts {
   ridesOn: MountSummary | null;
   /** Live items riding on this one. */
   carrying: MountSummary[];
+  /** Whether this item can ride on a car at all (not a locomotive or an ordinary car; §13 2026-12-19). */
+  canBeLoad: boolean;
 }
 
 /** What can carry a load: anything with car/engine details. */
 const HOSTS: readonly Category[] = CATEGORIES.filter(hasEquipmentDetails);
-/** What's offered as a load: loads (accessories), containers and trailers, road vehicles, loose decoders. */
+/** Categories that can be loads: loads (accessories), containers and trailers (rolling stock, by car type), road vehicles, loose decoders. */
 const LOADS: readonly Category[] = ['accessory', 'rolling_stock', 'vehicle', 'electronics'];
 const GONE: readonly string[] = GONE_STATUSES;
 const MAX_CANDIDATES = 1000;
@@ -59,6 +61,7 @@ export function getItemMounts(db: Db, collectionId: string, itemId: string): Ite
   return {
     ridesOn: host ? (summaries(db, collectionId, [host])[0] ?? null) : null,
     carrying: summaries(db, collectionId, carried).sort(byName),
+    canBeLoad: isLoadKind(db, item.category, itemCarTypeId(db, item.id)),
   };
 }
 
@@ -72,7 +75,7 @@ export function mountCandidates(db: Db, collectionId: string, itemId: string, si
   const usable = item.deletedAt === null && item.role !== 'pack' && !GONE.includes(item.status);
   if (!usable) return [];
   const carries = carriedItemIds(db, collectionId, itemId).length > 0;
-  if (side === 'cars' && carries) return [];
+  if (side === 'cars' && (carries || !isLoadKind(db, item.category, itemCarTypeId(db, item.id)))) return [];
   if (side === 'loads' && (!HOSTS.includes(item.category) || item.mountedOnItemId)) return [];
 
   const rows = db
@@ -90,7 +93,9 @@ export function mountCandidates(db: Db, collectionId: string, itemId: string, si
     )
     .orderBy(asc(items.createdAt))
     .all()
-    .filter((r) => !GONE.includes(r.status));
+    .filter((r) => !GONE.includes(r.status))
+    // Rolling stock is a load only when it's a container or a trailer.
+    .filter((r) => side === 'cars' || isLoadKind(db, r.category, itemCarTypeId(db, r.id)));
   // A load must carry nothing itself (one level only).
   const hosting = new Set(
     rows.length

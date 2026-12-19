@@ -26,10 +26,11 @@ export interface MountSummary extends ItemSummary {
 interface Mounts {
   ridesOn: MountSummary | null;
   carrying: MountSummary[];
+  /** Server's answer: rolling stock qualifies only as a container or trailer. */
+  canBeLoad: boolean;
 }
 
 const HOSTS: readonly Category[] = ['rolling_stock', 'locomotive'];
-const LOADS: readonly Category[] = ['accessory', 'rolling_stock', 'vehicle', 'electronics'];
 const GONE: readonly Status[] = ['sold', 'traded', 'given_away', 'lost', 'disposed'];
 
 export function useItemMounts(collectionId: string, itemId: string) {
@@ -44,7 +45,7 @@ export function mountActions(item: ItemView, mounts: Mounts | undefined): { addL
   const editable = !!mounts && !item.deletedAt && item.role !== 'pack' && !GONE.includes(item.status);
   return {
     addLoad: editable && HOSTS.includes(item.category) && !mounts?.ridesOn,
-    putOnCar: editable && LOADS.includes(item.category) && !mounts?.ridesOn && mounts?.carrying.length === 0,
+    putOnCar: editable && !!mounts?.canBeLoad && !mounts?.ridesOn && mounts?.carrying.length === 0,
   };
 }
 

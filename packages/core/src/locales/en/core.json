@@ -195,6 +195,7 @@
     "ownermemberidMemberCollection": "ownerMemberId is not a member of this collection.",
     "itemCannotMountedItself": "An item cannot be mounted on itself.",
     "mountHostKind": "Loads ride on rolling stock or a locomotive.",
+    "mountNotALoad": "Only loads, road vehicles, loose decoders, and containers or trailers can ride on a car.",
     "mountSet": "A set can't carry or ride on anything: link the items in it instead.",
     "mountGone": "Only items still in the collection can be linked.",
     "mountHostRides": "That item rides on another itself: loads go one level only.",

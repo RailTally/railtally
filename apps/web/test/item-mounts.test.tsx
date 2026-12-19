@@ -64,7 +64,7 @@ const PIPE = summary({ id: 'pipe', displayName: 'Pipe load', version: 2 });
 describe('loads on the item page', () => {
   it('a car lists its loads, and Take off unlinks one with its own version', async () => {
     const fetch = vi.fn((url: string, _init?: RequestInit) =>
-      url.endsWith('/mounts') ? json({ ridesOn: null, carrying: [LUMBER] }) : json({}),
+      url.endsWith('/mounts') ? json({ ridesOn: null, carrying: [LUMBER], canBeLoad: false }) : json({}),
     );
     vi.stubGlobal('fetch', fetch);
     renderApp(<Page item={CAR} />);
@@ -79,7 +79,7 @@ describe('loads on the item page', () => {
   it('Add a load puts the picked item on this car', async () => {
     const fetch = vi.fn((url: string, _init?: RequestInit) =>
       url.endsWith('/mounts')
-        ? json({ ridesOn: null, carrying: [] })
+        ? json({ ridesOn: null, carrying: [], canBeLoad: false })
         : url.includes('/mount-candidates?side=loads')
           ? json({ items: [PIPE] })
           : json({}),
@@ -107,7 +107,9 @@ describe('loads on the item page', () => {
     const car = summary({ id: 'car', category: 'rolling_stock', displayName: 'Centerbeam flat', inTrash: true });
     vi.stubGlobal(
       'fetch',
-      vi.fn((url: string) => (url.endsWith('/mounts') ? json({ ridesOn: car, carrying: [] }) : json({}))),
+      vi.fn((url: string) =>
+        url.endsWith('/mounts') ? json({ ridesOn: car, carrying: [], canBeLoad: true }) : json({}),
+      ),
     );
     renderApp(<Page item={load} />);
     expect(await screen.findByText('Centerbeam flat')).toBeTruthy();
@@ -117,22 +119,28 @@ describe('loads on the item page', () => {
   });
 
   it('the More menu offers Add a load on a car and Put it on a car on a load, only while unlinked', () => {
-    const empty = { ridesOn: null, carrying: [] };
-    expect(mountActions(CAR, empty)).toEqual({ addLoad: true, putOnCar: true });
+    const empty = { ridesOn: null, carrying: [], canBeLoad: false };
+    // An ordinary car takes loads but can't be one (a container or trailer can: canBeLoad).
+    expect(mountActions(CAR, empty)).toEqual({ addLoad: true, putOnCar: false });
+    expect(mountActions(CAR, { ...empty, canBeLoad: true })).toEqual({ addLoad: true, putOnCar: true });
     const load = { ...CAR, category: 'accessory' } as ItemView;
-    expect(mountActions(load, empty)).toEqual({ addLoad: false, putOnCar: true });
-    expect(mountActions(load, { ridesOn: summary({ id: 'car' }), carrying: [] })).toEqual({
+    const loadMounts = { ...empty, canBeLoad: true };
+    expect(mountActions(load, loadMounts)).toEqual({ addLoad: false, putOnCar: true });
+    expect(mountActions(load, { ...loadMounts, ridesOn: summary({ id: 'car' }) })).toEqual({
       addLoad: false,
       putOnCar: false,
     });
     // A car carrying loads can still take more, but can't ride on another.
-    expect(mountActions(CAR, { ridesOn: null, carrying: [LUMBER] })).toEqual({ addLoad: true, putOnCar: false });
-    expect(mountActions({ ...CAR, status: 'sold' } as ItemView, empty)).toEqual({ addLoad: false, putOnCar: false });
+    expect(mountActions(CAR, { ...loadMounts, carrying: [LUMBER] })).toEqual({ addLoad: true, putOnCar: false });
+    expect(mountActions({ ...CAR, status: 'sold' } as ItemView, loadMounts)).toEqual({
+      addLoad: false,
+      putOnCar: false,
+    });
     expect(mountActions(CAR, undefined)).toEqual({ addLoad: false, putOnCar: false });
   });
 
   it('shows nothing for a viewer when nothing is linked', async () => {
-    const fetch = vi.fn((_url: string) => json({ ridesOn: null, carrying: [] }));
+    const fetch = vi.fn((_url: string) => json({ ridesOn: null, carrying: [], canBeLoad: false }));
     vi.stubGlobal('fetch', fetch);
     renderApp(<Page item={CAR} canEdit={false} />);
     await waitFor(() => expect(fetch).toHaveBeenCalled());

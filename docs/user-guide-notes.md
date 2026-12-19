@@ -480,6 +480,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   load that came with the car, or one you made, isn't an item: record it on the car as a
   **Custom load** modification. A decoder that came in the locomotive isn't an item either; one
   bought loose is an electronics item linked to the locomotive.
+- **What can be a load (since 0.9.6):** accessories, road vehicles, loose decoders, and
+  rolling stock only when its car type is **Intermodal container** or **Highway trailer** (or a
+  sub-type of them). An ordinary car, a caboose or a locomotive is never offered as a load, and
+  its page has no **Put it on a car**; setting it by hand is refused too. Loads that were linked
+  before stay as they are.
 - **Rules and limits:** loads ride on rolling stock or locomotives only. One level only: a load
   can't carry another load, and a car carrying loads can't ride on another car (put both
   containers of a double stack on the well car). Sets can't carry or ride on anything; link the

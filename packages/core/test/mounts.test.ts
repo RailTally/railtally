@@ -1,12 +1,15 @@
 // Loads riding on cars (§13 2026-12-11): the link rules, loads following their car's status,
 // give-aways and moves, and what the item page lists.
 
+import { referenceValues } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CoreError,
   changeItemStatus,
   createItem,
   createPack,
+  createReference,
   deleteItem,
   deleteOrder,
   getItem,
@@ -47,7 +50,23 @@ function world() {
   const status = (itemId: string, to: string, extra: Record<string, unknown> = {}) =>
     changeItemStatus(s.db, s.ctx, itemId, { to, version: getItem(s.db, s.collectionId, itemId).version, ...extra });
   const item = (id: string) => getItem(s.db, s.collectionId, id);
-  return { ...s, car, load, ride, status, item };
+  // Car types as the bundled seed has them (their global keys are what the load rule reads).
+  const types = new Map<string, string>();
+  const carType = (name: string, globalKey: string) => {
+    const known = types.get(globalKey);
+    if (known) return known;
+    const ref = createReference(s.db, s.ctx, 'car_type', { name });
+    s.db.update(referenceValues).set({ globalKey }).where(eq(referenceValues.id, ref.id)).run();
+    types.set(globalKey, ref.id);
+    return ref.id;
+  };
+  const container = (name: string) =>
+    createItem(s.db, s.ctx, {
+      category: 'rolling_stock',
+      name,
+      equipment: { carTypeId: carType('Intermodal container', 'car_type:container') },
+    });
+  return { ...s, car, load, ride, status, item, carType, container };
 }
 
 describe('linking a load to a car', () => {
@@ -74,18 +93,46 @@ describe('linking a load to a car', () => {
     expect(refusal(() => w.ride(w.load.id, building.id))).toMatch(/rolling stock or a locomotive/);
   });
 
+  it('only containers and trailers qualify among rolling stock', () => {
+    const w = world();
+    const boxcar = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Boxcar' });
+    const loco = createItem(w.db, w.ctx, { category: 'locomotive', name: 'GP38' });
+    const trailer = createItem(w.db, w.ctx, {
+      category: 'rolling_stock',
+      name: 'Trailer',
+      equipment: { carTypeId: w.carType('Highway trailer', 'car_type:highway-trailer') },
+    });
+    const box = w.container('Box');
+    expect(refusal(() => w.ride(boxcar.id, w.car.id))).toMatch(/containers or trailers/);
+    expect(refusal(() => w.ride(loco.id, w.car.id))).toMatch(/containers or trailers/);
+    const plain = { category: 'rolling_stock' as const, name: 'X', mountedOnItemId: w.car.id };
+    expect(refusal(() => createItem(w.db, w.ctx, plain))).toMatch(/containers or trailers/);
+    w.ride(box.id, w.car.id);
+    w.ride(trailer.id, boxcar.id);
+    // The pickers offer only what would be accepted.
+    const other = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Other flat' });
+    const loads = mountCandidates(w.db, w.collectionId, other.id, 'loads').map((m) => m.id);
+    expect(loads).toContain(w.load.id);
+    expect(loads).not.toContain(boxcar.id);
+    expect(loads).not.toContain(loco.id);
+    expect(mountCandidates(w.db, w.collectionId, boxcar.id, 'cars')).toEqual([]);
+    expect(getItemMounts(w.db, w.collectionId, boxcar.id).canBeLoad).toBe(false);
+    expect(getItemMounts(w.db, w.collectionId, w.load.id).canBeLoad).toBe(true);
+  });
+
   it('is one level only: no load on a load, no car that carries loads riding on another', () => {
     const w = world();
     const flat = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Flat' });
-    const trailer = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Trailer' });
+    const trailer = w.container('Trailer');
     w.ride(trailer.id, flat.id);
     // A load on the trailer, which rides on the flat.
     expect(refusal(() => w.ride(w.load.id, trailer.id))).toMatch(/one level only/);
-    // The car carries the load, so it can't ride on the flat (and no loop is possible).
-    w.ride(w.load.id, w.car.id);
-    expect(refusal(() => w.ride(w.car.id, flat.id))).toMatch(/carries loads itself/);
-    expect(refusal(() => w.ride(w.car.id, w.load.id))).toMatch(/rolling stock or a locomotive/);
-    expect(refusal(() => w.ride(w.car.id, w.car.id))).toMatch(/itself/);
+    // A container that carries a load can't ride on the flat (and no loop is possible).
+    const loaded = w.container('Loaded');
+    w.ride(w.load.id, loaded.id);
+    expect(refusal(() => w.ride(loaded.id, flat.id))).toMatch(/carries loads itself/);
+    expect(refusal(() => w.ride(loaded.id, w.load.id))).toMatch(/rolling stock or a locomotive/);
+    expect(refusal(() => w.ride(loaded.id, loaded.id))).toMatch(/itself/);
   });
 
   it('refuses sets, gone items and cars in the trash', () => {
@@ -217,12 +264,14 @@ describe('loads follow their car', () => {
   it('a restored load comes off a car that was put on another car meanwhile', () => {
     const w = world();
     const well = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Well car' });
-    w.ride(w.load.id, w.car.id);
+    // The middle car is a container, the only kind of car that may ride on another.
+    const box = w.container('Box');
+    w.ride(w.load.id, box.id);
     deleteItem(w.db, w.ctx, w.load.id);
-    w.ride(w.car.id, well.id);
+    w.ride(box.id, well.id);
     restoreItem(w.db, w.ctx, w.load.id);
     expect(w.item(w.load.id)).toMatchObject({ deletedAt: null, mountedOnItemId: null });
-    expect(w.item(w.car.id).mountedOnItemId).toBe(well.id);
+    expect(w.item(box.id).mountedOnItemId).toBe(well.id);
   });
 
   it('trashing the car keeps the link, so restoring it brings it back', () => {
