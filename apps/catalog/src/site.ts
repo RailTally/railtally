@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { CATEGORIES, type Category } from '@railtally/shared';
 import { h } from './admin.ts';
 import type { Credited, Leaderboard, ProductCredit } from './contributors.ts';
+import type { PublicPhoto } from './photos.ts';
 import type { CatalogProduct, Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
 import type { CatalogStats } from './stats.ts';
@@ -410,11 +411,24 @@ function by(who: Credited): string {
   }
 }
 
+/** Photos people sent of their own models (§6.9), each credited as the sender chose. */
+function gallery(photos: PublicPhoto[], productName: string): string {
+  if (!photos.length) return '';
+  const figures = photos
+    .map(
+      (f) =>
+        `<figure style="margin:0"><a href="/photos/${f.sha256}.webp"><img src="/photos/thumbs/${f.sha256}.webp" alt="${h(`Photo of ${productName} sent by ${f.credit ? f.credit : 'a contributor'}`)}" loading="lazy" style="max-width:100%;height:auto;border-radius:.3rem"></a><figcaption class="muted">Photo by ${f.credit ? h(f.credit) : 'a contributor'}</figcaption></figure>`,
+    )
+    .join('');
+  return `<section class="card"><h2>${photos.length === 1 ? 'Photo' : 'Photos'}</h2><div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:1rem">${figures}</div><p class="muted">Sent by people who own this model, and shared as public domain (CC0). <a href="mailto:conduct@railtally.com?subject=Report%20a%20photo">Report a photo</a>.</p></section>`;
+}
+
 export function productPage(
   p: CatalogProduct,
   names: Names,
   publicUrl: string,
   credit: ProductCredit | null = null,
+  photos: PublicPhoto[] = [],
 ): string {
   const maker = names.of('manufacturer', p.manufacturerKey);
   const mark = names.mark(p.roadNameKey);
@@ -474,7 +488,8 @@ ${p.status === 'withdrawn' ? '<p class="notice">This product was withdrawn from 
   </div>
 </div>
 ${releases}
-${codes}`;
+${codes}
+${gallery(photos, p.name)}`;
   return page({
     title: `${maker} ${p.catalogNumber}: ${p.name} · RailTally community catalog`,
     description: `${maker} ${p.catalogNumber}: ${p.name}${road ? `, ${road}` : ''}${p.roadNumber ? ` ${p.roadNumber}` : ''}${p.scaleKey ? `, ${names.of('scale', p.scaleKey)} scale` : ''}.`,

@@ -280,7 +280,10 @@ export function createApp(deps: AppDeps) {
   );
   app.route(
     '/',
-    catalogSendRoutes(deps.getDb ?? (() => null), () => catalog, { demo: Boolean(deps.demo) }),
+    catalogSendRoutes(deps.getDb ?? (() => null), () => catalog, {
+      demo: Boolean(deps.demo),
+      files: () => deps.files ?? null,
+    }),
   );
   app.route(
     '/',

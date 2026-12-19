@@ -378,6 +378,12 @@
     "soldOnlyInSetHasNumber": "A piece only sold in a set has no product number of its own: clear the number, or untick No product number of its own.",
     "sharedBarcode": "Other products carry this same code."
   },
+  "catalogPhotos": {
+    "notLinked": "Photos can be sent only for a product that is in the community catalog.",
+    "notAPhoto": "That file isn't a photo of one of this product's items.",
+    "tooBig": "That photo is too large to send (8 MB at most).",
+    "alreadySent": "That photo was already sent."
+  },
   "catalogSend": {
     "inTrash": "This product is in the trash.",
     "fromCatalog": "This product came from the community catalog. Suggest a correction instead.",
@@ -1125,6 +1131,11 @@
       "unreadable": "The community catalog's answer couldn't be read. Updating RailTally may fix this.",
       "notOffered": "The community catalog can't do this yet: it may be waiting for an update. Try again later.",
       "failed": "The community catalog had a problem (error {{status}}). Try again later."
+    },
+    "catalogPhotos": {
+      "needsConsent": "Tick that you took this photo and agree that it is public domain (CC0) before sending it.",
+      "fileGone": "The photo's file is missing here, so it can't be sent.",
+      "refused": "The community catalog didn't take that photo ({{code}}). It may already have it, or have all the photos it holds for this product."
     },
     "catalogSend": {
       "turnedOff": "Sending to the community catalog is turned off. An administrator can turn it on in Settings → Admin.",

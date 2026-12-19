@@ -28,6 +28,7 @@ import { CATEGORY_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { useReferenceList, useRefreshInstallSettings } from '../lib/queries.ts';
 import { CatalogNameFields, useFirstSendName } from './CatalogName.tsx';
+import { CatalogPhotos } from './CatalogPhotos.tsx';
 import { Card } from './Facts.tsx';
 
 export interface CatalogCardView {
@@ -178,7 +179,10 @@ export function CatalogCard({
         (c.state === 'approved' && !!c.reviewNote) ||
         c.state === 'submitted' ||
         c.state === 'rejected'));
-  if (!show || product.deletedAt) return null;
+  const photos = c.source === 'community' && !product.deletedAt && (
+    <CatalogPhotos collectionId={collectionId} productId={product.id} canEdit={canEdit} />
+  );
+  if (!show || product.deletedAt) return photos || null;
 
   const valueText = (field: string, value: unknown): string => {
     if (value === null || value === undefined || value === '') return t('catalogCard.empty');
@@ -467,6 +471,7 @@ export function CatalogCard({
       >
         {body}
       </Card>
+      {photos}
       {correcting && (
         <CorrectModal
           path={path}

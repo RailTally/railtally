@@ -51,6 +51,8 @@ async function runServe(config: CatalogConfig) {
     refs,
     admin: { refs, dataDir: config.dataDir, backupsDir: config.backupsDir },
     exportsDir: config.exportsDir,
+    photosDir: config.photosDir,
+    maxPhotoStoreBytes: config.maxPhotoStoreBytes,
     publicUrl: config.publicUrl,
     ratePerMinute: config.ratePerMinute,
     clientAddress: (req, socket) => visitorAddress(socket, req.headers.get('x-forwarded-for'), trusts),

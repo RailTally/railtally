@@ -19,7 +19,7 @@
 
 import type { Db } from '@railtally/db';
 import * as schema from '@railtally/db/schema';
-import { attachments, items, trackMovements } from '@railtally/db/schema';
+import { attachments, catalogPhotoSends, items, trackMovements } from '@railtally/db/schema';
 import { and, eq, inArray, is, isNotNull, sql } from 'drizzle-orm';
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { writeAudit } from './audit.ts';
@@ -62,6 +62,9 @@ const RULES: Record<string, Rule> = {
   // products
   'attachment_links.product_id': 'cascade',
   'catalog_dismissed_corrections.product_id': 'cascade',
+  'catalog_photo_sends.product_id': 'cascade',
+  // a photo sent to the catalog goes with its file (removeUnusedFiles and forgetMissingFile delete these rows first)
+  'catalog_photo_sends.attachment_id': 'cascade',
   'product_contents.parent_product_id': 'cascade',
   'product_identifiers.product_id': 'cascade',
   'series_entry_products.product_id': 'cascade',
@@ -416,6 +419,14 @@ function removeUnusedFiles(db: Db, collectionId: string, candidates: string[]): 
             and not exists (select 1 from import_batches b where b.source_attachment_id = a.id)`,
     );
     if (unused.length === 0) continue;
+    db.delete(catalogPhotoSends)
+      .where(
+        inArray(
+          catalogPhotoSends.attachmentId,
+          unused.map((u) => u.id),
+        ),
+      )
+      .run();
     db.delete(attachments)
       .where(
         inArray(

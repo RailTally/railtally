@@ -15,6 +15,7 @@
 
 import { normalizeCatalogNumber, normalizeIdentifier, normalizeRoadNumber } from '@railtally/core/normalize';
 import { audit, type CatalogDb, newId, touchPacksHolding, trackPackProblems } from './db.ts';
+import { pendingPhotoCount } from './photos.ts';
 import { getProduct, getPublicProduct } from './products.ts';
 import type { References } from './references.ts';
 import { pendingSeriesCount } from './series.ts';
@@ -134,8 +135,9 @@ export function pendingCount(db: CatalogDb): { pending: number; oldestAt: number
     .prepare("SELECT count(*) AS n, min(created_at) AS oldest FROM submissions WHERE status = 'pending'")
     .get() as { n: number; oldest: number | null };
   const series = pendingSeriesCount(db);
-  const oldest = [row.oldest, series.oldestAt].filter((x): x is number => x !== null);
-  return { pending: row.n + series.pending, oldestAt: oldest.length ? Math.min(...oldest) : null };
+  const photos = pendingPhotoCount(db);
+  const oldest = [row.oldest, series.oldestAt, photos.oldestAt].filter((x): x is number => x !== null);
+  return { pending: row.n + series.pending + photos.pending, oldestAt: oldest.length ? Math.min(...oldest) : null };
 }
 
 // --- Corrections a reviewer types ---------------------------------------------------------------

@@ -463,6 +463,33 @@ export const MIGRATIONS: string[] = [
    WHERE EXISTS (SELECT 1 FROM submissions s
        WHERE s.published_id = products.id AND s.status = 'approved' AND s.kind = 'update');
   `,
+  `
+  -- Photos people send of their own models (docs/community-catalog.md 6.9, decided 2026-12-19).
+  -- The files live in the data folder's photos/ folder, named by the sha256 of the stored copy.
+  CREATE TABLE product_photos (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL REFERENCES products(id),
+    submitter_key_id TEXT NOT NULL REFERENCES submitter_keys(id),
+    send_id TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    bytes INTEGER NOT NULL,
+    thumb_bytes INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected','removed')),
+    review_note TEXT,
+    reviewed_by TEXT,
+    reviewed_at INTEGER,
+    approved_at INTEGER,
+    removed_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX product_photos_send_uq ON product_photos (submitter_key_id, send_id);
+  -- The same file is never taken twice, and a removed one never comes back; only a rejected one may be sent again.
+  CREATE UNIQUE INDEX product_photos_sha_uq ON product_photos (sha256) WHERE status <> 'rejected';
+  CREATE INDEX product_photos_product_idx ON product_photos (product_id, status);
+  CREATE INDEX product_photos_key_idx ON product_photos (submitter_key_id, created_at);
+  `,
 ];
 
 /**

@@ -2028,9 +2028,18 @@ release after 0.7.1). Keep this list in sync as settings are added.
 - **Since:** 0.7.0.
 - **Screenshots:** `online-lookups` (the Admin switches). Not yet: the sidebar notice with its tooltip (needs a server older than the latest release, and the screenshot install must not ask GitHub).
 
+### Sending photos to the community catalog
+
+- **What:** a photo of your own model, on an item of a product that is in the catalog, can be sent to show others what it looks like. Never a manufacturer's or shop's picture, never a receipt, PDF or a photo on a modification.
+- **Where:** the item page's catalog area (below the Community catalog card), **Photos for the community catalog**, only for an editor, only with both catalog switches on, only for a product that is linked to the catalog.
+- **How:** **Send…** next to a photo opens a window with the picture, what goes (only the picture), a check-the-contents note, and the tick **I took this photo and I agree that it is public domain (CC0)**. On the install's first send it also asks for the display name and credit choice. **Send photo** sends it; the card shows **Waiting for review**, **Check for an answer** asks the catalog, and an answer shows **Shown in the catalog**, the reviewer's note on a rejection (**Send again…**), or that the catalog took it down.
+- **Rules and limits:** one photo per request, never in bulk, never by default, browser sign-in only (no API token, no MCP tool). The stored copy must have its metadata removed (it always is for photos added since 1.24). 8 MB at most. The catalog re-encodes and strips the picture again, keeps a 1600 px copy and a 400 px thumbnail, and a person approves it (trusted keys too). 3 photos show per product; 20 a day per install. CC0, credit as the sender chose (name only if credited publicly). Not in the nightly export's files; the API lists photo addresses without names.
+- **Since:** the release after 0.9.6 (a guess: 0.9.7).
+- **Screenshots:** not taken yet: the photo card and its Send window (catalog answers need making up in `scripts/screenshots.ts`).
+
 ### Community catalog website
 
-- **What:** catalog.railtally.app itself can be browsed without RailTally: a home page with the catalog in numbers (products, manufacturers, railroads, scales), browse tiles for each category (saying what goes in it), tags for every scale and manufacturer, and the newest products; a search page; and a page per product with its details, releases and list prices, barcodes and licence.
+- **What:** catalog.railtally.app itself can be browsed without RailTally: a home page with the catalog in numbers (products, manufacturers, railroads, scales), browse tiles for each category (saying what goes in it), tags for every scale and manufacturer, and the newest products; a search page; and a page per product with its details, releases and list prices, barcodes and licence, and photos people sent of their own models (from the release after 0.9.6), each with a **Report a photo** link.
 - **Where:** https://catalog.railtally.app (search at `/search`).
 - **How:** type a catalog number, a box barcode or words; a manufacturer's name among the words ("Walthers hopper", "micro trains boxcar") lists that maker's matching products first; narrow by scale or manufacturer; open a product. Clicking a category tile, scale or manufacturer on the home page lists its products.
 - **Rules and limits:** published products only; first 50 results per search; a per-visitor limit on searches a minute. No sign-in, cookies or tracking. To add a product to a collection you still use RailTally (Add item → Find in the community catalog).

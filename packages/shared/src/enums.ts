@@ -85,6 +85,9 @@ export const SERIES_ENTRY_KINDS = ['regular', 'special'] as const;
 export type SeriesEntryKind = (typeof SERIES_ENTRY_KINDS)[number];
 export const CATALOG_SEND_STATES = ['none', 'dismissed', 'submitted', 'approved', 'rejected'] as const;
 export type CatalogSendState = (typeof CATALOG_SEND_STATES)[number];
+/** A photo sent to the community catalog (docs/community-catalog.md §6.9). */
+export const CATALOG_PHOTO_STATES = ['pending', 'approved', 'rejected', 'removed'] as const;
+export type CatalogPhotoState = (typeof CATALOG_PHOTO_STATES)[number];
 
 // --- Holdings -----------------------------------------------------------
 export const TRACKING_MODES = ['unit', 'lot'] as const;

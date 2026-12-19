@@ -25,6 +25,7 @@ import { backupCatalog } from './backup.ts';
 import { audit, type CatalogDb, LICENCES, type Licence, newId } from './db.ts';
 import { type ProductEdit, updateProduct, withdrawProduct } from './edit.ts';
 import { EXPORT_VERSION, writeExport } from './export.ts';
+import { decidePhoto, isSha, photoQueue, type QueuedPhoto, readPhoto, storeSize } from './photos.ts';
 import { deletePrefix, getPrefix, listPrefixes, type PrefixInput, type PrefixRow, savePrefix } from './prefixes.ts';
 import { getProduct, licenceOf, type Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
@@ -118,6 +119,9 @@ const MESSAGES: Record<string, string> = {
   publishedWaiting: 'Product published.',
   prefixSaved: 'Barcode prefix saved. Installs get it the next time they refresh their copy (within a week).',
   prefixDeleted: 'Barcode prefix deleted.',
+  photoApproved: 'Photo approved. It shows on the product page now.',
+  photoRejected: 'Photo rejected. The sender sees your note.',
+  photoRemoved: 'Photo removed from the catalog.',
 };
 
 function page(
@@ -127,7 +131,7 @@ function page(
   message?: string | null,
 ): string {
   const nav = staff
-    ? `<nav><a href="/admin">Dashboard</a><a href="/admin/review">Review${staff.waiting ? ` (${staff.waiting})` : ''}</a>${staff.role === 'maintainer' ? '<a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a><a href="/admin/senders">Senders</a><a href="/admin/prefixes">Barcode prefixes</a>' : ''}<a href="/admin/products">Products</a><a href="/admin/password">Account</a>
+    ? `<nav><a href="/admin">Dashboard</a><a href="/admin/review">Review${staff.waiting ? ` (${staff.waiting})` : ''}</a><a href="/admin/photos">Photos</a>${staff.role === 'maintainer' ? '<a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a><a href="/admin/senders">Senders</a><a href="/admin/prefixes">Barcode prefixes</a>' : ''}<a href="/admin/products">Products</a><a href="/admin/password">Account</a>
        <form method="post" action="/admin/logout" class="inline"><input type="hidden" name="csrf" value="${h(staff.csrf)}"><button class="link">Sign out (${h(staff.username)})</button></form></nav>`
     : '';
   const note =
@@ -652,6 +656,67 @@ export function adminRoutes(opts: AdminOptions) {
       batchId,
       approveAsExisting(db(), submission, String(f[`same:${submission}`] ?? ''), reviewer(c), String(f.note ?? '')),
     );
+  });
+
+  // --- Photos people sent (§6.9) ---------------------------------------------------------
+  const photosDir = join(opts.dataDir, 'photos');
+  const photoCard = (staff: { csrf: string }, ph: QueuedPhoto) => {
+    const id = encodeURIComponent(ph.id);
+    const buttons =
+      ph.status === 'pending'
+        ? `<button name="action" value="approve">Approve</button> <button name="action" value="reject" class="secondary">Reject</button>`
+        : `<button name="action" value="remove" class="secondary">Remove from the catalog</button>`;
+    return `<section class="card"><div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-start">
+      <a href="/admin/photos/file/${h(ph.sha256)}"><img src="/admin/photos/file/${h(ph.sha256)}?thumb=1" alt="Photo to review" width="${Math.min(ph.width, 400)}" style="max-width:100%;height:auto"></a>
+      <div><p><b><a href="/admin/products/${encodeURIComponent(ph.productId)}">${h(makerName(ph.manufacturerKey))} ${h(ph.catalogNumber)}</a></b><br>${h(ph.productName)}</p>
+      <p class="muted">Sent by ${h(ph.senderName)} · ${h(date(ph.createdAt))} UTC · ${ph.width}×${ph.height}</p>
+      <p class="muted">Right product? Their own model, not a catalog or shop picture? No people, house numbers, serial numbers or paperwork? No watermark?</p>
+      <form method="post" action="/admin/photos/${id}">${csrfField(staff)}
+        <label>Note to the sender (optional)<input name="note" maxlength="500"></label>
+        ${buttons}</form></div></div></section>`;
+  };
+  app.get('/admin/photos', (c) => {
+    const staff = c.get('staff');
+    const waiting = photoQueue(db(), 'pending');
+    const live = photoQueue(db(), 'approved', 30);
+    const mb = (storeSize(db()) / (1024 * 1024)).toFixed(1);
+    return c.html(
+      page(
+        'Photos',
+        staff,
+        `<h1>Photos</h1><p class="muted">${mb} MB in use. A photo is public domain (CC0) once approved; removing it takes it off the catalog, but copies already made can't be recalled.</p>
+        <h2>Waiting (${waiting.length})</h2>${waiting.map((x) => photoCard(staff, x)).join('') || '<p class="muted">Nothing is waiting.</p>'}
+        <h2>Recently approved</h2>${live.map((x) => photoCard(staff, x)).join('') || '<p class="muted">None yet.</p>'}`,
+        c.req.query('msg'),
+      ),
+    );
+  });
+  app.get('/admin/photos/file/:sha', (c) => {
+    const sha = c.req.param('sha');
+    const bytes = isSha(sha) ? readPhoto(photosDir, sha, c.req.query('thumb') === '1') : null;
+    if (!bytes) return c.notFound();
+    return c.body(new Uint8Array(bytes), 200, {
+      'Content-Type': 'image/webp',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    });
+  });
+  app.post('/admin/photos/:id', async (c) => {
+    const f = await c.req.parseBody();
+    const action = String(f.action ?? '');
+    if (action !== 'approve' && action !== 'reject' && action !== 'remove') return c.redirect('/admin/photos', 303);
+    const done = decidePhoto(db(), photosDir, c.req.param('id'), action, c.get('staff').username, String(f.note ?? ''));
+    if (!done.ok)
+      return c.html(
+        page(
+          'Photos',
+          c.get('staff'),
+          `<p class="bad">${h(done.message)}</p><p><a href="/admin/photos">Back to photos</a></p>`,
+        ),
+        400,
+      );
+    const msg = action === 'approve' ? 'photoApproved' : action === 'reject' ? 'photoRejected' : 'photoRemoved';
+    return c.redirect(`/admin/photos?msg=${msg}`, 303);
   });
 
   // Blocking a key (maintainer only, above).

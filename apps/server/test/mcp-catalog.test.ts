@@ -60,6 +60,12 @@ const notSending = {
   async changeCredit(): Promise<never> {
     throw new Error('unused');
   },
+  async sendPhoto(): Promise<never> {
+    throw new Error('not used');
+  },
+  async photoStatus(): Promise<never> {
+    throw new Error('not used');
+  },
   async keyStatus(): Promise<never> {
     throw new CatalogError('server.catalog.failed', { status: 500 });
   },

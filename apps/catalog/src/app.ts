@@ -17,6 +17,16 @@ import { type AdminOptions, adminRoutes } from './admin.ts';
 import { leaderboard, productCredit } from './contributors.ts';
 import type { CatalogDb } from './db.ts';
 import { EXPORT_VERSION, exportIsCurrent } from './export.ts';
+import {
+  DEFAULT_MAX_STORE_BYTES,
+  isPublicPhoto,
+  isSha,
+  MAX_PHOTO_BYTES,
+  photoStatus,
+  publicPhotos,
+  readPhoto,
+  uploadPhoto,
+} from './photos.ts';
 import { prefixesEtag, publicPrefixes } from './prefixes.ts';
 import {
   type CatalogProduct,
@@ -59,6 +69,10 @@ export interface AppOptions {
   /** The admin web interface (/admin); omitted = no admin pages (some tests). */
   admin?: Omit<AdminOptions, 'db' | 'clientAddress' | 'exportsDir' | 'publicUrl'>;
   exportsDir: string;
+  /** Where people's photos are kept (§6.9); omitted = no photos (some tests). */
+  photosDir?: string;
+  /** Photos are refused once they take this many bytes. */
+  maxPhotoStoreBytes?: number;
   publicUrl: string;
   ratePerMinute: number;
   /** The visitor's address (the socket's, or X-Forwarded-For behind a trusted proxy). */
@@ -255,7 +269,14 @@ export function createCatalogApp(opts: AppOptions) {
       const piece = x.productId ? getPublicProduct(opts.db(), x.productId) : null;
       return piece && piece !== 'withdrawn' ? [forClient(piece, header)] : [];
     });
-    return c.json({ ...forClient(product, header), pieces });
+    const photos = publicPhotos(opts.db(), product.id).map((x) => ({
+      id: x.id,
+      url: `${opts.publicUrl}/photos/${x.sha256}.webp`,
+      thumbUrl: `${opts.publicUrl}/photos/thumbs/${x.sha256}.webp`,
+      width: x.width,
+      height: x.height,
+    }));
+    return c.json({ ...forClient(product, header), pieces, photos });
   });
 
   app.get('/api/v1/changes', (c) => {
@@ -592,8 +613,67 @@ export function createCatalogApp(opts: AppOptions) {
     if (!product) return c.html(messagePage('Not in the catalog', 'There is no product at this address.'), 404);
     // A withdrawn duplicate leads to the product that replaced it.
     if (product.id !== id) return c.redirect(`/products/${product.id}`, 301);
-    return c.html(productPage(product, names, opts.publicUrl, productCredit(opts.db(), product.id)));
+    return c.html(
+      productPage(
+        product,
+        names,
+        opts.publicUrl,
+        productCredit(opts.db(), product.id),
+        opts.photosDir ? publicPhotos(opts.db(), product.id) : [],
+      ),
+    );
   });
+
+  // --- Photos of people's own models (docs/community-catalog.md §6.9) ----------------------
+  const photoLimit = bodyLimit({
+    maxSize: MAX_PHOTO_BYTES + 1024,
+    onError: (c) => c.json({ error: 'too_large', message: 'That photo is too large to send.' }, 413),
+  });
+  app.post('/api/v1/products/:id/photos', photoLimit, async (c) => {
+    const key = keyOf(c);
+    if (key instanceof Response) return key;
+    if (!opts.photosDir) return c.json({ error: 'unavailable', message: 'The catalog takes no photos here.' }, 503);
+    if (!sendLimiter.allow(key.id)) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'rate_limited', message: 'Too many sends. Try again in a minute.' }, 429);
+    }
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const done = await uploadPhoto(opts.db(), opts.photosDir, {
+      keyId: key.id,
+      productId: c.req.param('id'),
+      sendId: c.req.header('x-send-id') ?? '',
+      consent: (c.req.header('x-photo-consent') ?? '').toLowerCase() === 'cc0',
+      bytes,
+      maxStoreBytes: opts.maxPhotoStoreBytes ?? DEFAULT_MAX_STORE_BYTES,
+    });
+    if (!done.ok) {
+      const status = done.code === 'not_found' ? 404 : done.code === 'store_full' ? 503 : 422;
+      return c.json({ error: done.code, message: done.message }, status);
+    }
+    return c.json({ id: done.id, status: done.status }, done.replayed ? 200 : 201);
+  });
+  app.get('/api/v1/photo-submissions/:id', (c) => {
+    const key = keyOf(c);
+    if (key instanceof Response) return key;
+    const found = photoStatus(opts.db(), key.id, c.req.param('id').slice(0, 60));
+    if (!found) return c.json({ error: 'not_found', message: 'No such photo.' }, 404);
+    return c.json(found);
+  });
+  // Approved photos only; the address holds the file's checksum, so it can be cached for good.
+  const servePhoto = (c: Context<Env>, thumb: boolean) => {
+    const sha = (c.req.param('file') ?? '').replace(/\.webp$/, '');
+    if (!opts.photosDir || !isSha(sha) || !isPublicPhoto(opts.db(), sha)) return c.notFound();
+    const bytes = readPhoto(opts.photosDir, sha, thumb);
+    if (!bytes) return c.notFound();
+    return c.body(new Uint8Array(bytes), 200, {
+      'Content-Type': 'image/webp',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+  };
+  app.use('/photos/*', pageLimit);
+  app.get('/photos/thumbs/:file', (c) => servePhoto(c, true));
+  app.get('/photos/:file', (c) => servePhoto(c, false));
 
   app.use('/contributors', pageLimit);
   app.get('/contributors', (c) => {

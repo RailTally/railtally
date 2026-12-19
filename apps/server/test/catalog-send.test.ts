@@ -1,5 +1,8 @@
 // Sending one product to the community catalog from its item page (D4 S4).
 
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   type CatalogProduct,
   createItem,
@@ -10,6 +13,7 @@ import {
   setProductContents,
   updateProduct,
 } from '@railtally/core';
+import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApiToken } from '../src/auth/api-tokens.ts';
 import {
@@ -22,6 +26,7 @@ import {
   type SubmitAnswer,
 } from '../src/catalog-client.ts';
 import { allowed } from '../src/demo-sandboxes.ts';
+import { FileStore } from '../src/files/store.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
 
 afterEach(runCleanups);
@@ -59,6 +64,10 @@ function fakeCatalog() {
   let keyGate: Promise<void> = Promise.resolve();
   let nameAnswer: Error | null = null;
   let keyState: KeyStatus | Error = { state: 'ok', reference: 'RTK-0000ABCD' };
+  let photoAnswer: { status: 'pending' | 'approved' | 'rejected' | 'removed'; note: string | null } = {
+    status: 'pending',
+    note: null,
+  };
   let keyStatusGate: Promise<void> = Promise.resolve();
   let keyStatusAsked: (key: string) => void = () => {};
   let lookupGate: Promise<void> = Promise.resolve();
@@ -100,6 +109,14 @@ function fakeCatalog() {
     async status(key, ids) {
       calls.push({ op: 'status', args: [key, ids] });
       return statusAnswer.filter((a) => ids.includes((a as { id: string }).id));
+    },
+    async sendPhoto(key, catalogId, input) {
+      calls.push({ op: 'sendPhoto', args: [key, catalogId, input.sendId, input.bytes.length] });
+      return { ok: true, id: 'photo-1', status: 'pending' };
+    },
+    async photoStatus(key, id) {
+      calls.push({ op: 'photoStatus', args: [key, id] });
+      return photoAnswer;
     },
     async keyStatus(key) {
       calls.push({ op: 'keyStatus', args: [key] });
@@ -143,6 +160,9 @@ function fakeCatalog() {
     answerSeriesStatus: (a: unknown[]) => {
       seriesStatusAnswer = a;
     },
+    answerPhoto: (a: typeof photoAnswer) => {
+      photoAnswer = a;
+    },
     answerKey: (a: KeyStatus | Error) => {
       keyState = a;
     },
@@ -163,9 +183,9 @@ function fakeCatalog() {
   };
 }
 
-async function world(opts: { lookup?: boolean; submit?: boolean } = {}) {
+async function world(opts: { lookup?: boolean; submit?: boolean; files?: FileStore } = {}) {
   const fake = fakeCatalog();
-  const t = await ownerApp({ catalog: fake.client });
+  const t = await ownerApp({ catalog: fake.client, ...(opts.files ? { files: opts.files } : {}) });
   const ctx = { collectionId: t.collectionId, actor: { kind: 'user' as const, userId: t.userId } };
   const maker = createReference(t.db, ctx, 'manufacturer', { name: 'Test Atlas' });
   t.db.$client.prepare('update manufacturers set global_key = ? where id = ?').run('mfr:test-atlas', maker.id);
@@ -683,5 +703,105 @@ describe('crediting the name (docs/community-catalog.md §6.8)', () => {
     expect(refused.status).toBe(400);
     expect(await body(refused)).toMatchObject({ error: 'name_refused', code: 'reserved' });
     expect((await adminPost(w, '/api/admin/catalog-key/credit', {})).status).toBe(400);
+  });
+});
+
+describe('sending photos of your own items (§6.9)', () => {
+  /** A product linked to the catalog, with one item that has a photo. */
+  async function withPhoto() {
+    const files = new FileStore(mkdtempSync(join(tmpdir(), 'railtally-catalog-photos-')));
+    const w = await world({ files });
+    // Linked the usual way: sent, then approved.
+    await w.send('POST', `${w.path}/send`, { sendId: 'send-00000001', displayName: 'Ada', agreeCc0: true });
+    w.answerStatus([
+      {
+        id: 'sub-1',
+        status: 'approved',
+        reviewNote: null,
+        publishedId: published.id,
+        publishedRevision: 1,
+        published,
+        corrected: {},
+        waitingForListEntry: false,
+        withdrawn: false,
+      },
+    ]);
+    await w.send('POST', `${w.path}/check`);
+    const item = createItem(w.db, w.ctx, { productId: w.product.id });
+    const jpeg = await sharp({ create: { width: 800, height: 600, channels: 3, background: { r: 40, g: 90, b: 60 } } })
+      .jpeg()
+      .toBuffer();
+    const form = new FormData();
+    form.set('file', new File([new Uint8Array(jpeg)], 'IMG_1.jpg'));
+    form.set('target', 'item');
+    form.set('targetId', item.id);
+    const up = await w.app.request(`/api/collections/${w.collectionId}/attachments`, {
+      method: 'POST',
+      headers: { cookie: w.cookie, origin: 'http://localhost:8080' },
+      body: form,
+    });
+    expect(up.status).toBe(201);
+    const { attachment } = await body(up);
+    return { w, attachmentId: attachment.id as string };
+  }
+
+  it('lists the item photos of a product that is in the catalog, and sends one only with the tick', async () => {
+    const { w, attachmentId } = await withPhoto();
+    const card = await body(w.send('GET', `${w.path}/photos`));
+    expect(card.catalogId).toBe(published.id);
+    expect(card.photos).toEqual([expect.objectContaining({ attachmentId, state: null, blocked: null })]);
+
+    const noTick = await w.send('POST', `${w.path}/photos/send`, { sendId: 'photo-0000001', attachmentId });
+    expect(noTick.status).toBe(400);
+    expect((await body(noTick)).error).toBe('needs_consent');
+    expect(w.calls.some((c) => c.op === 'sendPhoto')).toBe(false);
+
+    const sent = await w.send('POST', `${w.path}/photos/send`, {
+      sendId: 'photo-0000001',
+      attachmentId,
+      photoConsent: true,
+    });
+    expect(sent.status).toBe(200);
+    expect((await body(sent)).photos[0]).toMatchObject({ attachmentId, state: 'pending', blocked: 'waiting' });
+    expect(w.calls.at(-1)).toEqual({ op: 'sendPhoto', args: [KEY, published.id, 'photo-0000001', expect.any(Number)] });
+    // The same photo can't be sent twice.
+    const again = await w.send('POST', `${w.path}/photos/send`, {
+      sendId: 'photo-0000002',
+      attachmentId,
+      photoConsent: true,
+    });
+    expect(again.status).toBe(400);
+  });
+
+  it('takes the catalog’s answer, and a rejected photo can be sent again', async () => {
+    const { w, attachmentId } = await withPhoto();
+    await w.send('POST', `${w.path}/photos/send`, { sendId: 'photo-0000001', attachmentId, photoConsent: true });
+    w.answerPhoto({ status: 'rejected', note: 'Blurry.' });
+    const checked = await body(w.send('POST', `${w.path}/photos/check`));
+    expect(checked.photos[0]).toMatchObject({ state: 'rejected', note: 'Blurry.', blocked: null });
+    const resent = await w.send('POST', `${w.path}/photos/send`, {
+      sendId: 'photo-0000003',
+      attachmentId,
+      photoConsent: true,
+    });
+    expect(resent.status).toBe(200);
+  });
+
+  it('offers nothing for a product that is not in the catalog, and never to an API token', async () => {
+    const w = await world({ files: new FileStore(mkdtempSync(join(tmpdir(), 'railtally-catalog-photos-'))) });
+    expect(await body(w.send('GET', `${w.path}/photos`))).toMatchObject({ catalogId: null, photos: [] });
+    const token = createApiToken(w.db, {
+      userId: w.userId,
+      collectionId: w.collectionId,
+      name: 'Claude',
+      level: 'write',
+      expiresInDays: null,
+    }).token;
+    const res = await w.app.request(`/api/collections/${w.collectionId}/products/${w.product.id}/catalog/photos/send`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ sendId: 'photo-0000009', attachmentId: 'x', photoConsent: true }),
+    });
+    expect(res.status).toBe(403);
   });
 });
