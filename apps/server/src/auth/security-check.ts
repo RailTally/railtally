@@ -11,7 +11,8 @@ export type FindingId =
   | 'admin_no_two_step'
   | 'proxy_range_wide'
   | 'password_and_sso'
-  | 'tokens_no_expiry';
+  | 'tokens_no_expiry'
+  | 'open_without_sign_in';
 
 export interface Finding {
   id: FindingId;
@@ -29,6 +30,8 @@ export interface SecurityInputs {
   adminsWithoutTwoStep: number;
   /** Tokens that never expire. */
   tokensWithoutExpiry: number;
+  /** "Open without signing in" is on for browsers reaching the server over the network. */
+  openWithoutSignIn: boolean;
 }
 
 /** localhost, a bare name, `.local`, or a private/loopback/link-local IP: not reachable from the internet as such. */
@@ -80,6 +83,8 @@ export function securityFindings(i: SecurityInputs): Finding[] {
     out.push({ id: 'password_only_public', level: 'info' });
   if (hasPassword && (i.modes.includes('oidc') || i.modes.includes('trusted_header')))
     out.push({ id: 'password_and_sso', level: publicName ? 'warn' : 'info' });
+  // Anyone who can reach the address gets that account, whatever two-step sign-in says (Codex review of cc832a9).
+  if (i.openWithoutSignIn) out.push({ id: 'open_without_sign_in', level: publicName ? 'warn' : 'info' });
   if (i.tokensWithoutExpiry > 0) out.push({ id: 'tokens_no_expiry', level: 'info', count: i.tokensWithoutExpiry });
   return out;
 }

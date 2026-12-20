@@ -64,7 +64,7 @@ If you already run Authelia, Authentik, Pocket ID or similar, use [single sign-o
 
 ### 5. Look at the Security check
 
-**Settings → Admin → Security check** reads your settings and tells you in plain words what's worth fixing: an address that isn't HTTPS, a trusted-proxy range that's too wide, administrators without a second step, password sign-in left on beside single sign-on, and access tokens that never expire. It can't see your router or firewall, so it can't say whether a port is open; use the checklist above for that.
+**Settings → Admin → Security check** reads your settings and tells you in plain words what's worth fixing: an address that isn't HTTPS, a trusted-proxy range that's too wide, administrators without a second step, password sign-in left on beside single sign-on, "Open without signing in" switched on for the network, and access tokens that never expire. It can't see your router or firewall, so it can't say whether a port is open; use the checklist above for that.
 
 ![Settings → Admin → Security check](/screenshots/security-check.webp){.shot}
 

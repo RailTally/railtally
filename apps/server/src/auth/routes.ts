@@ -846,9 +846,15 @@ export function createAuth(deps: AuthDeps) {
     if (!db || !user) return c.json({ error: 'starting' }, 503);
     const body = TwoStepBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'invalid_request' }, 400);
+    const hashBefore = passwordHashOf(db, user.id);
     const refused = await checkOwnPassword(c, db, user.id, body.data.password);
     if (refused) return refused;
-    const secret = beginTwoStep(db, user.id);
+    // Still the same sign-in and the same password as when it was checked (a password change or
+    // sign-out while the check ran must not let the old one through; Codex review of cc832a9).
+    const secret = whileSignedIn(c, db, user.id, () =>
+      passwordHashOf(db, user.id) === hashBefore ? beginTwoStep(db, user.id) : SIGNED_OUT,
+    );
+    if (secret === SIGNED_OUT) return signedOut(c);
     if (!secret) return c.json({ error: 'already_on', ...say('server.routes.twoStepAlreadyOn') }, 409);
     return c.json({ secret, otpauthUrl: otpauthUrl(secret, localUsername(db, user.id) ?? user.displayName) });
   });
@@ -860,7 +866,8 @@ export function createAuth(deps: AuthDeps) {
     if (!body.success) return c.json({ error: 'invalid_request' }, 400);
     const key = `totp-setup:${user.id}`;
     if (limiter.isBlocked(key)) return c.json({ error: 'too_many_attempts' }, 429);
-    const codes = confirmTwoStep(db, user.id, body.data.code ?? '');
+    const codes = whileSignedIn(c, db, user.id, () => confirmTwoStep(db, user.id, body.data.code ?? ''));
+    if (codes === SIGNED_OUT) return signedOut(c);
     if (!codes) {
       limiter.fail(key);
       return c.json({ error: 'invalid_code', ...say('server.routes.wrongCode') }, 400);
@@ -876,10 +883,16 @@ export function createAuth(deps: AuthDeps) {
     if (!db || !user) return c.json({ error: 'starting' }, 503);
     const body = TwoStepBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'invalid_request' }, 400);
+    const hashBefore = passwordHashOf(db, user.id);
     const refused = await checkOwnPassword(c, db, user.id, body.data.password);
     if (refused) return refused;
-    disableTwoStep(db, user.id);
-    signOutOtherSessions(db, user.id, getCookie(c, SESSION) ?? null);
+    const done = whileSignedIn(c, db, user.id, () => {
+      if (passwordHashOf(db, user.id) !== hashBefore) return SIGNED_OUT;
+      disableTwoStep(db, user.id);
+      signOutOtherSessions(db, user.id, getCookie(c, SESSION) ?? null);
+      return true;
+    });
+    if (done === SIGNED_OUT) return signedOut(c);
     log.info(`Two-step sign-in turned off for "${user.displayName}"`);
     return c.body(null, 204);
   });
@@ -1091,6 +1104,7 @@ export function createAuth(deps: AuthDeps) {
         headerProxies: config.trustedHeader?.proxies ?? [],
         adminsWithoutTwoStep,
         tokensWithoutExpiry: tokensWithoutExpiryCount(db),
+        openWithoutSignIn: !deps.setup.desktopKey && getInstallSetting(db, 'signin.open_as')?.scope === 'network',
       }),
     });
   });

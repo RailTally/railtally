@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { listSessions } from '../src/auth/accounts.ts';
 import { type SecurityInputs, securityFindings } from '../src/auth/security-check.ts';
 import { base32Decode, base32Encode, isTwoStepOn, matchingStep, totpCode } from '../src/auth/two-step.ts';
-import { resetPasswordCommand } from '../src/reset-password.ts';
+import { giveAdminPasswordCommand, resetPasswordCommand } from '../src/reset-password.ts';
 import { body, cookieHeader, cookiesFrom, json, runCleanups, SETUP_TOKEN, testApp } from './helpers.ts';
 
 afterEach(runCleanups);
@@ -150,6 +150,16 @@ describe('two-step sign-in', () => {
     expect(isTwoStepOn(t.db, t.userId)).toBe(false);
   });
 
+  it('emergency administrator recovery clears two-step even after the password was removed', async () => {
+    const t = await withUser();
+    await turnOn(t);
+    t.db.$client.prepare('delete from user_identities').run();
+    expect(isTwoStepOn(t.db, t.userId)).toBe(true);
+    await giveAdminPasswordCommand(t.db, t.userId, 'ada');
+    expect(isTwoStepOn(t.db, t.userId)).toBe(false);
+    expect(t.db.$client.prepare('select count(*) as n from user_recovery_codes').get()).toEqual({ n: 0 });
+  });
+
   it('signs out other browsers when it is turned on', async () => {
     const t = await withUser();
     const other = await t.login({});
@@ -203,6 +213,7 @@ describe('the Security check', () => {
     headerProxies: [],
     adminsWithoutTwoStep: 0,
     tokensWithoutExpiry: 0,
+    openWithoutSignIn: false,
   };
   const ids = (o: Partial<SecurityInputs>) => securityFindings({ ...base, ...o }).map((f) => f.id);
 
@@ -234,6 +245,11 @@ describe('the Security check', () => {
       level: 'info',
       count: 2,
     });
+  });
+  it('flags opening the install to the network without a sign-in', () => {
+    expect(ids({ openWithoutSignIn: true })).toContain('open_without_sign_in');
+    const open = securityFindings({ ...base, publicUrl: 'https://trains.example.org', openWithoutSignIn: true });
+    expect(open.find((f) => f.id === 'open_without_sign_in')?.level).toBe('warn');
   });
   it('is served to administrators only', async () => {
     const t = await withUser();

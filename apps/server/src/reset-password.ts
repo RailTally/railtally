@@ -15,7 +15,7 @@ import { randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { getInstallSetting } from '@railtally/core';
 import { type Db, NewerDatabaseError, openDatabase, pendingMigrations } from '@railtally/db';
-import { sessions, users } from '@railtally/db/schema';
+import { sessions, userRecoveryCodes, users, userTotp } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { AccountRuleError, addSignInMethod, listAllAccounts, normalizeUsername, setPassword } from './auth/accounts.ts';
 import { hashPassword } from './auth/passwords.ts';
@@ -97,6 +97,10 @@ export async function giveAdminPasswordCommand(
         throw new ConfigError(`${account.displayName} has a password now: run reset-password ${username}`);
       }
       tx.update(users).set({ mustChangePassword: true, updatedAt: Date.now() }).where(eq(users.id, account.id)).run();
+      // The way back in after a lost phone: the old authenticator and recovery codes go too, even
+      // when the person's password sign-in had been removed in the meantime (Codex review of cc832a9).
+      tx.delete(userTotp).where(eq(userTotp.userId, account.id)).run();
+      tx.delete(userRecoveryCodes).where(eq(userRecoveryCodes.userId, account.id)).run();
       tx.delete(sessions).where(eq(sessions.userId, account.id)).run();
     });
   } catch (err) {

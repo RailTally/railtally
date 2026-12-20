@@ -383,6 +383,11 @@ function findingText(t: TFunction<'auth'>, f: Finding): { title: string; body: s
       };
     case 'password_and_sso':
       return { title: t('securityCheck.password_and_sso.title'), body: t('securityCheck.password_and_sso.body') };
+    case 'open_without_sign_in':
+      return {
+        title: t('securityCheck.open_without_sign_in.title'),
+        body: t('securityCheck.open_without_sign_in.body'),
+      };
     default:
       return {
         title: t('securityCheck.tokens_no_expiry.title'),
