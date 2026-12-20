@@ -84,6 +84,17 @@ export function activeTokenCount(db: Db, userId: string): number {
   );
 }
 
+/** Tokens still working that never expire (for the Security check). */
+export function tokensWithoutExpiryCount(db: Db): number {
+  return (
+    db
+      .select({ n: count() })
+      .from(apiTokens)
+      .where(and(isNull(apiTokens.revokedAt), isNull(apiTokens.expiresAt)))
+      .get()?.n ?? 0
+  );
+}
+
 export function createApiToken(
   db: Db,
   opts: { userId: string; collectionId: string; name: string; level: ScopeLevel; expiresInDays: number | null },

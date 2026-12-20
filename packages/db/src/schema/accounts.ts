@@ -109,6 +109,43 @@ export const sessions = sqliteTable(
   ],
 );
 
+/**
+ * Two-step sign-in for password logins (an authenticator app). One row per user. `enabled_at`
+ * stays null until they type a first correct code, so a half-finished setup never locks anyone out.
+ */
+export const userTotp = sqliteTable(
+  'user_totp',
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => users.id),
+    /** Base32 shared secret (RFC 6238). Plain text, like the database itself: whoever can read the file has everything anyway. */
+    secret: text().notNull(),
+    enabledAt: integer(),
+    /** The 30-second step of the last code accepted, so one code can't be used twice. */
+    lastStep: integer(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [...autoChecks('user_totp', t), uniqueIndex('user_totp_user_uq').on(t.userId)],
+);
+
+/** One-time codes for when the phone is lost. Only a SHA-256 of each is kept. */
+export const userRecoveryCodes = sqliteTable(
+  'user_recovery_codes',
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => users.id),
+    codeHash: text().notNull(),
+    usedAt: integer(),
+    createdAt: createdAt(),
+  },
+  (t) => [...autoChecks('user_recovery_codes', t), index('user_recovery_codes_user_idx').on(t.userId)],
+);
+
 export const memberships = sqliteTable(
   'memberships',
   {

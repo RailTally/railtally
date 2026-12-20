@@ -54,7 +54,7 @@ export async function resetPasswordCommand(db: Db, rawUsername: string | undefin
   setPassword(db, account.id, await hashPassword(password), { temporary: true, keepSessionToken: null });
   return [
     `Temporary password for ${account.username} (${account.displayName}): ${password}`,
-    'Sign in with it; RailTally then asks for a new password. Their other sign-ins were signed out.',
+    'Sign in with it; RailTally then asks for a new password. Their other sign-ins were signed out, and two-step sign-in is off until they turn it on again.',
   ].join('\n');
 }
 
@@ -108,7 +108,7 @@ export async function giveAdminPasswordCommand(
   const off = opts.passwordsOn === undefined ? !getInstallSetting(db, 'signin').password : !opts.passwordsOn;
   return [
     `${account.displayName} now signs in as ${username} with the temporary password: ${password}`,
-    'Sign in with it; RailTally then asks for a new password. Their other sign-ins were signed out.',
+    'Sign in with it; RailTally then asks for a new password. Their other sign-ins were signed out, and two-step sign-in is off until they turn it on again.',
     ...(off
       ? ['Password sign-in is turned off on this install: start it with RAILTALLY_AUTH_MODES=local to sign in.']
       : []),

@@ -42,7 +42,7 @@ const KEY = ['admin-network'];
 const GUIDE = 'https://railtally.com/guide/start/install#phones-and-other-computers';
 
 /** The address as a QR code, drawn as plain SVG squares (dark on white, as phone cameras expect). */
-function QrCode({ text, label }: { text: string; label: string }) {
+export function QrCode({ text, label }: { text: string; label: string }) {
   const qr = useMemo(() => encode(text, { ecc: 'M', border: 2 }), [text]);
   const squares = useMemo(() => {
     const out: string[] = [];

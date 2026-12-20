@@ -7,7 +7,7 @@ import { and, count, eq, isNull, lt, ne } from 'drizzle-orm';
 import type { AuthMode } from '../config.ts';
 import { randomToken, sha256 } from './tokens.ts';
 
-const { users, userIdentities, sessions, collections, memberships } = schema;
+const { users, userIdentities, sessions, collections, memberships, userTotp, userRecoveryCodes } = schema;
 
 export interface AuthUser {
   id: string;
@@ -339,6 +339,12 @@ export function setPassword(
         .set({ mustChangePassword: opts.temporary, updatedAt: Date.now() })
         .where(eq(users.id, userId))
         .run();
+      // A temporary password (an administrator, or the command line on the server) is the way back
+      // in for someone who lost their phone, so it also turns two-step sign-in off.
+      if (opts.temporary) {
+        tx.delete(userTotp).where(eq(userTotp.userId, userId)).run();
+        tx.delete(userRecoveryCodes).where(eq(userRecoveryCodes.userId, userId)).run();
+      }
       const keep = opts.keepSessionToken ? sha256(opts.keepSessionToken) : null;
       tx.delete(sessions)
         .where(keep ? and(eq(sessions.userId, userId), ne(sessions.tokenHash, keep)) : eq(sessions.userId, userId))
@@ -526,4 +532,56 @@ export function deleteSession(db: Db, token: string): void {
 
 export function purgeExpiredSessions(db: Db): number {
   return db.delete(sessions).where(lt(sessions.expiresAt, Date.now())).run().changes;
+}
+
+// --- Your signed-in browsers --------------------------------------------------
+
+export interface SessionRow {
+  id: string;
+  method: 'local' | 'oidc' | 'trusted_header';
+  userAgent: string | null;
+  createdAt: number;
+  lastSeenAt: number;
+  /** The browser asking right now. */
+  current: boolean;
+}
+
+/** A person's own live sessions, newest use first. */
+export function listSessions(db: Db, userId: string, currentToken: string | null): SessionRow[] {
+  const now = Date.now();
+  const current = currentToken ? sha256(currentToken) : null;
+  return db
+    .select()
+    .from(sessions)
+    .where(eq(sessions.userId, userId))
+    .all()
+    .filter((s) => s.expiresAt > now)
+    .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
+    .map((s) => ({
+      id: s.id,
+      method: s.method,
+      userAgent: s.userAgent,
+      createdAt: s.createdAt,
+      lastSeenAt: s.lastSeenAt,
+      current: s.tokenHash === current,
+    }));
+}
+
+/** Signs one of their own browsers out. False if it isn't theirs (or is already gone). */
+export function revokeSession(db: Db, userId: string, sessionId: string): boolean {
+  return (
+    db
+      .delete(sessions)
+      .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)))
+      .run().changes > 0
+  );
+}
+
+/** Signs out every browser but the one asking (all of them when `keepToken` is null). */
+export function signOutOtherSessions(db: Db, userId: string, keepToken: string | null): number {
+  const keep = keepToken ? sha256(keepToken) : null;
+  return db
+    .delete(sessions)
+    .where(keep ? and(eq(sessions.userId, userId), ne(sessions.tokenHash, keep)) : eq(sessions.userId, userId))
+    .run().changes;
 }

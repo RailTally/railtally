@@ -2063,3 +2063,12 @@ release after 0.7.1). Keep this list in sync as settings are added.
 - **For translators (later, with the contribution guide):** one JSON file per area under `apps/web/src/locales/en/` and `packages/core/src/locales/en/core.json`.
 - **Since:** text made translation-ready in 0.5.0; no visible change.
 - **Screenshots:** none.
+
+### Two-step sign-in, signed-in browsers and the Security check
+
+- **What:** three things for people who open RailTally from outside the home network. **Two-step sign-in**: after the password, RailTally asks for a 6-digit code from an authenticator app (Aegis, Authy, 1Password, Google or Microsoft Authenticator…). **Signed-in browsers**: a list of everywhere the person is signed in, with sign-out for each and for all the others. **Security check**: plain-language warnings for administrators about how the install is set up.
+- **Where:** Settings → Account → **Two-step sign-in** (only for people with a password) and **Signed-in browsers**; Settings → Admin → **Security check**; the sign-in page asks for the code after the password. The guide page "Reaching RailTally from outside" (`docs/guide/start/outside-access.md`) ties it together.
+- **How:** Set up two-step sign-in (password asked again) → scan the QR code or type the key into the app → type the first code → save the ten recovery codes (shown once). Signing in later: username and password, then the code field appears. A recovery code works once, in place of the app's code.
+- **Rules and limits:** only for password sign-ins; single sign-on and a proxy's login use their own provider's second step. A wrong code counts toward the same sign-in limit as wrong passwords (10 in 15 minutes). Each app code works once. Turning it on or off signs out the other browsers. Lost phone and recovery codes: an administrator sets a temporary password (Settings → Admin → Accounts), or the server's `reset-password` command does, and either turns two-step off for that account. The Security check reads RailTally's settings only; it can't see the router or firewall. No passkeys yet.
+- **Since:** 0.9.7 (a guess).
+- **Screenshots:** Settings → Account with two-step on (and the setup with its QR code, with a throwaway key); Signed-in browsers; Settings → Admin → Security check with a warning; the sign-in page asking for the code.

@@ -37,6 +37,9 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // Set once the password was right but the account also needs its authenticator code.
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState('');
   const [forgot, setForgot] = useState(false);
   const local = status?.modes.includes('local') ?? false;
   const pendingLink = local ? (status?.pendingLink ?? null) : null;
@@ -58,7 +61,7 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
     try {
       const r = await api<{ linked: 'ok' | 'already' | 'in_use' | 'change_password_first' | null }>('/api/auth/login', {
         method: 'POST',
-        body: { username, password, ...(pendingLink ? { link: true } : {}) },
+        body: { username, password, ...(needCode ? { code } : {}), ...(pendingLink ? { link: true } : {}) },
       });
       if (pendingLink && r.linked === 'ok') {
         notifications.show({
@@ -85,7 +88,12 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
       }
       await queryClient.invalidateQueries({ queryKey: ['auth-status'] });
     } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : t('common:unreachable'));
+      if (err instanceof ApiError && err.code === 'code_required') {
+        setNeedCode(true);
+        setMessage(null);
+      } else {
+        setMessage(err instanceof ApiError ? err.message : t('common:unreachable'));
+      }
     } finally {
       setBusy(false);
     }
@@ -147,6 +155,18 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
                   value={password}
                   onChange={(e) => setPassword(e.currentTarget.value)}
                 />
+                {needCode && (
+                  <TextInput
+                    label={t('login.codeLabel')}
+                    description={t('login.codeHint')}
+                    value={code}
+                    onChange={(e) => setCode(e.currentTarget.value)}
+                    inputMode="text"
+                    autoComplete="one-time-code"
+                    data-autofocus
+                    autoFocus
+                  />
+                )}
                 {message && (
                   <Text c="red" size="sm">
                     {message}

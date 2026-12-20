@@ -35,7 +35,7 @@ In **Settings → Admin → Accounts** an administrator can:
 - **Set a temporary password** for someone who forgot theirs (it signs them out everywhere). Until they pick their own, they can't link another way to sign in.
 - Make someone an **administrator**, or not.
 
-Everyone can change their password in **Settings → Account**. The name is set when the account is made (from the invite, the first sign-in through single sign-on, or by an administrator) and can't be changed afterwards. Passwords need 10 to 1024 characters, also when you make an account from an invite link.
+Everyone can change their password in **Settings → Account**, turn on **two-step sign-in** there (a 6-digit code from an authenticator app after the password, with ten one-time recovery codes for a lost phone; see [Reaching RailTally from outside](./outside-access)), and see **Signed-in browsers** with a sign-out button for each and for all the others. A temporary password set by an administrator turns two-step sign-in off for that person, as the way back in after a lost phone. The name is set when the account is made (from the invite, the first sign-in through single sign-on, or by an administrator) and can't be changed afterwards. Passwords need 10 to 1024 characters, also when you make an account from an invite link.
 
 ## Sign-in settings
 

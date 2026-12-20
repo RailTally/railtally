@@ -738,6 +738,35 @@ async function main() {
     await api('/admin/settings', { method: 'PUT', body: { catalogLookup: false, catalogSubmit: false } });
     await page.unroute('**/api/admin/catalog-key');
 
+    // Settings → Admin → Security check (this throwaway install: password only, no second step).
+    await page.goto(c('/settings?tab=admin'));
+    await page.getByRole('heading', { name: 'Security check' }).waitFor();
+    await page.evaluate(`
+      [...document.querySelectorAll('h4')].find((h) => h.textContent === 'Security check').scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -90);
+    `);
+    await shoot(page, 'security-check');
+
+    // Settings → Account → Two-step sign-in, mid-setup (the key is this throwaway install's own,
+    // and setup is never finished), then the signed-in browsers list.
+    await page.goto(c('/settings?tab=account'));
+    await page.getByRole('button', { name: 'Set up two-step sign-in' }).click();
+    await page.getByRole('dialog').waitFor();
+    await page.getByRole('dialog').locator('input[type=password]').fill(password);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('img', { name: 'QR code for your authenticator app' }).waitFor();
+    await page.evaluate(`
+      [...document.querySelectorAll('h4')].find((h) => h.textContent === 'Two-step sign-in').scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -90);
+    `);
+    await shoot(page, 'two-step-setup');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.evaluate(`
+      [...document.querySelectorAll('h4')].find((h) => h.textContent === 'Signed-in browsers').scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -90);
+    `);
+    await shoot(page, 'signed-in-browsers');
+
     // Spreadsheet import: the sanitized test workbook, up to the table step.
     await page.goto(c('/import'));
     const xlsx = page.waitForEvent('filechooser');

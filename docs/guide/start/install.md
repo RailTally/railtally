@@ -117,7 +117,7 @@ volumes:
 
 ## The address you use
 
-Set `RAILTALLY_PUBLIC_URL` to the address people use in their browser. For your phone's camera (barcode scanning), installing RailTally as an app, and the offline copy for shows, the address needs **HTTPS**, which a reverse proxy such as Caddy, Traefik or Nginx Proxy Manager provides. Behind a reverse proxy, also set `RAILTALLY_TRUSTED_PROXIES` to the proxy's address, so sign-in limits count each visitor separately.
+Set `RAILTALLY_PUBLIC_URL` to the address people use in their browser. For your phone's camera (barcode scanning), installing RailTally as an app, and the offline copy for shows, the address needs **HTTPS**, which a reverse proxy such as Caddy, Traefik or Nginx Proxy Manager provides. Behind a reverse proxy, also set `RAILTALLY_TRUSTED_PROXIES` to the proxy's address, so sign-in limits count each visitor separately. Planning to open RailTally to the internet? Read [Reaching RailTally from outside](./outside-access) first.
 
 All settings, sign-in methods (passwords, single sign-on, a proxy's login) and backups are described in the [server README](https://github.com/RailTally/railtally/blob/main/apps/server/README.md).
 

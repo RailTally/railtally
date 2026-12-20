@@ -53,6 +53,8 @@ const DESCRIPTIONS: Record<string, string> = {
     'Install RailTally with the Windows app or with Docker, open it on your phone, and keep it up to date.',
   'start/layout.md':
     'Finding your way around RailTally: the phone layout, hiding categories, amounts and dates in forms, and what happens when the server does not answer.',
+  'start/outside-access.md':
+    'Reach RailTally from a store or on the go: a VPN or HTTPS behind a reverse proxy, two-step sign-in and a checklist.',
   'start/people.md': 'Collections, members and roles, invite links, administrators and sign-in settings.',
   'start/single-sign-on.md': 'For administrators: set up sign-in with Authentik, Pocket ID or Keycloak.',
 };
@@ -119,6 +121,7 @@ export default defineConfig({
           { text: 'First run and signing in', link: '/start/first-run' },
           { text: 'Finding your way around', link: '/start/layout' },
           { text: 'Collections, people and accounts', link: '/start/people' },
+          { text: 'Reaching RailTally from outside', link: '/start/outside-access' },
         ],
       },
       {

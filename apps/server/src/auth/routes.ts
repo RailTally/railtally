@@ -43,17 +43,20 @@ import {
   type ExternalIdentity,
   findUserByIdentity,
   listAllAccounts,
+  listSessions,
   listSignInMethods,
   localUsername,
   normalizeUsername,
   passwordHashOf,
   recordLogin,
   removeSignInMethod,
+  revokeSession,
   SetupAlreadyDoneError,
   type SignInMethodRow,
   setInstanceAdmin,
   setPassword,
   setupNeeded,
+  signOutOtherSessions,
   userForSession,
 } from './accounts.ts';
 import {
@@ -68,6 +71,7 @@ import {
   SCOPE_LEVELS,
   scopesForLevel,
   type TokenAccess,
+  tokensWithoutExpiryCount,
 } from './api-tokens.ts';
 import { FailureLimiter } from './limiter.ts';
 import { type OidcFlow, type OidcProvider, oidcPaths, sameIssuer } from './oidc.ts';
@@ -95,8 +99,18 @@ import {
   setRole,
 } from './people.ts';
 import { clientAddress, proxyMatcher } from './proxies.ts';
+import { securityFindings } from './security-check.ts';
 import { type SignInNow, type SignInSettings, STORED_PROVIDER_ID, ssoFingerprint } from './sign-in-settings.ts';
 import { safeEqual } from './tokens.ts';
+import {
+  beginTwoStep,
+  checkSecondStep,
+  confirmTwoStep,
+  disableTwoStep,
+  isTwoStepOn,
+  otpauthUrl,
+  twoStepState,
+} from './two-step.ts';
 
 /**
  * First-run setup guard, while no user exists:
@@ -177,6 +191,8 @@ const LoginBody = z.object({
   password: z.string().max(MAX_PASSWORD_LENGTH),
   /** Also link the single sign-on sign-in waiting on the login page (the person said yes). */
   link: z.boolean().optional(),
+  /** The authenticator app's 6-digit code (or a recovery code), for accounts with two-step sign-in. */
+  code: z.string().max(40).optional(),
 });
 
 const CreateTokenBody = z.object({
@@ -684,17 +700,38 @@ export function createAuth(deps: AuthDeps) {
     // (Codex adversarial review 2026-12-09).
     // In one transaction holding the write lock, so a reset from another process (the command
     // line) can't land between the check and the new session either.
+    // Two-step sign-in: a right password alone isn't enough. A missing code isn't a failed guess
+    // (the screen asks for it next); a wrong one counts against the address and the account.
+    const twoStepKeys = [...keys, `totp-user:${found.user.id}`];
+    const typedCode = parsed.data.code?.trim() ?? '';
+    if (isTwoStepOn(db, found.user.id)) {
+      if (limiter.isBlocked(...twoStepKeys)) {
+        c.header('Retry-After', '900');
+        return c.json({ error: 'too_many_attempts' }, 429);
+      }
+      if (!typedCode) return c.json({ error: 'code_required', ...say('server.routes.codeRequired') }, 401);
+    }
+    let badCode = false;
     const now = db.transaction(
       () => {
         const current = findUserByIdentity(db, 'local', '', username);
         if (!current || current.user.id !== found.user.id || current.passwordHash !== found.passwordHash) return null;
+        if (isTwoStepOn(db, current.user.id) && !checkSecondStep(db, current.user.id, typedCode)) {
+          badCode = true;
+          return null;
+        }
         startSession(c, db, current.user, 'local');
         return current;
       },
       { behavior: 'immediate' },
     );
+    if (badCode) {
+      limiter.fail(...twoStepKeys);
+      return c.json({ error: 'invalid_code', ...say('server.routes.wrongCode') }, 401);
+    }
     if (!now) return c.json({ error: 'invalid_credentials' }, 401);
     limiter.reset(...keys);
+    limiter.reset(`totp-user:${found.user.id}`);
     // They signed in with their password and said yes to linking the waiting sign-in.
     let linked: 'ok' | 'already' | 'in_use' | 'change_password_first' | null = null;
     const waiting = parsed.data.link ? pendingLinks.take(getCookie(c, LINK_PENDING)) : null;
@@ -749,6 +786,102 @@ export function createAuth(deps: AuthDeps) {
     const user = c.get('user');
     if (!db || !user) return c.json({ error: 'starting' }, 503);
     return c.json({ user, username: localUsername(db, user.id), minPasswordLength: MIN_PASSWORD_LENGTH });
+  });
+
+  // Your signed-in browsers: see them, sign one out, or sign out all the others.
+  routes.get('/api/me/sessions', requireInteractive, (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    return c.json({ sessions: listSessions(db, user.id, getCookie(c, SESSION) ?? null) });
+  });
+  routes.delete('/api/me/sessions/:id', requireInteractive, (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    if (!revokeSession(db, user.id, c.req.param('id'))) return c.json({ error: 'not_found' }, 404);
+    return c.body(null, 204);
+  });
+  routes.post('/api/me/sessions/sign-out-others', requireInteractive, (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    return c.json({ signedOut: signOutOtherSessions(db, user.id, getCookie(c, SESSION) ?? null) });
+  });
+
+  // Two-step sign-in (authenticator app) for a password sign-in. Turning it on or off needs the
+  // account's password again, and signs out the other browsers.
+  const TwoStepBody = z.object({
+    password: z.string().max(MAX_PASSWORD_LENGTH).optional(),
+    code: z.string().max(40).optional(),
+  });
+  const checkOwnPassword = async (c: Context, db: Db, userId: string, password: string | undefined) => {
+    const hash = passwordHashOf(db, userId);
+    if (!hash) return c.json({ error: 'no_password', ...say('server.routes.youDonTSign') }, 400);
+    const key = `password-user:${userId}`;
+    if (limiter.isBlocked(key)) return c.json({ error: 'too_many_attempts' }, 429);
+    limiter.start(key);
+    let right: boolean;
+    try {
+      right = await verifyPassword(password ?? '', hash);
+    } finally {
+      limiter.finish(key);
+    }
+    if (!right) {
+      limiter.fail(key);
+      return c.json({ error: 'wrong_password', ...say('server.routes.isnTYourCurrent') }, 400);
+    }
+    limiter.reset(key);
+    return null;
+  };
+  routes.get('/api/me/two-step', requireInteractive, (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    return c.json({ ...twoStepState(db, user.id), canUse: passwordHashOf(db, user.id) !== null });
+  });
+  routes.post('/api/me/two-step/start', requireInteractive, async (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    const body = TwoStepBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_request' }, 400);
+    const refused = await checkOwnPassword(c, db, user.id, body.data.password);
+    if (refused) return refused;
+    const secret = beginTwoStep(db, user.id);
+    if (!secret) return c.json({ error: 'already_on', ...say('server.routes.twoStepAlreadyOn') }, 409);
+    return c.json({ secret, otpauthUrl: otpauthUrl(secret, localUsername(db, user.id) ?? user.displayName) });
+  });
+  routes.post('/api/me/two-step/confirm', requireInteractive, async (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    const body = TwoStepBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_request' }, 400);
+    const key = `totp-setup:${user.id}`;
+    if (limiter.isBlocked(key)) return c.json({ error: 'too_many_attempts' }, 429);
+    const codes = confirmTwoStep(db, user.id, body.data.code ?? '');
+    if (!codes) {
+      limiter.fail(key);
+      return c.json({ error: 'invalid_code', ...say('server.routes.wrongCode') }, 400);
+    }
+    limiter.reset(key);
+    signOutOtherSessions(db, user.id, getCookie(c, SESSION) ?? null);
+    log.info(`Two-step sign-in turned on for "${user.displayName}"`);
+    return c.json({ recoveryCodes: codes });
+  });
+  routes.post('/api/me/two-step/disable', requireInteractive, async (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    const body = TwoStepBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_request' }, 400);
+    const refused = await checkOwnPassword(c, db, user.id, body.data.password);
+    if (refused) return refused;
+    disableTwoStep(db, user.id);
+    signOutOtherSessions(db, user.id, getCookie(c, SESSION) ?? null);
+    log.info(`Two-step sign-in turned off for "${user.displayName}"`);
+    return c.body(null, 204);
   });
 
   const PasswordBody = z.object({
@@ -942,6 +1075,25 @@ export function createAuth(deps: AuthDeps) {
     }
     return next();
   };
+
+  // Settings → Admin → Security check: plain-language warnings about how the install is set up.
+  routes.get('/api/admin/security-check', requireInteractive, requireAdmin, (c) => {
+    const db = deps.getDb();
+    if (!db) return c.json({ error: 'starting' }, 503);
+    const adminsWithoutTwoStep = listAllAccounts(db).filter(
+      (a) => a.isInstanceAdmin && a.disabledAt === null && a.username && !isTwoStepOn(db, a.id),
+    ).length;
+    return c.json({
+      findings: securityFindings({
+        publicUrl: config.publicUrl,
+        modes: live().modes,
+        trustedProxies: config.trustedProxies ?? [],
+        headerProxies: config.trustedHeader?.proxies ?? [],
+        adminsWithoutTwoStep,
+        tokensWithoutExpiry: tokensWithoutExpiryCount(db),
+      }),
+    });
+  });
 
   routes.get('/api/admin/accounts', requireInteractive, requireAdmin, (c) => {
     const db = deps.getDb();

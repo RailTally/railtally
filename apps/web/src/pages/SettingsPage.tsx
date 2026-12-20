@@ -43,6 +43,7 @@ import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';
 import { NetworkSection } from '../components/NetworkSection.tsx';
 import { People } from '../components/People.tsx';
+import { SecurityCheck, SessionsSection, TwoStepSection } from '../components/SecuritySections.tsx';
 import { SignInSettings } from '../components/SignInSettings.tsx';
 import { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -200,9 +201,12 @@ export function SettingsPage() {
       )}
       {tab === 'account' && <AccountSection />}
       {tab === 'account' && <SignInMethodsSection />}
+      {tab === 'account' && !demo && <TwoStepSection />}
+      {tab === 'account' && !demo && <SessionsSection />}
       {tab === 'account' && <LanguageSection />}
       {tab === 'admin' && isAdmin && <AccountsAdmin collectionId={collectionId} />}
       {tab === 'admin' && isAdmin && <SignInSettings />}
+      {tab === 'admin' && isAdmin && !demo && <SecurityCheck />}
       {tab === 'admin' && isAdmin && <CatalogKeySection />}
       {tab === 'admin' && isAdmin && desktopApp && <NetworkSection />}
       {tab === 'admin' && isAdmin && <DangerZone />}
