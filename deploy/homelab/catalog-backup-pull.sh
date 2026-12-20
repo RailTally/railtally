@@ -89,7 +89,9 @@ elif rsync -a --delete -i --dry-run -e "$ssh_cmd" "$photos_src" "$BACKUP_DIR/pho
     echo "catalog-backup: pulling the photos failed part way; the local copy may be partly updated" >&2
     photos_failed=1
   fi
-elif [ "$?" = 23 ] && grep -q 'No such file or directory' "$photos_err" && ! grep -qv 'No such file or directory\|rsync error\|^$' "$photos_err"; then
+elif rc=$?; { [ "$rc" = 23 ] || [ "$rc" = 12 ]; } && grep -q 'photos/.*No such file or directory' "$photos_err" && ! grep -qv 'No such file or directory\|rsync error\|connection unexpectedly closed\|^$' "$photos_err"; then
+  # Exit 23 is plain rsync; through the read-only rrsync account a missing folder closes the
+  # connection instead (exit 12, "rrsync error: ... photos/ No such file or directory").
   log "no photos pulled (none on the server yet)"
 else
   cat "$photos_err" >&2
