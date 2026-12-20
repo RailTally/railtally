@@ -1,3 +1,4 @@
+import { setInstallSetting } from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { listSessions } from '../src/auth/accounts.ts';
 import { type SecurityInputs, securityFindings } from '../src/auth/security-check.ts';
@@ -250,6 +251,17 @@ describe('the Security check', () => {
     expect(ids({ openWithoutSignIn: true })).toContain('open_without_sign_in');
     const open = securityFindings({ ...base, publicUrl: 'https://trains.example.org', openWithoutSignIn: true });
     expect(open.find((f) => f.id === 'open_without_sign_in')?.level).toBe('warn');
+  });
+  it('reports network access without a sign-in only while its account is active', async () => {
+    const t = await withUser();
+    const found = async () =>
+      ((await body(t.call('GET', '/api/admin/security-check'))).findings as { id: string }[]).map((f) => f.id);
+    expect(await found()).not.toContain('open_without_sign_in');
+    setInstallSetting(t.db, 'signin.open_as', { userId: t.userId, scope: 'network' });
+    expect(await found()).toContain('open_without_sign_in');
+    // An account that no longer exists (or is disabled) can't be opened as: nothing to report.
+    setInstallSetting(t.db, 'signin.open_as', { userId: 'gone', scope: 'network' });
+    expect(await found()).not.toContain('open_without_sign_in');
   });
   it('is served to administrators only', async () => {
     const t = await withUser();

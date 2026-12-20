@@ -1089,6 +1089,12 @@ export function createAuth(deps: AuthDeps) {
     return next();
   };
 
+  /** Does "Open without signing in" really let network visitors in as an active account (same rules as openAsFor)? */
+  const openedToNetwork = (db: Db): boolean => {
+    if (deps.demo || deps.setup.desktopKey) return false;
+    const stored = getInstallSetting(db, 'signin.open_as');
+    return stored?.scope === 'network' && activeUser(db, stored.userId) !== null;
+  };
   // Settings → Admin → Security check: plain-language warnings about how the install is set up.
   routes.get('/api/admin/security-check', requireInteractive, requireAdmin, (c) => {
     const db = deps.getDb();
@@ -1104,7 +1110,7 @@ export function createAuth(deps: AuthDeps) {
         headerProxies: config.trustedHeader?.proxies ?? [],
         adminsWithoutTwoStep,
         tokensWithoutExpiry: tokensWithoutExpiryCount(db),
-        openWithoutSignIn: !deps.setup.desktopKey && getInstallSetting(db, 'signin.open_as')?.scope === 'network',
+        openWithoutSignIn: openedToNetwork(db),
       }),
     });
   });
