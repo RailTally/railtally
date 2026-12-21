@@ -785,7 +785,7 @@ export function planImport(
     // With no maker at all (blank or Leave empty) the number alone doesn't say which product it
     // is, so the product name joins the key: two different products stay two entries (W22).
     const baseKey = `${makerKey}|${catalogNorm}|${scaleId ?? '-'}|${category}`;
-    const nameKey = makerKey === '-' ? (normalizeName(productName) ?? '') : '';
+    const nameKey = makerKey === '-' ? productNameKey(productName) : '';
     const productKey = catalogNorm ? (nameKey ? `${baseKey}|${nameKey}` : baseKey) : `row:${r + 1}`;
     if (catalogNorm && makerKey === '-') {
       const firstName = noMakerNames.get(baseKey);
@@ -971,4 +971,18 @@ export function openOrderFor(
       .all()
       .find((o) => normalizeCode(o.n) === number)?.id ?? null
   );
+}
+
+/**
+ * Product-name key for rows with no maker. normalizeName keeps only a-z and 0-9, so names in
+ * other scripts would all collapse to an empty key; this one keeps every letter and digit
+ * (accents and case still don't matter).
+ */
+function productNameKey(name: string | null | undefined): string {
+  return (name ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
 }

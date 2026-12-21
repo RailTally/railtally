@@ -93,6 +93,13 @@ describe('rows with no maker (W22)', () => {
     ).toEqual(['Boxcar', 'Tank car']);
   });
 
+  it('keeps apart names in other scripts that normalise to nothing', () => {
+    const t = setup();
+    const plan = planImport(t.db, t.collectionId, rows(['', '101', '客車'], ['', '101', '貨車']), mapping);
+    expect(plan.counts.newProducts).toBe(2);
+    expect(plan.rows[1]?.warnings.join(' ')).toContain('Row 2 also has no maker');
+  });
+
   it('still joins rows with the same number and the same name', () => {
     const t = setup();
     const plan = planImport(t.db, t.collectionId, rows(['', '101', 'Boxcar'], ['', '101', ' boxcar ']), mapping);
