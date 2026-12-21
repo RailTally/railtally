@@ -458,6 +458,8 @@ export function planImport(
   };
 
   const productKeys = new Set<string>();
+  /** Rows with no maker, by number/scale/category: the first row's name, to flag a different product. */
+  const noMakerNames = new Map<string, { row: number; name: string }>();
   /**
    * The catalog entry a row is, by maker and catalog number, only when exactly one fits its
    * category and scale (one without a scale fits any; a row without one takes the only entry).
@@ -780,7 +782,18 @@ export function planImport(
     const catalogNorm = normalizeCatalogNumber(catalog);
     // One catalog entry per maker, catalog number, scale and category: the same number in two
     // scales, or for a loco and a car, is two products (Codex adversarial reviews 2026-12-09).
-    const productKey = catalogNorm ? `${makerKey}|${catalogNorm}|${scaleId ?? '-'}|${category}` : `row:${r + 1}`;
+    // With no maker at all (blank or Leave empty) the number alone doesn't say which product it
+    // is, so the product name joins the key: two different products stay two entries (W22).
+    const baseKey = `${makerKey}|${catalogNorm}|${scaleId ?? '-'}|${category}`;
+    const nameKey = makerKey === '-' ? (normalizeName(productName) ?? '') : '';
+    const productKey = catalogNorm ? (nameKey ? `${baseKey}|${nameKey}` : baseKey) : `row:${r + 1}`;
+    if (catalogNorm && makerKey === '-') {
+      const firstName = noMakerNames.get(baseKey);
+      if (!firstName) noMakerNames.set(baseKey, { row: r + 1, name: nameKey });
+      else if (firstName.name !== nameKey) {
+        warnings.push(T('import.noMakerDifferentNames', { row: firstName.row, catalog: catalog ?? '' }));
+      }
+    }
     ambiguous = 0;
     const existingProductId =
       manufacturer && 'id' in manufacturer && catalogNorm

@@ -152,8 +152,9 @@ export function applySeriesRows(
   productByRow: Map<number, string>,
   pickSeries: (p: RefPick, row: number) => string | null,
   record: (type: string, id: string, row: number) => void,
-): void {
+): SeriesPlaced {
   const entries = new Map<string, string>(); // series id + entry key → entry id
+  const made = new Set<string>(); // entries this import created
   for (const r of live) {
     if (!r.series || !r.seriesLink) continue;
     const productId = productByRow.get(r.row);
@@ -165,12 +166,34 @@ export function applySeriesRows(
     let entryId = entries.get(key) ?? findEntry(t, seriesId, r)?.id;
     if (!entryId) {
       entryId = createSeriesEntry(t, ctx, seriesId, { number: r.seriesNumber, label: labelOf(r) }).id;
+      made.add(entryId);
       record('series_entry', entryId, r.row);
     }
     entries.set(key, entryId);
     record('series_link', linkSeriesProduct(t, ctx, entryId, productId).linkId, r.row);
   }
+  // What each already-existing place looked like when the import finished: undo compares with
+  // this, not with the clock, so an edit in the same millisecond is still seen (W23).
+  const placed: SeriesPlaced = {};
+  for (const id of new Set(entries.values())) {
+    if (made.has(id)) continue;
+    const e = t.select({ version: seriesEntries.version }).from(seriesEntries).where(eq(seriesEntries.id, id)).get();
+    if (!e) continue;
+    placed[id] = {
+      version: e.version,
+      links: t
+        .select({ id: seriesEntryProducts.id })
+        .from(seriesEntryProducts)
+        .where(eq(seriesEntryProducts.entryId, id))
+        .all()
+        .map((l) => l.id),
+    };
+  }
+  return placed;
 }
+
+/** Places that already existed and got a car from an import: their version and links right after it. */
+export type SeriesPlaced = Record<string, { version: number; links: string[] }>;
 
 export interface SeriesUndoPlan {
   /** Links to remove: [link id, entry id, product id]. */
@@ -190,6 +213,7 @@ export function planSeriesUndo(
   rows: (typeof importBatchRows.$inferSelect)[],
   appliedAt: number,
   keptProducts: Set<string>,
+  placed?: SeriesPlaced,
 ): SeriesUndoPlan {
   const linkIds = rows.filter((r) => r.targetType === 'series_link').map((r) => r.targetId);
   const madeEntries = new Set(rows.filter((r) => r.targetType === 'series_entry').map((r) => r.targetId));
@@ -207,9 +231,19 @@ export function planSeriesUndo(
     : [];
   /** Why an entry counts as used since the import, or null. */
   const usedSince = (e: SeriesEntryRow): string | null => {
-    const edited = madeEntries.has(e.id) ? e.version > 1 : e.updatedAt > appliedAt;
+    // Versions and link ids, not times: an edit or a hand-added car in the same millisecond as
+    // the import still counts (W23). A place the import made starts at version 1 with only its
+    // own links. One that was already there is compared with what it was right after the import
+    // (`placed`); a batch from before that record falls back to the clock.
+    const was = placed?.[e.id];
+    const edited = madeEntries.has(e.id) ? e.version > 1 : was ? e.version > was.version : e.updatedAt > appliedAt;
     if (edited) return T('import.kept.seriesEdited');
-    const handAdded = allLinks.some((l) => l.entryId === e.id && !ours.has(l.id) && l.createdAt >= appliedAt);
+    const handAdded = allLinks.some(
+      (l) =>
+        l.entryId === e.id &&
+        !ours.has(l.id) &&
+        (madeEntries.has(e.id) ? true : was ? !was.links.includes(l.id) : l.createdAt >= appliedAt),
+    );
     return handAdded ? T('import.kept.seriesCarAdded') : null;
   };
   const kept = new Map<string, string>();

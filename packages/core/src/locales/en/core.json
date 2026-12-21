@@ -143,6 +143,7 @@
     "measuredAxle": "Measured axle length: {{value}} in",
     "preorderImported": "Preorder imported from {{file}} ({{sheet}}).",
     "aSpreadsheet": "a spreadsheet",
+    "noMakerDifferentNames": "Row {{row}} also has no maker and product number {{catalog}}, but a different product name, so this row is kept as its own catalog entry.",
     "catalogAmbiguous": "{{count}} catalog entries have product number {{catalog}} from this maker, so none was picked and a new one will be made. Map a Scale column (or set the scale) to choose the right one.",
     "requestIdInvalid": "The import's request id must be a UUID.",
     "requestReused": "That request id was already used for a different import. Preview again and import from there.",

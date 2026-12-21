@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createProduct, createReference, planImport } from '../src/index.ts';
+import { applyImport, createProduct, createReference, listProducts, planImport } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
@@ -65,5 +65,49 @@ describe('matching rows to catalog entries (Codex adversarial review 2026-12-09,
     );
     expect(mixed.rows.map((r) => r.category)).toEqual(['locomotive', 'rolling_stock']);
     expect(mixed.rows[0]?.productKey).not.toBe(mixed.rows[1]?.productKey);
+  });
+});
+
+describe('rows with no maker (W22)', () => {
+  const mapping = {
+    headerRow: 1,
+    firstColumn: 'A',
+    lastColumn: 'C',
+    defaults: { category: 'rolling_stock', status: 'owned' },
+    columns: { A: { field: 'manufacturer' }, B: { field: 'catalogNumber' }, C: { field: 'productName' } },
+  };
+  const rows = (...r: string[][]) => ({ name: 'S', rows: [['Maker', 'Cat', 'Name'], ...r] });
+
+  it('keeps two different products with the same number apart, and flags the second', () => {
+    const t = setup();
+    const sheet = rows(['', '101', 'Boxcar'], ['', '101', 'Tank car']);
+    const plan = planImport(t.db, t.collectionId, sheet, mapping);
+    expect(plan.counts.newProducts).toBe(2);
+    expect(plan.rows[0]?.productKey).not.toBe(plan.rows[1]?.productKey);
+    expect(plan.rows[1]?.warnings.join(' ')).toContain('Row 2 also has no maker');
+    applyImport(t.db, t.ctx, { sheet, mapping, sourceKind: 'csv' });
+    expect(
+      listProducts(t.db, t.collectionId)
+        .map((p) => p.name)
+        .sort(),
+    ).toEqual(['Boxcar', 'Tank car']);
+  });
+
+  it('still joins rows with the same number and the same name', () => {
+    const t = setup();
+    const plan = planImport(t.db, t.collectionId, rows(['', '101', 'Boxcar'], ['', '101', ' boxcar ']), mapping);
+    expect(plan.counts.newProducts).toBe(1);
+    expect(plan.rows[1]?.warnings.join(' ')).not.toContain('no maker');
+  });
+
+  it('does not change rows that have a maker', () => {
+    const t = setup();
+    const plan = planImport(
+      t.db,
+      t.collectionId,
+      rows(['Kato', '101', 'Boxcar'], ['Kato', '101', 'Tank car']),
+      mapping,
+    );
+    expect(plan.counts.newProducts).toBe(1);
   });
 });

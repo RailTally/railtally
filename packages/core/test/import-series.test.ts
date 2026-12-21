@@ -1,6 +1,6 @@
 // Series and Series # import columns (roadmap 6.3 SR2; data-model §4 `series`).
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyImport,
   createItem,
@@ -23,7 +23,10 @@ import {
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
-afterEach(closeAll);
+afterEach(() => {
+  vi.useRealTimers();
+  closeAll();
+});
 
 const HEAD = ['Manufacturer', 'Product #', 'Name', 'Series', 'Series #'];
 const mapping = {
@@ -289,5 +292,61 @@ describe('preview counts', () => {
       ['14', 'Ohio', 1],
     ]);
     expect(listSeriesEntries(db, collectionId, byName.get('Favourites') as string)).toHaveLength(1);
+  });
+});
+
+describe('undo and edits in the same millisecond as the import (W23)', () => {
+  it('still sees an edit and a hand-added car made at the very instant of the import', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() }); // the clock stands still
+    const { db, ctx, collectionId } = setup();
+    const mtl = createReference(db, ctx, 'manufacturer', { name: 'Micro-Trains' });
+    const old = createReference(db, ctx, 'series', { name: 'Presidents' });
+    const lincoln = createSeriesEntry(db, ctx, old.id, { number: '16', label: 'Lincoln' });
+    const grant = createSeriesEntry(db, ctx, old.id, { number: '18', label: 'Grant' });
+    for (const n of ['16', '18']) {
+      createProduct(db, ctx, { category: 'rolling_stock', name: n, manufacturerId: mtl.id, catalogNumber: n });
+    }
+    const s = states([
+      ['Micro-Trains', '16', 'Lincoln', 'Presidents', '16'],
+      ['Micro-Trains', '18', 'Grant', 'Presidents', '18'],
+    ]);
+    const { batch } = applyImport(db, ctx, { sheet: s, mapping, sourceKind: 'csv' });
+    updateSeriesEntry(db, ctx, lincoln.id, { label: 'Lincoln!', version: lincoln.version });
+    const extra = createProduct(db, ctx, { category: 'rolling_stock', name: 'Extra', manufacturerId: mtl.id });
+    linkSeriesProduct(db, ctx, grant.id, extra.product.id);
+    const kept = previewUndoImport(db, collectionId, batch.id).kept.filter((k) => k.type === 'series_entry');
+    expect(kept.map((k) => k.name).sort()).toEqual(['#16 Lincoln!', '#18 Grant']);
+    undoImport(db, ctx, batch.id);
+    // Lincoln keeps its car (edited); Grant keeps both (a car was added by hand).
+    expect(listSeriesEntries(db, collectionId, old.id).map((e) => e.productIds.length)).toEqual([1, 2]);
+  });
+
+  it('removes a place it made when nothing happened since, even though the clock stood still', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    const { db, ctx, collectionId } = setup();
+    const { batch } = applyImport(db, ctx, {
+      sheet: states([['Micro-Trains', '101', 'Ohio', 'State Cars', '14']]),
+      mapping,
+      sourceKind: 'csv',
+    });
+    expect(previewUndoImport(db, collectionId, batch.id).kept).toEqual([]);
+    undoImport(db, ctx, batch.id);
+    expect(listReference(db, collectionId, 'series')).toEqual([]);
+  });
+
+  it('keeps a hand-added car on a place the import made, in the same millisecond', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    const { db, ctx, collectionId } = setup();
+    const { batch } = applyImport(db, ctx, {
+      sheet: states([['Micro-Trains', '101', 'Ohio', 'State Cars', '14']]),
+      mapping,
+      sourceKind: 'csv',
+    });
+    const [series] = listReference(db, collectionId, 'series');
+    const entry = listSeriesEntries(db, collectionId, series?.id as string)[0];
+    const mtl = listReference(db, collectionId, 'manufacturer')[0];
+    const other = createProduct(db, ctx, { category: 'rolling_stock', name: 'Other', manufacturerId: mtl?.id });
+    linkSeriesProduct(db, ctx, entry?.id as string, other.product.id);
+    expect(previewUndoImport(db, collectionId, batch.id).kept.map((k) => k.name)).toContain('#14 Ohio');
   });
 });

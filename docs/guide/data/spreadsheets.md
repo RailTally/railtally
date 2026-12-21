@@ -24,7 +24,7 @@ A value RailTally can't take (a negative cost or deposit, a wheel diameter outsi
 
 Dates Excel stores as dates come in right, including workbooks made on a Mac that count dates from 1904. Numbers Excel shows with leading zeros (road number 0007) keep them. A workbook can hold up to 10,000 rows × 200 columns in all. A sheet with data beyond row 10,000 or column GR can be looked at, but RailTally won't import it rather than leave rows out: split it into smaller sheets.
 
-A row uses a catalog entry you already have (same maker and product number) only when exactly one fits its category and scale. If the same number exists in two scales and the row has no scale, the preview warns and a new entry is made: add a Scale column, or set the scale, to pick the right one. Pressing **Import** twice (or again after a lost connection) imports once.
+A row uses a catalog entry you already have (same maker and product number) only when exactly one fits its category and scale. If the same number exists in two scales and the row has no scale, the preview warns and a new entry is made: add a Scale column, or set the scale, to pick the right one. Rows with no maker and the same number are one entry only when their product names match too; with different names you get two entries, and the preview warns on the second row. Pressing **Import** twice (or again after a lost connection) imports once.
 
 **Undo** (under Past imports) moves what that import created to the trash, except what you've used since: an item you've put on your own order or sold, or an imported preorder order you've recorded a payment on, say. The undo dialog lists what will stay, and why, before you confirm.
 

@@ -66,7 +66,7 @@ import { reindexItems } from '../search.ts';
 import { type CellValue, headerFingerprint, type ImportMappingConfig } from './mapping.ts';
 import { type ImportPlan, openOrderFor, orderGroupKey, planImport, type RefPick } from './plan.ts';
 import { type ApplyRequest, replayedImport } from './request.ts';
-import { applySeriesRows, planSeriesUndo, type SeriesUndoPlan, undoSeriesRows } from './series.ts';
+import { applySeriesRows, planSeriesUndo, type SeriesPlaced, type SeriesUndoPlan, undoSeriesRows } from './series.ts';
 import { changedSinceKept, jmriChangedSince } from './undo-guard.ts';
 import { previewUndoUpdate, undoUpdate } from './update.ts';
 
@@ -300,7 +300,7 @@ export function applyImport(
     }
 
     // 2b. Series places (the Series / Series # columns).
-    applySeriesRows(t, ctx, live, productByRow, (p, row) => pick('series', p, row), record);
+    const seriesPlaced = applySeriesRows(t, ctx, live, productByRow, (p, row) => pick('series', p, row), record);
 
     // 3. Orders: one per seller + order number for preorders.
     /** Orders this import joined, and which of their totals it moved (undo moves those back). */
@@ -393,9 +393,17 @@ export function applyImport(
         if (added) record('payment', added.id, r.row);
       }
     }
-    if (Object.keys(joinedOrders).length) {
+    const hasJoined = Object.keys(joinedOrders).length > 0;
+    const hasPlaced = Object.keys(seriesPlaced).length > 0;
+    if (hasJoined || hasPlaced) {
       t.update(importBatches)
-        .set({ summary: { ...batch.summary, joinedOrders } })
+        .set({
+          summary: {
+            ...batch.summary,
+            ...(hasJoined ? { joinedOrders } : {}),
+            ...(hasPlaced ? { seriesPlaced } : {}),
+          },
+        })
         .where(eq(importBatches.id, batch.id))
         .run();
     }
@@ -812,9 +820,10 @@ function planUndo(
 function seriesUndoOf(
   db: Db,
   rows: (typeof importBatchRows.$inferSelect)[],
-  batch: Pick<BatchRow, 'appliedAt'>,
+  batch: Pick<BatchRow, 'appliedAt' | 'summary'>,
   plan: UndoPlan,
 ): SeriesUndoPlan {
+  const placed = (batch.summary as { seriesPlaced?: SeriesPlaced } | null)?.seriesPlaced;
   const keptProducts = new Set(plan.kept.filter((k) => k.type === 'product').map((k) => k.id));
   // A catalog entry still in a series after undo (put in another one by hand since, or kept in
   // its place) stays too: trashing it would leave that place pointing at the trash, and a purge
@@ -822,7 +831,7 @@ function seriesUndoOf(
   // keeps the places the import gave it as well, so plan again until nothing more stays
   // (Codex review of b11aa46).
   const stillLinked = new Set<string>();
-  let series = planSeriesUndo(db, rows, batch.appliedAt ?? 0, keptProducts);
+  let series = planSeriesUndo(db, rows, batch.appliedAt ?? 0, keptProducts, placed);
   for (;;) {
     const removing = new Set(series.removeLinks.map(([id]) => id));
     const candidates = plan.trashProducts.filter((id) => !stillLinked.has(id));
@@ -840,7 +849,7 @@ function seriesUndoOf(
       stillLinked.add(id);
       keptProducts.add(id);
     }
-    series = planSeriesUndo(db, rows, batch.appliedAt ?? 0, keptProducts);
+    series = planSeriesUndo(db, rows, batch.appliedAt ?? 0, keptProducts, placed);
   }
   if (stillLinked.size) {
     const names = new Map(

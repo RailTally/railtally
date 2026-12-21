@@ -1291,7 +1291,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   catalog number only when exactly one fits its category and scale. If several do (the same
   number in HO and N, say) and the row has no scale, none is picked: a new entry is made and the
   row's warning says so; map a Scale column or set the scale to choose. Within one sheet, the
-  same number in two scales makes two entries.
+  same number in two scales makes two entries. Rows with no maker (blank or Leave empty) and the
+  same number also need the same product name to share one entry; a different name keeps them
+  apart and the second row's warning says so (since 0.9.8).
 - **Tags and Product line columns (since 0.9.0):** a **Tags** column puts
   tags on each item: several in one cell separated by commas, semicolons or line breaks ("State
   cars; Display"), each tag once however it's spelled, at most 50 per item (a warning says the
