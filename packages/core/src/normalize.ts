@@ -88,6 +88,17 @@ export function normalizeName(value: TextInput): string | null {
   return norm === '' ? null : norm;
 }
 
+/**
+ * Like normalizeName, but keeps letters and digits of every script, so names in Japanese,
+ * Cyrillic and the like don't all collapse to nothing. Latin names compare exactly as with
+ * normalizeName.
+ */
+export function normalizeNameKeepScripts(value: TextInput): string {
+  return fold(toText(value))
+    .replace(/&/g, ' and ')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
 // --- Barcodes ------------------------------------------------------------------
 
 /**

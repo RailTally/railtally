@@ -100,6 +100,12 @@ describe('rows with no maker (W22)', () => {
     expect(plan.rows[1]?.warnings.join(' ')).toContain('Row 2 also has no maker');
   });
 
+  it('still joins names that differ only by folding (ß/ss, full-width letters)', () => {
+    const t = setup();
+    const plan = planImport(t.db, t.collectionId, rows(['', '101', 'Straße'], ['', '101', 'ＳＴＲＡＳＳＥ']), mapping);
+    expect(plan.counts.newProducts).toBe(1);
+  });
+
   it('still joins rows with the same number and the same name', () => {
     const t = setup();
     const plan = planImport(t.db, t.collectionId, rows(['', '101', 'Boxcar'], ['', '101', ' boxcar ']), mapping);
