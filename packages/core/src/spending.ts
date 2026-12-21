@@ -9,6 +9,10 @@
 //    they were for, or are spread over the lines (orders/refunds.ts); refunds that only gave
 //    back an overpayment change nothing. Cancelled, draft (Claude's, not approved) and trashed
 //    orders are left out.
+//    Payments ticked "left out of Spending" (a gift card someone gave you, §13 2026-12-21) come
+//    off the order's lines: a payment for one line comes off that line, the rest are spread over
+//    the lines by cost. Items keep their real cost; only this report skips that money, and
+//    what the order still owes is unchanged.
 //  - Prices paid on items that aren't on a purchase order (typed on the item or imported),
 //    by the date bought; no date → "date not known". Draft and wishlist items are left out;
 //    sold and other gone items stay in (the money was spent).
@@ -130,6 +134,29 @@ export function purchaseLineShares(
   return parts.map(({ minor, ...x }, i) => ({ ...x, base: shares[i] ?? 0 }));
 }
 
+/**
+ * Takes `total` off amounts in proportion to each one (largest remainder), never more than an
+ * amount holds. Amounts at or below zero stay as they are. Returns how much it took off each.
+ */
+function takeOff(amounts: number[], total: number): number[] {
+  const room = amounts.map((a) => Math.max(0, a));
+  const sum = room.reduce((a, b) => a + b, 0);
+  const take = Math.min(Math.max(0, total), sum);
+  if (take === 0 || sum === 0) return amounts.map(() => 0);
+  const exact = room.map((a) => (a * take) / sum);
+  const out = exact.map((x) => Math.floor(x));
+  let left = take - out.reduce((a, b) => a + b, 0);
+  const order = exact.map((x, i) => ({ i, frac: x - Math.floor(x) })).sort((a, b) => b.frac - a.frac || a.i - b.i);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    if ((out[i] ?? 0) < (room[i] ?? 0)) {
+      out[i] = (out[i] ?? 0) + 1;
+      left--;
+    }
+  }
+  return out;
+}
+
 /** One amount behind the report's figures: what the per-year list shows (spendingDetail). */
 interface SpendingEntry {
   year: number | null;
@@ -222,6 +249,38 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
     if (converted === null || owed === null) {
       leftOut++;
       continue;
+    }
+    // Money that wasn't the person's own comes off: a payment for one line off that line first,
+    // then the rest of it spread over what the lines still hold.
+    let leftOutOfOrder = false;
+    const leftOutPays = (paysByOrder.get(o.id) ?? []).filter((x) => x.leftOutOfSpending && x.kind !== 'refund');
+    if (leftOutPays.length > 0) {
+      const held = converted.map((x) => x.base);
+      let wholeOrder = 0;
+      for (const pay of leftOutPays) {
+        const amount = toBase(
+          pay.amountMinor,
+          pay.currency,
+          pay.paidOn,
+          pay.currency === o.currency ? o.fxRateToBase : undefined,
+        );
+        if (amount === null) {
+          leftOutOfOrder = true;
+          break;
+        }
+        const at = pay.orderLineId ? converted.findIndex((x) => x.lineId === pay.orderLineId) : -1;
+        if (at < 0) wholeOrder += amount;
+        else {
+          const took = Math.min(amount, Math.max(0, held[at] ?? 0));
+          held[at] = (held[at] ?? 0) - took;
+          wholeOrder += amount - took;
+        }
+      }
+      if (leftOutOfOrder) leftOut++;
+      else {
+        const taken = takeOff(held, wholeOrder);
+        for (const [k, x] of converted.entries()) x.base = (held[k] ?? 0) - (taken[k] ?? 0);
+      }
     }
     const orderLabel = [o.retailerName, o.orderNumber ? `#${o.orderNumber}` : null].filter(Boolean).join(' ') || null;
     for (const x of converted) {

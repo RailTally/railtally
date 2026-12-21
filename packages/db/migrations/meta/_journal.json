@@ -330,6 +330,13 @@
       "when": 1797792023445,
       "tag": "0046_two_step_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1797896103403,
+      "tag": "0047_confused_lionheart",
+      "breakpoints": true
     }
   ]
 }

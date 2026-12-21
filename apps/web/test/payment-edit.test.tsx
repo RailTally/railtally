@@ -21,6 +21,7 @@ const payment: Payment = {
   reference: null,
   receiptLinkId: null,
   orderLineId: null,
+  leftOutOfSpending: false,
 };
 
 const order = {
@@ -99,5 +100,32 @@ describe('editing a payment', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(sent[0]).toEqual({ amountMinor: 1200 });
+  });
+
+  it('ticks a payment as left out of Spending, and sends only that', async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/settings'))
+          return json({
+            collection: { id: 'c1', name: 'T', baseCurrency: 'USD', units: 'imperial', kind: 'personal' },
+            settings: {},
+          });
+        if (url.includes('/payments/p1') && init?.method === 'PATCH') {
+          sent.push(JSON.parse(String(init.body)));
+          return json(order);
+        }
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+    const onSaved = vi.fn();
+    renderApp(
+      <PaymentModal opened order={order} lineName={() => ''} payment={payment} onClose={() => {}} onSaved={onSaved} />,
+    );
+    fireEvent.click(await screen.findByLabelText('Leave out of Spending'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(sent[0]).toEqual({ leftOutOfSpending: true });
   });
 });

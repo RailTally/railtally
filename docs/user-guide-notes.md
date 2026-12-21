@@ -950,6 +950,13 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   number or any payment's shop order number. Gift cards and store credit are payments (method
   "Gift card" / "Store credit"), not discounts: Discount is only for coupons and price cuts, so
   an item's cost stays its real price (the maintainer, 2026-12-18; data-model §13 2026-12-18).
+- **Leave a payment out of Spending (from 0.9.8):** the Add/Edit payment dialog has a tick,
+  **Leave out of Spending** (label chosen by the maintainer; not shown on a refund), for money
+  that wasn't yours, such as a gift card someone gave you. Reports → Spending (and its lists)
+  skips that amount: a payment for one item comes off that item first, the rest is spread over
+  the order's lines by cost, never below zero. Item costs, the order's balance and Still owed,
+  and the insurance report are unchanged, and the order page tags the payment "Not counted in
+  Spending". Screenshots to take: none.
 - **Refunds (since 0.5.4):** + Payment → Refund records money the shop gave back. It first
   covers anything paid over the total (paid twice); the rest lowers what the order cost: on the
   item picked under **For**, or spread over the order by cost. The order page then shows a

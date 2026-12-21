@@ -12,6 +12,7 @@ import {
   roundToTotal,
   spendingDetail,
   spendingReport,
+  updatePayment,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -263,5 +264,95 @@ describe('spending report', () => {
   it('is empty for a new collection', () => {
     const { db, collectionId } = setup();
     expect(spendingReport(db, collectionId)).toMatchObject({ years: [], leftOut: 0, allTime: { spentMinor: 0 } });
+  });
+});
+
+describe('payments left out of Spending (a gift card someone gave you, §13 2026-12-21)', () => {
+  const twoLineOrder = () => {
+    const t = setup();
+    const a = createItem(t.db, t.ctx, { category: 'rolling_stock', status: 'owned' });
+    const b = createItem(t.db, t.ctx, { category: 'rolling_stock', status: 'owned' });
+    const o = createOrder(t.db, t.ctx, {
+      orderedOn: '2026-05-01',
+      currency: 'USD',
+      status: 'complete',
+      subtotalMinor: 10000,
+      totalMinor: 10000,
+      lines: [
+        { kind: 'item', itemId: a.id, unitPriceMinor: 6000 },
+        { kind: 'item', itemId: b.id, unitPriceMinor: 4000 },
+      ],
+    });
+    return { ...t, a, b, o };
+  };
+
+  it('leaves the gift card out of Spending, while items keep their cost and the order its balance', () => {
+    const { db, ctx, collectionId, o, a, b } = twoLineOrder();
+    const card = addPayment(db, ctx, o.id, {
+      kind: 'payment',
+      paidOn: '2026-05-01',
+      amountMinor: 3000,
+      method: 'Gift card',
+      leftOutOfSpending: true,
+    });
+    addPayment(db, ctx, o.id, { kind: 'payment', paidOn: '2026-05-01', amountMinor: 7000 });
+    expect(card.payments.find((p) => p.method === 'Gift card')?.leftOutOfSpending).toBe(true);
+    // Spent: the $70 paid out of pocket, split over the lines by cost (4200 + 2800).
+    expect(spendingReport(db, collectionId).years[0]).toMatchObject({ itemsMinor: 7000, spentMinor: 7000 });
+    expect(spendingDetail(db, collectionId, 'all').totalMinor).toBe(7000);
+    // Items keep their real price and the order owes nothing.
+    expect(itemCost(db, collectionId, a.id).totalMinor).toBe(6000);
+    expect(itemCost(db, collectionId, b.id).totalMinor).toBe(4000);
+    expect(getOrder(db, collectionId, o.id).balanceDueMinor).toBe(0);
+  });
+
+  it('takes a payment for one item off that item first, and never below zero', () => {
+    const { db, ctx, collectionId, o } = twoLineOrder();
+    const lineB = o.lines[1]?.id;
+    addPayment(db, ctx, o.id, {
+      kind: 'payment',
+      paidOn: '2026-05-01',
+      amountMinor: 5000,
+      orderLineId: lineB,
+      leftOutOfSpending: true,
+    });
+    // $40 comes off the second item, the other $10 off the order's other line.
+    const rows = spendingDetail(db, collectionId, 'all').rows;
+    expect(rows.map((r) => r.amountMinor).sort((x, y) => x - y)).toEqual([0, 5000]);
+    expect(spendingReport(db, collectionId).allTime.spentMinor).toBe(5000);
+    // More than the order cost leaves none of it, not a negative figure.
+    addPayment(db, ctx, o.id, { kind: 'payment', paidOn: '2026-05-02', amountMinor: 9000, leftOutOfSpending: true });
+    expect(spendingReport(db, collectionId).allTime.spentMinor).toBe(0);
+  });
+
+  it('follows a change of the tick, and refuses it on a refund', () => {
+    const { db, ctx, collectionId, o } = twoLineOrder();
+    const withCard = addPayment(db, ctx, o.id, { kind: 'payment', paidOn: '2026-05-01', amountMinor: 10000 });
+    const id = withCard.payments[0]?.id ?? '';
+    expect(spendingReport(db, collectionId).allTime.spentMinor).toBe(10000);
+    updatePayment(db, ctx, o.id, id, { leftOutOfSpending: true });
+    expect(spendingReport(db, collectionId).allTime.spentMinor).toBe(0);
+    updatePayment(db, ctx, o.id, id, { leftOutOfSpending: false });
+    expect(spendingReport(db, collectionId).allTime.spentMinor).toBe(10000);
+    expect(() =>
+      addPayment(db, ctx, o.id, { kind: 'refund', paidOn: '2026-05-09', amountMinor: 100, leftOutOfSpending: true }),
+    ).toThrow();
+  });
+
+  it('is used in the order currency conversion too', () => {
+    const { db, ctx, collectionId } = setup();
+    const a = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
+    const o = createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'CAD',
+      fxRateToBase: 0.5,
+      status: 'complete',
+      subtotalMinor: 10000,
+      totalMinor: 10000,
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 10000 }],
+    });
+    addPayment(db, ctx, o.id, { kind: 'payment', paidOn: '2026-06-01', amountMinor: 4000, leftOutOfSpending: true });
+    // CAD 100 at 0.5 = 50; CAD 40 of it was a gift = 20 off.
+    expect(spendingReport(db, collectionId).allTime.spentMinor).toBe(3000);
   });
 });

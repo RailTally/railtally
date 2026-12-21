@@ -156,6 +156,11 @@ export const payments = sqliteTable(
      * adversarial review 2026-12-09, batch 6). Kept as sent: billing may move the payment later.
      */
     requestKey: text(),
+    /**
+     * Money that wasn't the person's own (a gift card someone gave them): Reports → Spending
+     * leaves it out; the item's cost and the order's balance are unchanged (§13 2026-12-21).
+     */
+    leftOutOfSpending: bool(),
     createdAt: createdAt(),
     createdBy: text().references(() => users.id),
   },

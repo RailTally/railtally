@@ -204,6 +204,11 @@ const PaymentInput = z.strictObject({
   /** The one line (item) of this order the payment is for, such as one preorder's deposit; null = the whole order. */
   orderLineId: id.nullable().optional(),
   /**
+   * Money that wasn't the person's own (a gift card someone gave them): Reports → Spending leaves
+   * it out. The item's cost and the order's balance stay as they are (§13 2026-12-21).
+   */
+  leftOutOfSpending: z.boolean().optional(),
+  /**
    * A UUID the sender picks for this payment and sends again if it repeats the request: a
    * payment with the same one in this collection is not recorded twice (a reply lost on the way).
    */
@@ -223,6 +228,7 @@ const PaymentPatch = PaymentInput.pick({
   reference: true,
   receiptLinkId: true,
   orderLineId: true,
+  leftOutOfSpending: true,
 }).partial();
 
 /** A payment can be for one line of its own order only. */
@@ -1404,6 +1410,7 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
   }
   checkReceiptLink(db, orderId, data.receiptLinkId);
   checkPaymentLine(db, orderId, data.orderLineId);
+  if (data.leftOutOfSpending && data.kind === 'refund') throw invalid('leftOutOfSpending', msg('orders.refundLeftOut'));
   db.transaction((tx) => {
     const row = tx
       .insert(payments)
@@ -1446,6 +1453,8 @@ export function updatePayment(db: Db, ctx: Context, orderId: string, paymentId: 
   if (!before) throw new CoreError('not_found', msg('orders.suchPaymentOrder'));
   checkReceiptLink(db, orderId, data.receiptLinkId);
   checkPaymentLine(db, orderId, data.orderLineId);
+  if (data.leftOutOfSpending && before.kind === 'refund')
+    throw invalid('leftOutOfSpending', msg('orders.refundLeftOut'));
   // Nothing sent (the dialog sends only what changed, so Save with no change): nothing to do
   // (Codex review of 02f85bb).
   if (Object.values(data).every((v) => v === undefined)) return getOrder(db, ctx.collectionId, orderId);

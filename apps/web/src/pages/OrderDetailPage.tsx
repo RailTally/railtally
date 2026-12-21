@@ -7,6 +7,7 @@ import {
   Anchor,
   Badge,
   Button,
+  Checkbox,
   Group,
   Menu,
   Modal,
@@ -505,6 +506,12 @@ export function OrderDetailPage() {
                     · {p.note}
                   </Text>
                 )}
+                {p.leftOutOfSpending && (
+                  <Text span c="dimmed" size="sm">
+                    {' '}
+                    · {t('detail.leftOut')}
+                  </Text>
+                )}
               </Text>
               <Group gap={4} wrap="nowrap">
                 <Text size="sm" c={p.kind === 'refund' ? 'green' : undefined}>
@@ -688,6 +695,8 @@ export function PaymentModal({
   const [receiptLinkId, setReceiptLinkId] = useState<string | null>(null);
   /** The line (item) it's for; null = the whole order. */
   const [lineId, setLineId] = useState<string | null>(null);
+  /** Money that wasn't the person's own, such as a gift card: left out of Reports → Spending. */
+  const [leftOut, setLeftOut] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -705,6 +714,7 @@ export function PaymentModal({
     setReference(payment.reference ?? '');
     setReceiptLinkId(payment.receiptLinkId);
     setLineId(payment.orderLineId);
+    setLeftOut(payment.leftOutOfSpending);
     setPaidOn(payment.paidOn);
     setAmount({ amountMinor: payment.amountMinor, currency: payment.currency });
     setAmountBox((n) => n + 1);
@@ -722,6 +732,7 @@ export function PaymentModal({
     setReference('');
     setReceiptLinkId(null);
     setLineId(null);
+    setLeftOut(false);
     setLoadedFor(null);
     setError(null);
     unansweredId.current = null;
@@ -778,6 +789,7 @@ export function PaymentModal({
                 method: method.trim() || null,
                 note: note.trim() || null,
                 orderLineId: lineId,
+                leftOutOfSpending: leftOut,
               }),
             },
           },
@@ -811,6 +823,7 @@ export function PaymentModal({
         reference: reference.trim() || null,
         receiptLinkId,
         orderLineId: lineId,
+        leftOutOfSpending: kind !== 'refund' && leftOut,
       };
       const requestId = unansweredId.current?.orderId === order.id ? unansweredId.current.id : uuidv7();
       unansweredId.current = { id: requestId, orderId: order.id };
@@ -942,6 +955,14 @@ export function PaymentModal({
             </FileButton>
           </Group>
           <TextInput label={t('payment.note')} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+          {(payment ? payment.kind : kind) !== 'refund' && (
+            <Checkbox
+              label={t('payment.leftOut')}
+              description={t('payment.leftOutHint')}
+              checked={leftOut}
+              onChange={(e) => setLeftOut(e.currentTarget.checked)}
+            />
+          )}
           {error && (
             <Text c="red" size="sm">
               {error}

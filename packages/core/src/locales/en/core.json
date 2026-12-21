@@ -296,6 +296,7 @@
     "saleTrackPieces": "Track is sold by the piece from its Track page, not as a whole item.",
     "saleLoadsChanged": "The loads riding on these items changed since the dialog was opened. Check the note and save again.",
     "receiptIsnTOne": "That receipt isn't one of this order's files.",
+    "refundLeftOut": "A refund can't be left out of Spending.",
     "paymentLineNotOnOrder": "That item isn't on this order.",
     "suchOrderCollection": "No such order in this collection.",
     "orderTrash": "That order is in the trash.",

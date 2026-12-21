@@ -104,6 +104,8 @@ export interface Payment {
   receiptLinkId: string | null;
   /** The one line (item) this payment is for; null = the whole order. */
   orderLineId: string | null;
+  /** Money that wasn't the person's own (a gift card): Reports → Spending leaves it out. */
+  leftOutOfSpending: boolean;
 }
 
 export interface OrderWarning {

@@ -8,7 +8,7 @@
 //   DELETE /api/collections/:collectionId/orders/:id
 //   POST   /api/collections/:collectionId/orders/:id/restore
 //   POST   /api/collections/:collectionId/orders/:id/payments { kind, paidOn, amountMinor, currency?, method?, note? }
-//   PATCH  /api/collections/:collectionId/orders/:id/payments/:paymentId { reference?, receiptLinkId?, method?, note? }
+//   PATCH  /api/collections/:collectionId/orders/:id/payments/:paymentId { paidOn?, amountMinor?, reference?, receiptLinkId?, method?, note?, orderLineId?, leftOutOfSpending? }
 //   DELETE /api/collections/:collectionId/orders/:id/payments/:paymentId
 
 import {

@@ -779,3 +779,33 @@ describe('0029: a suggested date can be marked replaced', () => {
     expect(sql.pragma('foreign_key_check')).toEqual([]);
   });
 });
+
+describe('0047: a payment can be left out of Spending', () => {
+  it('keeps existing payments, counted in Spending', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db);
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'T', 'USD', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into orders (id, collection_id, direction, ordered_on, status, currency, allocation_method, created_at, updated_at) values ('o1', 'c1', 'purchase', '2026-01-01', 'open', 'USD', 'even', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into payments (id, collection_id, order_id, kind, paid_on, amount_minor, currency, created_at) values ('p1', 'c1', 'o1', 'deposit', '2026-01-01', 5000, 'USD', 0)",
+      )
+      .run();
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.prepare('select amount_minor as a, left_out_of_spending as g from payments').get()).toEqual({
+      a: 5000,
+      g: 0,
+    });
+    expect(sql.pragma('foreign_key_check')).toEqual([]);
+  });
+});
