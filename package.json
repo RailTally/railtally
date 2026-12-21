@@ -21,6 +21,7 @@
     "guide:dev": "vitepress dev docs/guide",
     "guide:build": "vitepress build docs/guide",
     "screenshots": "node scripts/screenshots.ts",
+    "tap-check": "node scripts/tap-check.ts",
     "preview": "node scripts/preview.ts",
     "desktop": "npm start -w @railtally/desktop",
     "desktop:build": "npm run build && node apps/desktop/scripts/build.ts"
