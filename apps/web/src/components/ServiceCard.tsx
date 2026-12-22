@@ -304,7 +304,7 @@ function RecordModal({
   const [what, setWhat] = useState<string>(record?.jobId ?? (record ? OTHER : (jobs[0]?.jobId ?? OTHER)));
   const [label, setLabel] = useState(record && !record.jobId ? record.label : '');
   const [doneOn, setDoneOn] = useState(record?.doneOn ?? today ?? todayLocal());
-  const [by, setBy] = useState<Performer>(record?.performedBy === 'third_party' ? 'third_party' : 'self');
+  const [by, setBy] = useState<Performer>(record?.performedBy ?? 'self');
   const [byName, setByName] = useState(record?.performedByName ?? '');
   const [note, setNote] = useState(record?.note ?? '');
   const [busy, setBusy] = useState(false);
@@ -315,10 +315,11 @@ function RecordModal({
   async function save() {
     if (guard.blocked() || !valid) return;
     setBusy(true);
+    // A record someone else did keeps its member: it is only sent again if the choice changed.
+    const keepsMember = record?.performedBy === 'member' && by === 'member';
     const common = {
       doneOn,
-      performedBy: by,
-      performedByName: by === 'third_party' ? byName.trim() : null,
+      ...(keepsMember ? {} : { performedBy: by, performedByName: by === 'third_party' ? byName.trim() : null }),
       note: note.trim() || null,
     };
     try {
@@ -384,6 +385,7 @@ function RecordModal({
             data={[
               { value: 'self', label: t('card.whoSelf') },
               { value: 'third_party', label: t('card.whoThird') },
+              ...(record?.performedBy === 'member' ? [{ value: 'member', label: t('card.by_member') }] : []),
             ]}
             value={by}
             onChange={(v) => setBy((v as Performer | null) ?? 'self')}

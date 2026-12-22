@@ -162,6 +162,18 @@ describe('Service card on an item page', () => {
     expect(calls[0]).toMatchObject({ method: 'POST', body: { itemIds: ['i1'], jobId: 'j1' } });
   });
 
+  it('keeps who did it when a record done by a member is edited', async () => {
+    const card = { ...CARD, records: [{ ...CARD.records[0], performedBy: 'member' }] };
+    const calls = serve((url) => (url.endsWith('/items/i1/service') ? reply(card) : null));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    const patch = calls.find((c) => c.method === 'PATCH');
+    expect(patch?.body).not.toHaveProperty('performedBy');
+    expect(patch?.body).not.toHaveProperty('performedByName');
+  });
+
   it('records something else with its own words', async () => {
     const calls = serve((url) =>
       url.endsWith('/items/i1/service') ? reply({ today: '2026-12-21', jobs: [], records: [] }) : null,

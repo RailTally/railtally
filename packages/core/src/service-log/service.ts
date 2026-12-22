@@ -261,7 +261,8 @@ export function deleteServiceJob(db: Db, ctx: Context, jobId: string): void {
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     t.update(serviceJobs)
-      .set({ deletedAt: Date.now(), version: job.version + 1 })
+      // The tag is let go too, so a removed job never stops the tag from being deleted for good.
+      .set({ deletedAt: Date.now(), version: job.version + 1, tagId: null })
       .where(eq(serviceJobs.id, jobId))
       .run();
     writeAudit(t, {

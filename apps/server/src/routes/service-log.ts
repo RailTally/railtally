@@ -31,6 +31,7 @@ import {
 import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
+import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/service';
 
@@ -73,7 +74,11 @@ export function serviceLogRoutes(getDb: () => Db | null) {
   });
   routes.put(`${BASE}/jobs/:jobId/skips/:itemId`, write, async (c) => {
     const input = (await body(c)) as { skipped?: unknown } | null;
-    setServiceJobSkip(c.get('db'), ctx(c), c.req.param('jobId'), c.req.param('itemId'), input?.skipped !== false);
+    // Only a real true or false changes the reminders; anything else is a mistake, not a skip.
+    if (typeof input?.skipped !== 'boolean') {
+      return c.json({ error: 'validation_failed', ...say('server.serviceLog.skipNeedsBoolean') }, 400);
+    }
+    setServiceJobSkip(c.get('db'), ctx(c), c.req.param('jobId'), c.req.param('itemId'), input.skipped);
     return c.body(null, 204);
   });
 

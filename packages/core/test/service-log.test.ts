@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { items, itemTags } from '@railtally/db/schema';
+import { items, itemTags, serviceJobs } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -105,6 +105,19 @@ describe('service jobs', () => {
     const rows = serviceDue(db, ctx.collectionId, { today: '2026-12-21' }).filter((r) => r.jobName === 'Show prep');
     expect(rows.map((r) => r.itemId)).toEqual([loco.id]);
     expect(rows.map((r) => r.itemId)).not.toContain(loco2.id);
+  });
+
+  it('lets go of the tag when a job is removed, so the tag can still be deleted for good', () => {
+    const { db, ctx } = world();
+    const tag = createReference(db, ctx, 'tag', { name: 'Show layout' });
+    const job = createServiceJob(db, ctx, {
+      name: 'Show prep',
+      intervalMonths: 3,
+      category: 'locomotive',
+      tagId: tag.id,
+    });
+    deleteServiceJob(db, ctx, job.id);
+    expect(db.select().from(serviceJobs).where(eq(serviceJobs.id, job.id)).get()?.tagId).toBeNull();
   });
 
   it('refuses a tag that is not in this collection', () => {

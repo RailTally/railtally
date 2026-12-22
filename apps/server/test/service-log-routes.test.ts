@@ -62,6 +62,13 @@ describe('service log routes', () => {
       (await body(send('GET', `/items/${loco.id}/service`))).jobs.find((j: { jobId: string }) => j.jobId === job.id)
         .skipped,
     ).toBe(true);
+    // Anything but a real true or false is refused and changes nothing.
+    expect((await send('PUT', `/service/jobs/${job.id}/skips/${loco.id}`, { skipped: 'false' })).status).toBe(400);
+    expect((await send('PUT', `/service/jobs/${job.id}/skips/${loco.id}`, {})).status).toBe(400);
+    expect(
+      (await body(send('GET', `/items/${loco.id}/service`))).jobs.find((j: { jobId: string }) => j.jobId === job.id)
+        .skipped,
+    ).toBe(true);
     expect((await send('PATCH', `/service/jobs/${job.id}`, { version: job.version, intervalMonths: 3 })).status).toBe(
       200,
     );
