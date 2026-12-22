@@ -290,6 +290,77 @@ export const modifications = sqliteTable(
   ],
 );
 
+// Service log (docs/data-model.md §5, decided 2026-12-21): routine upkeep (cleaning, oiling) with
+// due dates. Kept apart from `modifications` so it never counts toward item cost or value. When a
+// job is due is worked out from the records (core service-log/), never stored.
+export const serviceJobs = sqliteTable(
+  'service_jobs',
+  {
+    ...standardColumns(),
+    name: text().notNull(),
+    nameNorm: text().notNull(),
+    /** Whole months between services. */
+    intervalMonths: integer().notNull(),
+    /** Which items the job covers: owned items of this category (never packs)… */
+    category: text({ enum: CATEGORIES }).notNull(),
+    /** …and, when set, only those carrying this tag. */
+    tagId: text().references(() => referenceValues.id),
+    /** Counting starts here for an item with no record yet (YYYY-MM-DD). */
+    startsOn: text().notNull(),
+    notes: text(),
+  },
+  (t) => [
+    ...autoChecks('service_jobs', t),
+    rule('service_jobs', 'interval', sql`${t.intervalMonths} between 1 and 240`),
+    index('service_jobs_collection_idx').on(t.collectionId),
+  ],
+);
+
+/** An item switched off for one job (no reminders for it). */
+export const serviceJobSkips = sqliteTable(
+  'service_job_skips',
+  {
+    jobId: text()
+      .notNull()
+      .references(() => serviceJobs.id),
+    itemId: text()
+      .notNull()
+      .references(() => items.id),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.jobId, t.itemId] }), index('service_job_skips_item_idx').on(t.itemId)],
+);
+
+export const serviceRecords = sqliteTable(
+  'service_records',
+  {
+    ...standardColumns(),
+    itemId: text()
+      .notNull()
+      .references(() => items.id),
+    /** The job this was done for; null for a one-off with only a label. */
+    jobId: text().references(() => serviceJobs.id),
+    /** What was done, for a record with no job (and kept when the job is later renamed). */
+    label: text().notNull(),
+    doneOn: text().notNull(),
+    performedBy: text({ enum: PERFORMERS }).notNull().default('self'),
+    performedByMemberId: text().references(() => members.id),
+    performedByName: text(),
+    note: text(),
+    /** Same job recorded for many items at once. */
+    groupId: text(),
+  },
+  (t) => [
+    ...autoChecks('service_records', t),
+    index('service_records_item_idx').on(t.itemId),
+    index('service_records_job_idx').on(t.jobId),
+    index('service_records_group_idx').on(t.groupId),
+  ],
+);
+
 /** Lot movement ledger. Current counts are always the sum of this table. */
 export const trackMovements = sqliteTable(
   'track_movements',

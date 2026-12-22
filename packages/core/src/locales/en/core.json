@@ -1171,5 +1171,27 @@
       "missing": "Files RailTally has a record of but couldn't find on disk: {{count}} (listed in files.csv as missing).",
       "backup": "This is not a backup: RailTally can't restore from it. For that, use Settings → Admin → Backups."
     }
+  },
+  "serviceLog": {
+    "jobNotFound": "No such service job in this collection.",
+    "recordNotFound": "No such service record in this collection.",
+    "jobRemoved": "This service job was removed.",
+    "recordRemoved": "This service record was removed.",
+    "nameTaken": "There is already a service job called {{name}}.",
+    "pickItem": "Pick at least one item.",
+    "tooManyItems": "At most 1000 items at a time.",
+    "itemNotFound": "No such item in this collection.",
+    "itemInTrash": "That item is in the trash.",
+    "packNotServiced": "A pack can't be serviced: record it on the items inside.",
+    "needJobOrLabel": "Say what was done: pick a job or type a label.",
+    "labelWithJob": "A record for a job takes its name from the job.",
+    "jobNotForItem": "This job doesn't cover that item.",
+    "unknownMember": "unknown member",
+    "unknownTag": "unknown tag",
+    "starter": {
+      "wheels": "Clean wheels and pickups",
+      "gears": "Lubricate gears and rods",
+      "cars": "Clean and check car wheels"
+    }
   }
 }
