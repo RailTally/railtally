@@ -98,7 +98,7 @@ export function normalizeNameKeepScripts(value: TextInput): string {
   // Latin runs, so accents and special letters there still fold as in normalizeName.
   return toText(value)
     .normalize('NFKC')
-    .replace(/\p{Script=Latin}+/gu, (run) => fold(run))
+    .replace(/\p{Script=Latin}[\p{M}\p{Script=Latin}]*/gu, (run) => fold(run))
     .toLowerCase()
     .replace(/&/g, ' and ')
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, '');

@@ -108,6 +108,12 @@ describe('rows with no maker (W22)', () => {
     expect(hindi.counts.newProducts).toBe(2);
   });
 
+  it('folds accents that cannot be composed into the Latin letter', () => {
+    const t = setup();
+    const plan = planImport(t.db, t.collectionId, rows(['', '101', 'M\u0308 car'], ['', '101', 'M car']), mapping);
+    expect(plan.counts.newProducts).toBe(1);
+  });
+
   it('still joins names that differ only by folding (ß/ss, full-width letters)', () => {
     const t = setup();
     const plan = planImport(t.db, t.collectionId, rows(['', '101', 'Straße'], ['', '101', 'ＳＴＲＡＳＳＥ']), mapping);
