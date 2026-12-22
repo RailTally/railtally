@@ -22,6 +22,8 @@ const DESCRIPTIONS: Record<string, string> = {
   'collection/moving.md': 'Move items to another collection or a file, or give them away. A move can be undone.',
   'collection/series.md':
     'Keep a checklist of a numbered series, such as the state cars: which places you have, have on order, want or are missing.',
+  'collection/service.md':
+    'Record cleaning and oiling, set how often each job repeats, and see what is due on Home and the Service page.',
   'collection/sets-and-track.md': 'How sets and packs hold their pieces, and how to record the track you own.',
   'data/jmri.md':
     'Bring locomotives from JMRI DecoderPro and OperationsPro into RailTally, and send changes back safely.',
@@ -129,6 +131,7 @@ export default defineConfig({
         items: [
           { text: 'Items', link: '/collection/items' },
           { text: 'Modifications', link: '/collection/modifications' },
+          { text: 'Service log', link: '/collection/service' },
           { text: 'Sets, packs and track', link: '/collection/sets-and-track' },
           { text: 'Series checklists', link: '/collection/series' },
           { text: 'Moving and giving away', link: '/collection/moving' },

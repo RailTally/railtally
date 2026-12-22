@@ -93,6 +93,12 @@ describe('export everything', () => {
       }),
     );
     await t.upload('order', order.id, new File([await jpeg('#eeeeee')], 'receipt.jpg'), 'invoice');
+    await t.call('POST', '/service/records', {
+      itemIds: [loco.id],
+      label: 'Oiled the gearbox',
+      doneOn: '2026-11-02',
+      note: 'Two drops',
+    });
 
     const res = await t.call('GET', '/export/everything.zip');
     expect(res.status).toBe(200);
@@ -108,6 +114,7 @@ describe('export everything', () => {
         'items.csv',
         'order-lines.csv',
         'orders.csv',
+        'service-records.csv',
         `other-files/GP38-2 Geep (${tail(loco.id)})/01 manual.pdf`,
         `photos/GP38-2 Geep (${tail(loco.id)})/01 front.jpg`,
         `receipts/items/GP38-2 Geep (${tail(loco.id)})/01 appraisal.jpg`,
@@ -128,7 +135,13 @@ describe('export everything', () => {
     expect(index).toContain(
       `photos/GP38-2 Geep (${tail(loco.id)})/01 front.jpg,,photo,item,GP38-2 “Geep”,${loco.id},front.jpg`,
     );
+    // Services you recorded come along, with the item they were done on.
+    const services = read('service-records.csv').trim().split('\r\n');
+    expect(services).toHaveLength(2);
+    expect(services[1]).toContain('GP38-2 “Geep”,2026-11-02,Oiled the gearbox,self,Two drops');
+    expect(services[1]).toContain(loco.id);
     expect(read('README.txt')).toContain('items.csv');
+    expect(read('README.txt')).toContain('service-records.csv');
     expect(read('README.txt')).not.toContain('{{');
   });
 

@@ -21,6 +21,8 @@ import {
   type RefRow,
   saleConditionText,
   saleSheet,
+  serviceDueWithItems,
+  serviceToday,
   underweightCars,
   wheelsetPlanner,
 } from '@railtally/core';
@@ -45,6 +47,7 @@ export const MCP_TOOL_NAMES = [
   'get_report',
   'get_series',
   'get_for_sale',
+  'get_service_due',
 ] as const;
 
 export interface McpScope {
@@ -378,6 +381,53 @@ export function createMcpServer({
 
   // Listed only while lookups are on (each request makes its own server, so it follows the switch).
   if (catalog && catalogOn(db)) registerCatalogTool(server, db, collectionId, catalog);
+  // Service log (SV5, decided 2026-12-21): read-only. Claude can say what is due but never records a
+  // service, creates a job or switches one off: a service record has no draft state.
+  server.registerTool(
+    'get_service_due',
+    {
+      title: 'Service due',
+      description:
+        "What the user's service log says needs doing: for each model and job (cleaning wheels, oiling gears " +
+        'and the like) when it was last done, when it is next due, and whether it is overdue, due soon (within ' +
+        '30 days) or later, soonest first. By default only overdue and due-soon ones. It never records a ' +
+        'service: the user ticks jobs off in RailTally.',
+      inputSchema: {
+        all: z.boolean().optional().describe('Include ones due later, not just overdue and due soon'),
+        job: z.string().max(200).optional().describe('Only this job, by name'),
+        limit: z.number().int().min(1).max(500).optional().describe('Default 100'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ all, job, limit }) => {
+      const today = serviceToday(db, collectionId);
+      let rows = serviceDueWithItems(db, collectionId, { today, attentionOnly: !all });
+      if (job) {
+        const wanted = job.trim().toLocaleLowerCase();
+        rows = rows.filter((r) => r.jobName.toLocaleLowerCase() === wanted);
+      }
+      const shown = rows.slice(0, limit ?? 100);
+      return text({
+        today,
+        count: rows.length,
+        overdue: rows.filter((r) => r.timing === 'overdue').length,
+        dueSoon: rows.filter((r) => r.timing === 'soon').length,
+        shown: shown.length,
+        due: shown.map((r) => ({
+          itemId: r.itemId,
+          name: r.displayName,
+          road: [r.roadName, r.roadNumber].filter(Boolean).join(' ') || null,
+          job: r.jobName,
+          everyMonths: r.intervalMonths,
+          lastDone: r.lastDoneOn,
+          dueOn: r.dueOn,
+          timing: r.timing,
+          daysUntilDue: r.daysUntil,
+        })),
+      });
+    },
+  );
+
   if (writer) registerWriteTools(server, db, writer, catalog, mayStillDraft);
   return server;
 }

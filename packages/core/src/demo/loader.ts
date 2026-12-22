@@ -13,10 +13,12 @@ import { addModification } from '../items/modifications.ts';
 import { createItem } from '../items/service.ts';
 import { createSet } from '../items/sets.ts';
 import { addValuation } from '../items/valuations.ts';
+import { messageText } from '../messages.ts';
 import { addPayment, buyTrackPieces, createOrder, recordSale } from '../orders/service.ts';
 import { createProduct } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { createReference, resolveReference } from '../reference/service.ts';
+import { addServiceRecords, createServiceJob } from '../service-log/service.ts';
 import { openTrackPacks, recordTrackMovement, trackLotFor } from '../track/service.ts';
 import {
   DEMO_ITEMS,
@@ -278,6 +280,15 @@ export function loadDemoData(db: Db, ctx: Context, opts: { today?: string } = {}
         ...(m.kind === 'weathering' ? { changes: { isWeathered: true } } : {}),
       });
     }
+
+    // The service log: a job the visitor can see coming due, and one locomotive already done.
+    const wheels = createServiceJob(t, ctx, {
+      name: messageText('serviceLog.starter.wheels'),
+      intervalMonths: 6,
+      category: 'locomotive',
+      startsOn: ago(200),
+    });
+    addServiceRecords(t, ctx, [itemIds.get('ho-sd40-cr') as string], { jobId: wheels.id, doneOn: ago(40) });
 
     recordSale(t, ctx, {
       retailerId: ref('retailer', DEMO_SALE.shop),

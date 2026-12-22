@@ -369,6 +369,26 @@ describe('MCP tools', () => {
     expect((await call('get_for_sale', { category: 'locomotive' })).count).toBe(0);
   });
 
+  it('get_service_due lists what is overdue or due soon, and never records a service', async () => {
+    const t = await world();
+    const { send } = t;
+    const loco = await body(send('POST', '/items', { category: 'locomotive', status: 'owned', name: 'GP38-2' }));
+    await send('POST', '/service/jobs', {
+      name: 'Clean wheels',
+      intervalMonths: 6,
+      category: 'locomotive',
+      startsOn: '2020-01-01',
+    });
+    const { client, call } = await connect(t, tokenFor(t));
+    const r = await call('get_service_due');
+    expect(r).toMatchObject({ count: 1, overdue: 1, dueSoon: 0 });
+    expect(r.due[0]).toMatchObject({ itemId: loco.id, job: 'Clean wheels', timing: 'overdue', lastDone: null });
+    expect((await call('get_service_due', { job: 'oil gears' })).count).toBe(0);
+    expect(JSON.stringify((await client.listTools()).tools.map((x) => x.name))).not.toMatch(
+      /record_service|add_service/,
+    );
+  });
+
   it('get_series lists series with progress and shows one place by place', async () => {
     const t = await world();
     const { send } = t;

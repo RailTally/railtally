@@ -626,3 +626,13 @@ export function itemService(db: Db, collectionId: string, itemId: string): ItemS
   jobs.sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.jobName.localeCompare(b.jobName));
   return { today, jobs, records };
 }
+
+/** Every live service record of the collection, oldest first (for "Export everything"). */
+export function listAllServiceRecords(db: Db, collectionId: string): ServiceRecordRow[] {
+  return db
+    .select()
+    .from(serviceRecords)
+    .where(and(eq(serviceRecords.collectionId, collectionId), isNull(serviceRecords.deletedAt)))
+    .orderBy(asc(serviceRecords.doneOn), asc(serviceRecords.createdAt), asc(serviceRecords.id))
+    .all();
+}

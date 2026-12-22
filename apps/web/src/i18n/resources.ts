@@ -19,6 +19,7 @@ import lists from '../locales/en/lists.json';
 import orders from '../locales/en/orders.json';
 import reports from '../locales/en/reports.json';
 import series from '../locales/en/series.json';
+import service from '../locales/en/service.json';
 import settings from '../locales/en/settings.json';
 import shell from '../locales/en/shell.json';
 import show from '../locales/en/show.json';
@@ -37,6 +38,7 @@ export const resources = {
     insurance,
     reports,
     series,
+    service,
     lists,
     track,
     orders,

@@ -685,6 +685,26 @@ async function main() {
       await page.setViewportSize({ width: 1360, height: 860 });
     }
 
+    // Service log: the demo has one job, overdue for most locomotives and done for one.
+    {
+      await page.goto(c('/service'));
+      await page.getByRole('button', { name: 'Done today' }).first().waitFor();
+      await shoot(page, 'service');
+      await page.getByText('Jobs', { exact: true }).click();
+      await page.getByText('Clean wheels and pickups').first().waitFor();
+      await shoot(page, 'service-jobs');
+      const sd40 = items.find(
+        (i) => i.category === 'locomotive' && (i as { roadNumber?: string | null }).roadNumber === '6380',
+      );
+      if (sd40) {
+        await page.goto(c(`/items/${sd40.id}`));
+        const card = page.getByRole('heading', { name: 'Service', exact: true });
+        await card.waitFor();
+        await card.scrollIntoViewIfNeeded();
+        await shoot(page, 'service-card');
+      }
+    }
+
     await page.goto(c('/settings?tab=admin'));
     await page.getByText('Automatic archives').first().scrollIntoViewIfNeeded();
     await page.evaluate(MASK_FOLDER);

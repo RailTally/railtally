@@ -60,6 +60,7 @@ import { PreorderHistoryModal } from '../components/PreorderHistoryModal.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { SellModal } from '../components/SellModal.tsx';
+import { ServiceCard } from '../components/ServiceCard.tsx';
 import { SetContents } from '../components/SetContents.tsx';
 import { TransferModal } from '../components/TransferModal.tsx';
 import { TrashItemModal } from '../components/TrashItemModal.tsx';
@@ -810,6 +811,14 @@ export function ItemDetailPage() {
           )}
         </Card>
       )}
+
+      <ServiceCard
+        collectionId={collectionId}
+        itemId={i.id}
+        canEdit={role !== 'viewer' && !i.deletedAt}
+        serviceable={i.role !== 'pack' && !i.deletedAt}
+        owned={i.status === 'owned'}
+      />
 
       <Card title={t('detail.history')}>
         <History

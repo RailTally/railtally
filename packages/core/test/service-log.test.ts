@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { items, itemTags } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -274,5 +275,25 @@ describe('service records', () => {
     const { db, ctx, collectionId } = world();
     const wish = addItem(db, collectionId, { category: 'locomotive', status: 'wishlist' });
     expect(itemService(db, ctx.collectionId, wish.id).jobs).toEqual([]);
+  });
+});
+
+describe('service log privacy', () => {
+  it('is never read by anything that builds a community send', () => {
+    // Service records are private like notes (data-model §10 invariant 8): the code that builds
+    // what goes to the community catalog must not touch them.
+    const files = [
+      '../src/products/catalog-send.ts',
+      '../src/products/catalog-photos.ts',
+      '../src/series/catalog.ts',
+      '../../../apps/server/src/routes/catalog-send.ts',
+    ];
+    for (const f of files) {
+      const path = new URL(f, import.meta.url);
+      if (!existsSync(path)) continue;
+      expect(readFileSync(path, 'utf8'), f).not.toMatch(
+        /service_?records|service_?jobs|serviceRecords|serviceJobs|service-log/i,
+      );
+    }
   });
 });

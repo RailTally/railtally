@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';
+import { ServiceDueCard } from '../components/ServiceDueCard.tsx';
 import { ShowPrepCard } from '../components/ShowPrepCard.tsx';
 import i18n from '../i18n/index.ts';
 import { api, inCollection } from '../lib/api.ts';
@@ -199,6 +200,8 @@ export function DashboardPage() {
           {t('valueNote')}
         </Text>
       </Paper>
+
+      <ServiceDueCard collectionId={collectionId} />
 
       <SimpleGrid cols={{ base: 1, md: 2 }}>
         <Paper withBorder p="md" radius="md">

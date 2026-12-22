@@ -45,6 +45,7 @@ const OrderFormPage = lazy(() => import('./pages/OrderFormPage.tsx').then((m) =>
 const OrdersPage = lazy(() => import('./pages/OrdersPage.tsx').then((m) => ({ default: m.OrdersPage })));
 const ReportsPage = lazy(() => import('./pages/ReportsPage.tsx').then((m) => ({ default: m.ReportsPage })));
 const SeriesDetailPage = lazy(() => import('./pages/SeriesPage.tsx').then((m) => ({ default: m.SeriesDetailPage })));
+const ServicePage = lazy(() => import('./pages/ServicePage.tsx').then((m) => ({ default: m.ServicePage })));
 const SeriesListPage = lazy(() => import('./pages/SeriesPage.tsx').then((m) => ({ default: m.SeriesListPage })));
 const SpendingDetailPage = lazy(() =>
   import('./pages/SpendingDetailPage.tsx').then((m) => ({ default: m.SpendingDetailPage })),
@@ -141,6 +142,7 @@ function appRouter() {
           <Route path="orders/:orderId/edit" element={<OrderFormPage key="edit" />} />
           <Route path="lists" element={<ListsPage />} />
           <Route path="locations" element={<LocationsPage />} />
+          <Route path="service" element={<ServicePage />} />
           <Route path="series" element={<SeriesListPage />} />
           <Route path="series/:seriesId" element={<SeriesDetailPage key="series" />} />
           <Route path="settings" element={<SettingsPage />} />

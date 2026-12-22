@@ -46,6 +46,8 @@ const RULES: Record<string, Rule> = {
   'items.part_of_item_id': 'null',
   'modifications.item_id': 'cascade',
   'order_lines.item_id': 'block',
+  'service_job_skips.item_id': 'cascade',
+  'service_records.item_id': 'cascade',
   'set_track_lines.pack_item_id': 'cascade',
   'track_movements.item_id': 'cascade',
   'valuations.item_id': 'cascade',
@@ -97,6 +99,7 @@ const READABLE = messageMap('purge.used', [
   'product_lines',
   'reference_values',
   'locations',
+  'service_jobs',
   'product_identifiers',
   'track_movements',
 ]) as Record<string, string>;

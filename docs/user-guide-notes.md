@@ -25,7 +25,7 @@ The groups below are the guide's sidebar (`docs/guide/.vitepress/config.mts`), i
 in this file are grouped by topic and don't follow the same order.
 
 1. Getting started: install (Windows app or Docker), first-run setup and signing in, finding your way around, collections, people and accounts
-2. Your collection: items, modifications, sets, packs and track, moving and giving away
+2. Your collection: items, modifications, service log, sets, packs and track, moving and giving away
 3. Lists: the built-in lists (road names, makers, scales, car types, locations, merging), the community catalog, metric or imperial
 4. Money: cost, orders and payments; preorders, wishlist, values and sales
 5. Bringing data in and out: spreadsheet import, update by RailTally ID, bulk edit, CSV export; JMRI DecoderPro and OperationsPro
@@ -696,6 +696,45 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Screenshots:** Track page (`track`: demo track bought on orders, with an opened Kato variety pack filling its S45.5 and S29 rows); the track form's Variety pack shape (`track-form-variety`); not yet: a lot panel with Record and History, Sold with price fields.
 
 ---
+
+### Service log
+
+- **What:** routine upkeep with reminders: cleaning wheels and pickups, oiling gears and rods,
+  checks. Separate from [Modifications](#modifications) on purpose: a service record never
+  changes the model and never counts toward cost, value, insurance or Spending. A repair with
+  a bill, or a change to the model, is still a modification. Design: the Claude Doc "Service
+  log: design options" (Dec 2026); decisions in `docs/data-model.md` §5 and §13 (2026-12-21).
+- **Where:** sidebar → Service (Due and Jobs tabs); a Service card on each item page; a
+  "Service due" card on Home once something is overdue or due within 30 days.
+- **How:**
+  - A **job** is the person's own named task with an interval in whole months, covering the
+    owned items of one category (optionally only those with one tag). **Add the starter set**
+    adds three (clean wheels and pickups every 6 months, lubricate gears and rods every 12,
+    clean and check car wheels every 12), only the ones not there yet.
+  - **Last done (or count from)** is where counting starts for models with no record yet; it
+    defaults to today, so a new job flags nothing on its first day.
+  - **Due** tab: overdue and due-within-30-days, soonest first; Show everything for the rest;
+    filter by job; **Done today** per row; tick rows and **Mark done…** for one day (one call
+    per job). **On the item page:** each covering job with last done and next due, Done today,
+    Record a service (a job, or "something else" in the person's words, a day, who, a note),
+    edit or remove a record, and Switch off for this model (and back on).
+  - Next due = the latest record of that job for that item (else the count-from date) plus the
+    interval; a missing day of the month is cut back (Jan 31 + 1 month = Feb 28). "Today" is
+    the collection's time zone.
+- **Rules and limits:** only owned models are covered; packs, sold, wishlist and trashed items
+  never are (records can still be added for a sold item's history). Removing a job keeps its
+  records under the name they had. Intervals 1 to 240 months. Months only (no hours or run
+  counts; hours from JMRI is parked until a live JMRI link exists). No photos or cost on a
+  record yet. Viewers can look but not change anything. Records are private: not in community
+  exports or sends; part of Export everything (`service-records.csv`) and backups.
+- **JMRI:** nothing is read from or written to JMRI. No CVs: "Reprogrammed the decoder" is a name
+  and a date.
+- **Claude:** a read tool, `get_service_due` (overdue and due soon by default, or everything;
+  optional job name). Claude can't record a service, make or change a job or switch one off, and
+  a draft-only token is refused by the service routes.
+- **Since:** 0.9.8 (a guess: the next release).
+- **Screenshots:** `service` (Due tab), `service-jobs`, `service-card` (a locomotive's page),
+  and `home` shows the Service due card from the demo's overdue locomotives.
 
 ### Series checklists
 
@@ -1408,6 +1447,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 - **What:** One zip of the whole collection that opens without RailTally: items.csv (same as
   Items → Export CSV, every status but not the trash; re-importable), orders.csv,
+  service-records.csv (from 0.9.8: every recorded service with its item and RailTally IDs),
   order-lines.csv (one row per line with the item's and order's RailTally IDs; cost before
   refunds, refunds, cost after refunds; on a sale the cost columns are empty and Sale proceeds
   after fees and refunds is filled instead), photos/ (a folder per item; RailTally's stored copies:
@@ -1799,6 +1839,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   box, sale note, asking price or none), with the asking prices added up per currency; optional
   category and search words. Never cost, values, location or notes. Claude can say what's for
   sale and draft a sale post, but can't mark items for sale or change prices.
+- **Service due (from 0.9.8):** a read tool, `get_service_due`: the models whose service is overdue
+  or due within 30 days (or everything, with `all`), with the job, when it was last done and
+  when it's next due; optional job name. Claude can't record a service or change a job.
 - **How to connect:** `apps/server/README.md` → MCP (HTTP at `/mcp` with a token, or stdio for
   local installs). Per-client setup (Claude Code, Claude Desktop local and via mcp-remote,
   VS Code, Cursor, Gemini CLI) and troubleshooting are on the guide's assistants page. Web

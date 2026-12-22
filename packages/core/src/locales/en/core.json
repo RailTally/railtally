@@ -59,7 +59,8 @@
       "reference_values": "other list entries",
       "locations": "other locations",
       "product_identifiers": "barcodes",
-      "track_movements": "other track that came out of the same opened variety pack (delete those too)"
+      "track_movements": "other track that came out of the same opened variety pack (delete those too)",
+      "service_jobs": "a service job (as its tag)"
     }
   },
   "settings": {
@@ -1169,7 +1170,8 @@
       "photos": "photos/: one folder per item. receipts/: invoices and appraisals, per item and per order. other-files/: manuals and other files kept on items.",
       "folders": "Folder names end with part of the item's or order's RailTally ID (the whole ID if that part matches another's), so two items with the same name never share a folder.",
       "missing": "Files RailTally has a record of but couldn't find on disk: {{count}} (listed in files.csv as missing).",
-      "backup": "This is not a backup: RailTally can't restore from it. For that, use Settings → Admin → Backups."
+      "backup": "This is not a backup: RailTally can't restore from it. For that, use Settings → Admin → Backups.",
+      "serviceRecords": "service-records.csv: every service you recorded (cleaning, oiling and the like), with the item it was done on and the item's RailTally ID."
     }
   },
   "serviceLog": {

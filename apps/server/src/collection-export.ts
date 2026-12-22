@@ -21,6 +21,7 @@ import {
   hasEquipmentDetails,
   itemCost,
   type LinkView,
+  listAllServiceRecords,
   listAttachments,
   listItemSummaries,
   listItems,
@@ -242,6 +243,29 @@ export function orderLinesCsv(db: Db, collectionId: string): string {
   return toCsv(header, rows);
 }
 
+/** service-records.csv: every service you recorded, with the model it was done on. */
+function serviceRecordsCsv(db: Db, collectionId: string): string {
+  const names = new Map(
+    allPages((offset) => listItemSummaries(db, collectionId, { limit: PAGE, offset })).map((s) => [
+      s.id,
+      s.displayName ?? s.productName ?? T('common.unnamedItem'),
+    ]),
+  );
+  const rows: CsvCell[][] = listAllServiceRecords(db, collectionId).map((r) => [
+    names.get(r.itemId) ?? null,
+    r.doneOn,
+    r.label,
+    r.performedBy === 'third_party' ? r.performedByName : r.performedBy === 'member' ? 'member' : 'self',
+    r.note,
+    r.itemId,
+    r.id,
+  ]);
+  return toCsv(
+    ['Item', 'Done on', 'What was done', 'Done by', 'Note', 'Item RailTally ID', 'Record RailTally ID'],
+    rows,
+  );
+}
+
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -309,6 +333,7 @@ export async function writeEverythingZip(
     items: itemsCsv(db, collectionId),
     orders: ordersCsv(db, collectionId),
     orderLines: orderLinesCsv(db, collectionId),
+    serviceRecords: serviceRecordsCsv(db, collectionId),
   };
   const folderName = folderNames();
   const planned: { path: string; link: LinkView; belongsTo: 'item' | 'order'; name: string; id: string }[] = [];
@@ -352,6 +377,7 @@ export async function writeEverythingZip(
   await zip.add('items.csv', text(csvs.items), true);
   await zip.add('orders.csv', text(csvs.orders), true);
   await zip.add('order-lines.csv', text(csvs.orderLines), true);
+  await zip.add('service-records.csv', text(csvs.serviceRecords), true);
   for (const { path, link: l, belongsTo, name, id } of planned) {
     const bytes = await files.read(l.attachment.sha256);
     if (bytes) await zip.add(path, bytes, !l.attachment.mimeType.startsWith('image/'));
@@ -374,6 +400,7 @@ export async function writeEverythingZip(
     T('server.everythingReadme.items'),
     T('server.everythingReadme.orders'),
     T('server.everythingReadme.orderLines'),
+    T('server.everythingReadme.serviceRecords'),
     T('server.everythingReadme.files'),
     T('server.everythingReadme.photos'),
     T('server.everythingReadme.folders'),
