@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { items, itemTags, serviceJobs } from '@railtally/db/schema';
+import { items, itemTags, members, serviceJobs } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -218,6 +218,21 @@ describe('service records', () => {
       timing: 'later',
     });
     expect(rows.find((r) => r.itemId === loco2.id)?.timing).toBe('overdue');
+  });
+
+  it('lets go of the member when a record done by a member is changed to someone else', () => {
+    const { db, ctx, job, loco } = world();
+    const member = db.insert(members).values({ collectionId: ctx.collectionId, name: 'Sam' }).returning().get();
+    const [rec] = addServiceRecords(db, ctx, [loco.id], {
+      jobId: job.id,
+      doneOn: '2026-12-10',
+      performedBy: 'member',
+      performedByMemberId: member.id,
+    });
+    if (!rec) throw new Error('no record');
+    expect(rec.performedByMemberId).toBe(member.id);
+    const changed = updateServiceRecord(db, ctx, rec.id, { version: rec.version, performedBy: 'self' });
+    expect(changed).toMatchObject({ performedBy: 'self', performedByMemberId: null });
   });
 
   it('records the same job on several items with one group id', () => {

@@ -77,9 +77,10 @@ if case "$max_delete" in '' | *[!0-9]*) true ;; *) false ;; esac; then
   photos_failed=1
 elif rsync -a --delete -i --dry-run -e "$ssh_cmd" "$photos_src" "$BACKUP_DIR/photos/" >"$photos_plan" 2>"$photos_err"; then
   # Folders count too: rsync's --max-delete counts them, so the check must as well.
-  gone="$(grep -c '^\*deleting ' "$photos_plan" || true)"
+  gone_all="$(grep -c '^\*deleting ' "$photos_plan" || true)"
+  gone="$(grep -c '^\*deleting .*[^/]$' "$photos_plan" || true)"
   made="$(grep -c '^>f+++++++++' "$photos_plan" || true)"
-  if [ "$gone" -gt "$max_delete" ] ||
+  if [ "$gone_all" -gt "$max_delete" ] ||
     { [ "$((here - gone + made))" -le 0 ] && [ "$here" -gt 0 ] && [ "${PHOTOS_ALLOW_EMPTY:-}" != 1 ]; }; then
     echo "catalog-backup: the photos mirror would delete $gone of $here local files (leaving $((here - gone + made))); nothing changed. Check the server's photos folder, then raise PHOTOS_MAX_DELETE or set PHOTOS_ALLOW_EMPTY=1 if it is right" >&2
     photos_failed=1
