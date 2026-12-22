@@ -2,7 +2,7 @@
 
 Keep track of cleaning, oiling and checks, and get a reminder when the next one is due. This is for the routine upkeep you do again and again: cleaning wheels and pickups, oiling gears and rods, checking couplers. (A repaint, a decoder install or a repair that changes the model is still a [modification](modifications).)
 
-::: info Since 0.9.8
+::: info Since 0.10.0
 A service record never changes the model and never counts toward what it cost or what it's worth. It isn't sent anywhere either: not to the community catalog, not to Claude unless you ask it.
 :::
 

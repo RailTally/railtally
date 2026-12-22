@@ -22,7 +22,7 @@ The Home dashboard shows what the collection is worth, what you paid, what's sti
 Spending is separate from what the collection is worth. It's in your collection's currency and adds up:
 
 - **Purchase orders**, by order date. Each line counts with its share of shipping and tax, under Items, Parts or Expenses. Open orders count in full; the page says how much of that is still owed. Cancelled orders and Claude's unapproved drafts are left out.
-- **Gift money left out** (from 0.9.8): a payment ticked **Leave out of Spending** on its order, such as a gift card someone gave you, is taken off, because it wasn't your money. The item keeps its real cost everywhere else.
+- **Gift money left out** (from 0.10.0): a payment ticked **Leave out of Spending** on its order, such as a gift card someone gave you, is taken off, because it wasn't your money. The item keeps its real cost everywhere else.
 - **Prices paid on items that aren't on an order** (typed on the item or imported), by the date bought. Items without a date go under "Date not known". Sold items still count: you spent the money.
 - **Item modifications** with their own cost (a repaint, a decoder install you paid for), when they weren't bought as parts on an order.
 

@@ -732,7 +732,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Claude:** a read tool, `get_service_due` (overdue and due soon by default, or everything;
   optional job name). Claude can't record a service, make or change a job or switch one off, and
   a draft-only token is refused by the service routes.
-- **Since:** 0.9.8 (a guess: the next release).
+- **Since:** 0.10.0.
 - **Screenshots:** `service` (Due tab), `service-jobs`, `service-card` (a locomotive's page),
   and `home` shows the Service due card from the demo's overdue locomotives.
 
@@ -989,7 +989,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   number or any payment's shop order number. Gift cards and store credit are payments (method
   "Gift card" / "Store credit"), not discounts: Discount is only for coupons and price cuts, so
   an item's cost stays its real price (the maintainer, 2026-12-18; data-model §13 2026-12-18).
-- **Leave a payment out of Spending (from 0.9.8):** the Add/Edit payment dialog has a tick,
+- **Leave a payment out of Spending (from 0.10.0):** the Add/Edit payment dialog has a tick,
   **Leave out of Spending** (label chosen by the maintainer; not shown on a refund), for money
   that wasn't yours, such as a gift card someone gave you. Reports → Spending (and its lists)
   skips that amount: a payment for one item comes off that item first, the rest is spread over
@@ -1339,7 +1339,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   row's warning says so; map a Scale column or set the scale to choose. Within one sheet, the
   same number in two scales makes two entries. Rows with no maker (blank or Leave empty) and the
   same number also need the same product name to share one entry; a different name keeps them
-  apart and the second row's warning says so (since 0.9.8).
+  apart and the second row's warning says so (since 0.10.0).
 - **Tags and Product line columns (since 0.9.0):** a **Tags** column puts
   tags on each item: several in one cell separated by commas, semicolons or line breaks ("State
   cars; Display"), each tag once however it's spelled, at most 50 per item (a warning says the
@@ -1447,7 +1447,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 - **What:** One zip of the whole collection that opens without RailTally: items.csv (same as
   Items → Export CSV, every status but not the trash; re-importable), orders.csv,
-  service-records.csv (from 0.9.8: every recorded service with its item and RailTally IDs),
+  service-records.csv (from 0.10.0: every recorded service with its item and RailTally IDs),
   order-lines.csv (one row per line with the item's and order's RailTally IDs; cost before
   refunds, refunds, cost after refunds; on a sale the cost columns are empty and Sale proceeds
   after fees and refunds is filled instead), photos/ (a folder per item; RailTally's stored copies:
@@ -1839,7 +1839,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   box, sale note, asking price or none), with the asking prices added up per currency; optional
   category and search words. Never cost, values, location or notes. Claude can say what's for
   sale and draft a sale post, but can't mark items for sale or change prices.
-- **Service due (from 0.9.8):** a read tool, `get_service_due`: the models whose service is overdue
+- **Service due (from 0.10.0):** a read tool, `get_service_due`: the models whose service is overdue
   or due within 30 days (or everything, with `all`), with the job, when it was last done and
   when it's next due; optional job name. Claude can't record a service or change a job.
 - **How to connect:** `apps/server/README.md` → MCP (HTTP at `/mcp` with a token, or stdio for
