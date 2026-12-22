@@ -108,7 +108,13 @@ fi
 if [ "$photos_here" = skip ]; then
   :
 elif [ "$photos_here" = no ]; then
-  log "no photos folder yet"
+  # Nothing to copy. With photos already staged that is the container missing its data, not "none yet".
+  if [ -d "$STAGE_DIR/photos" ] && [ "$(find "$STAGE_DIR/photos" -type f | wc -l)" -gt 0 ] && [ "${PHOTOS_ALLOW_EMPTY:-}" != 1 ]; then
+    echo "catalog-nightly: the catalog has no photos folder but photos are staged; the staged copy is unchanged. Check the catalog's /data volume (set PHOTOS_ALLOW_EMPTY=1 if the photos really are gone)" >&2
+    photos_failed=1
+  else
+    log "no photos folder yet"
+  fi
 elif [ "$photos_here" != yes ]; then
   echo "catalog-nightly: could not ask the catalog container whether it has photos; the staged copy is unchanged" >&2
   photos_failed=1
@@ -122,7 +128,7 @@ else
   if ! rsync -a --delete -i --dry-run "$work/photos/" "$STAGE_DIR/photos/" >"$plan"; then
     echo "catalog-nightly: could not work out what the photos mirror would change; nothing changed" >&2
     photos_failed=1
-  elif gone="$(grep -c '^\*deleting .*[^/]$' "$plan" || true)"; made="$(grep -c '^>f+++++++++' "$plan" || true)"
+  elif gone="$(grep -c '^\*deleting ' "$plan" || true)"; made="$(grep -c '^>f+++++++++' "$plan" || true)"
     [ "$gone" -gt "$max_delete" ] ||
       { [ "$((staged - gone + made))" -le 0 ] && [ "$staged" -gt 0 ] && [ "${PHOTOS_ALLOW_EMPTY:-}" != 1 ]; }; then
     echo "catalog-nightly: the photos mirror would delete $gone of $staged staged files (leaving $((staged - gone + made))); nothing changed. Check the catalog's /data/photos, then raise PHOTOS_MAX_DELETE or set PHOTOS_ALLOW_EMPTY=1 if it is right" >&2

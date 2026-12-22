@@ -1404,7 +1404,8 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
         ? legacy[1] === data.kind &&
           legacy[2] === data.paidOn &&
           legacy[3] === data.amountMinor &&
-          (data.currency === undefined || legacy[4] === data.currency)
+          (data.currency === undefined || legacy[4] === data.currency) &&
+          !data.leftOutOfSpending // the tick didn't exist when those were recorded
         : recorded.requestKey === requestKey;
       if (!same) throw new CoreError('validation_failed', msg('orders.paymentRequestReused'));
       return getOrder(db, ctx.collectionId, orderId);

@@ -76,7 +76,8 @@ if case "$max_delete" in '' | *[!0-9]*) true ;; *) false ;; esac; then
   echo "catalog-backup: PHOTOS_MAX_DELETE must be a whole number, not '$max_delete'; the photos were not pulled" >&2
   photos_failed=1
 elif rsync -a --delete -i --dry-run -e "$ssh_cmd" "$photos_src" "$BACKUP_DIR/photos/" >"$photos_plan" 2>"$photos_err"; then
-  gone="$(grep -c '^\*deleting .*[^/]$' "$photos_plan" || true)"
+  # Folders count too: rsync's --max-delete counts them, so the check must as well.
+  gone="$(grep -c '^\*deleting ' "$photos_plan" || true)"
   made="$(grep -c '^>f+++++++++' "$photos_plan" || true)"
   if [ "$gone" -gt "$max_delete" ] ||
     { [ "$((here - gone + made))" -le 0 ] && [ "$here" -gt 0 ] && [ "${PHOTOS_ALLOW_EMPTY:-}" != 1 ]; }; then
@@ -92,7 +93,12 @@ elif rsync -a --delete -i --dry-run -e "$ssh_cmd" "$photos_src" "$BACKUP_DIR/pho
 elif rc=$?; { [ "$rc" = 23 ] || [ "$rc" = 12 ]; } && grep -q 'photos/.*No such file or directory' "$photos_err" && ! grep -qv 'No such file or directory\|rsync error\|connection unexpectedly closed\|^$' "$photos_err"; then
   # Exit 23 is plain rsync; through the read-only rrsync account a missing folder closes the
   # connection instead (exit 12, "rrsync error: ... photos/ No such file or directory").
-  log "no photos pulled (none on the server yet)"
+  if [ "$here" -gt 0 ] && [ "${PHOTOS_ALLOW_EMPTY:-}" != 1 ]; then
+    echo "catalog-backup: the server has no photos folder but $here photos are mirrored here; the local copy is unchanged. Check the server's photos (set PHOTOS_ALLOW_EMPTY=1 if they really are gone)" >&2
+    photos_failed=1
+  else
+    log "no photos pulled (none on the server yet)"
+  fi
 else
   cat "$photos_err" >&2
   echo "catalog-backup: pulling the photos failed; the local copy is unchanged or partly updated" >&2

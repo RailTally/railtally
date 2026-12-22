@@ -147,7 +147,11 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
                   label={t('login.username')}
                   autoComplete="username"
                   value={username}
-                  onChange={(e) => setUsername(e.currentTarget.value)}
+                  onChange={(e) => {
+                    setUsername(e.currentTarget.value);
+                    setNeedCode(false);
+                    setCode('');
+                  }}
                 />
                 <PasswordInput
                   label={t('login.password')}

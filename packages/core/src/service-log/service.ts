@@ -403,6 +403,10 @@ export function addServiceRecords(db: Db, ctx: Context, itemIds: string[], input
 }
 
 export function updateServiceRecord(db: Db, ctx: Context, recordId: string, input: unknown): ServiceRecordRow {
+  // A label cleared to nothing is a mistake, not "leave it" (the parser reads blank text as missing).
+  const rawLabel = (input as { label?: unknown } | null)?.label;
+  if (typeof rawLabel === 'string' && rawLabel.trim() === '')
+    throw new CoreError('validation_failed', msg('serviceLog.needJobOrLabel'));
   const { version, ...patch } = parseInput(UpdateRecord, input);
   const before = getServiceRecord(db, ctx.collectionId, recordId);
   if (before.deletedAt !== null) throw new CoreError('not_found', msg('serviceLog.recordRemoved'));
@@ -417,7 +421,9 @@ export function updateServiceRecord(db: Db, ctx: Context, recordId: string, inpu
   for (const key of ['label', 'doneOn', 'performedBy', 'performedByMemberId', 'performedByName', 'note'] as const) {
     if (patch[key] !== undefined) Object.assign(columns, { [key]: patch[key] });
   }
-  if (columns.label === '') throw new CoreError('validation_failed', msg('serviceLog.needJobOrLabel'));
+  // Moving a record away from a member lets go of that member.
+  if (patch.performedBy !== undefined && patch.performedBy !== 'member' && patch.performedByMemberId === undefined)
+    columns.performedByMemberId = null;
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
     const updated = t

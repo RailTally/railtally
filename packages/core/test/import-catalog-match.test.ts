@@ -120,6 +120,15 @@ describe('rows with no maker (W22)', () => {
     expect(plan.counts.newProducts).toBe(1);
   });
 
+  it('does not warn about a row you have left out', () => {
+    const t = setup();
+    const plan = planImport(t.db, t.collectionId, rows(['', '101', 'Boxcar'], ['', '101', 'Tank car']), {
+      ...mapping,
+      skipRows: [2],
+    });
+    expect(plan.rows[1]?.warnings.join(' ')).not.toContain('no maker');
+  });
+
   it('still joins rows with the same number and the same name', () => {
     const t = setup();
     const plan = planImport(t.db, t.collectionId, rows(['', '101', 'Boxcar'], ['', '101', ' boxcar ']), mapping);

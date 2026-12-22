@@ -31,6 +31,8 @@ describe('service log routes', () => {
       doneOn: '2026-12-01',
     });
     expect(rec.status).toBe(201);
+    // A list with something other than ids is refused, not trimmed.
+    expect((await send('POST', '/service/records', { itemIds: [loco.id, 123], jobId: job.id })).status).toBe(400);
     const { records } = await body(rec);
     expect(records).toHaveLength(2);
 
@@ -43,6 +45,13 @@ describe('service log routes', () => {
     expect(card.jobs[0]).toMatchObject({ jobName: 'Clean wheels', lastDoneOn: '2026-12-01' });
     expect(card.records).toHaveLength(1);
 
+    // A cleared label is refused on a record that has its own words, and changes nothing.
+    const own = await body(
+      send('POST', '/service/records', { itemIds: [loco.id], label: 'Oil axles', doneOn: '2026-12-02' }),
+    );
+    expect((await send('PATCH', `/service/records/${own.records[0].id}`, { version: 1, label: '  ' })).status).toBe(
+      400,
+    );
     const edited = await send('PATCH', `/service/records/${records[0].id}`, { version: 1, note: 'Brush' });
     expect(edited.status).toBe(200);
     expect((await send('PATCH', `/service/records/${records[0].id}`, { version: 1, note: 'x' })).status).toBe(409);

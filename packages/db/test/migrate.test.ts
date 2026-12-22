@@ -784,7 +784,7 @@ describe('0047: a payment can be left out of Spending', () => {
   it('keeps existing payments, counted in Spending', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));
-    migrateAllButNewest(db);
+    migrateAllButNewest(db, '0047_confused_lionheart');
     const sql = db.$client;
     sql
       .prepare(

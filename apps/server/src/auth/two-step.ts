@@ -98,16 +98,18 @@ export function twoStepState(db: Db, userId: string): TwoStepState {
 
 /** Starts (or restarts) setup: a fresh secret, not active until confirmed. Null if already on. */
 export function beginTwoStep(db: Db, userId: string): string | null {
-  if (isTwoStepOn(db, userId)) return null;
   const secret = base32Encode(randomBytes(20));
-  db.transaction(
+  // Looked at inside the write, so two-step turned on a moment ago is never replaced.
+  return db.transaction(
     (tx) => {
+      const on = tx.select().from(userTotp).where(eq(userTotp.userId, userId)).get();
+      if (on?.enabledAt != null) return null;
       tx.delete(userTotp).where(eq(userTotp.userId, userId)).run();
       tx.insert(userTotp).values({ userId, secret }).run();
+      return secret;
     },
     { behavior: 'immediate' },
   );
-  return secret;
 }
 
 /** Turns it on once they type a correct first code; returns their recovery codes (shown once). */

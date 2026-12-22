@@ -375,6 +375,7 @@ function BulkDoneModal({
                     message: err instanceof ApiError ? err.message : t('due.failed'),
                   });
                   await onDone(); // some jobs may have gone through
+                  onClose();
                 } finally {
                   setBusy(false);
                 }
@@ -570,7 +571,8 @@ function JobModal({
       name: name.trim(),
       intervalMonths: interval,
       category,
-      tagId,
+      // A tag that has since gone to the trash stays as it was unless it is changed here.
+      ...(job && tagId === job.tagId ? {} : { tagId }),
       startsOn,
       notes: notes.trim() || null,
     };

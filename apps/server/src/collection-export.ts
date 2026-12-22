@@ -251,15 +251,18 @@ function serviceRecordsCsv(db: Db, collectionId: string): string {
       s.displayName ?? s.productName ?? T('common.unnamedItem'),
     ]),
   );
-  const rows: CsvCell[][] = listAllServiceRecords(db, collectionId).map((r) => [
-    names.get(r.itemId) ?? null,
-    r.doneOn,
-    r.label,
-    r.performedBy === 'third_party' ? r.performedByName : r.performedBy === 'member' ? 'member' : 'self',
-    r.note,
-    r.itemId,
-    r.id,
-  ]);
+  // Records of items in the trash stay out, like the items themselves in items.csv.
+  const rows: CsvCell[][] = listAllServiceRecords(db, collectionId)
+    .filter((r) => names.has(r.itemId))
+    .map((r) => [
+      names.get(r.itemId) ?? null,
+      r.doneOn,
+      r.label,
+      r.performedBy === 'third_party' ? r.performedByName : r.performedBy === 'member' ? 'member' : 'self',
+      r.note,
+      r.itemId,
+      r.id,
+    ]);
   return toCsv(
     ['Item', 'Done on', 'What was done', 'Done by', 'Note', 'Item RailTally ID', 'Record RailTally ID'],
     rows,

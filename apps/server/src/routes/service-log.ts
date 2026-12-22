@@ -84,7 +84,7 @@ export function serviceLogRoutes(getDb: () => Db | null) {
 
   routes.post(`${BASE}/records`, write, async (c) => {
     const { itemIds, ...rest } = ((await body(c)) ?? {}) as { itemIds?: unknown } & Record<string, unknown>;
-    const ids = Array.isArray(itemIds) ? itemIds.filter((i): i is string => typeof i === 'string') : [];
+    const ids = Array.isArray(itemIds) && itemIds.every((i) => typeof i === 'string') ? (itemIds as string[]) : [];
     return c.json({ records: addServiceRecords(c.get('db'), ctx(c), ids, rest) }, 201);
   });
   routes.patch(`${BASE}/records/:recordId`, write, async (c) =>

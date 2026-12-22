@@ -61,14 +61,17 @@ export function proxyRangeIsWide(entry: string): boolean {
 export function securityFindings(i: SecurityInputs): Finding[] {
   const out: Finding[] = [];
   let host = '';
+  let https = false;
   try {
-    host = new URL(i.publicUrl).hostname;
+    const url = new URL(i.publicUrl);
+    host = url.hostname;
+    https = url.protocol === 'https:';
   } catch {
     // an unusable address: nothing to say about it here
   }
   const publicName = host !== '' && !isPrivateHost(host);
   const hasPassword = i.modes.includes('local');
-  if (publicName && !i.publicUrl.startsWith('https://')) out.push({ id: 'plain_http_public', level: 'warn' });
+  if (publicName && !https) out.push({ id: 'plain_http_public', level: 'warn' });
   if ([...i.trustedProxies, ...i.headerProxies].some(proxyRangeIsWide))
     out.push({ id: 'proxy_range_wide', level: 'warn' });
   if (hasPassword && i.adminsWithoutTwoStep > 0)

@@ -16,6 +16,7 @@ import {
   listItemSummaries,
   listReference,
   normalizeCode,
+  normalizeName,
   REFERENCE_KINDS,
   type ReferenceKind,
   type RefRow,
@@ -403,8 +404,8 @@ export function createMcpServer({
       const today = serviceToday(db, collectionId);
       let rows = serviceDueWithItems(db, collectionId, { today, attentionOnly: !all });
       if (job) {
-        const wanted = job.trim().toLocaleLowerCase();
-        rows = rows.filter((r) => r.jobName.toLocaleLowerCase() === wanted);
+        const wanted = normalizeName(job) ?? job.trim();
+        rows = rows.filter((r) => (normalizeName(r.jobName) ?? r.jobName) === wanted);
       }
       const shown = rows.slice(0, limit ?? 100);
       return text({

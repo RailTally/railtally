@@ -35,7 +35,7 @@ const PORT = await new Promise<number>((resolvePort, reject) => {
     probe.close(() => resolvePort(port));
   });
 });
-const BASE = `http://localhost:${PORT}`;
+const BASE = `http://127.0.0.1:${PORT}`;
 const COLLECTION = 'Riverside Lines';
 // iPhone 14/15 size in CSS pixels.
 const VIEWPORT = { width: 390, height: 844 };

@@ -225,6 +225,7 @@ describe('the Security check', () => {
   it('warns about a public name over plain HTTP', () => {
     expect(ids({ publicUrl: 'http://trains.example.org' })).toContain('plain_http_public');
     expect(ids({ publicUrl: 'https://trains.example.org' })).not.toContain('plain_http_public');
+    expect(ids({ publicUrl: 'HTTPS://trains.example.org' })).not.toContain('plain_http_public');
   });
   it('warns more loudly about administrators with no second step on a public name', () => {
     const home = securityFindings({ ...base, adminsWithoutTwoStep: 1 }).find((f) => f.id === 'admin_no_two_step');

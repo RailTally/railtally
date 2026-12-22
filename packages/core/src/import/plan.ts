@@ -788,7 +788,8 @@ export function planImport(
     const baseKey = `${makerKey}|${catalogNorm}|${scaleId ?? '-'}|${category}`;
     const nameKey = makerKey === '-' ? normalizeNameKeepScripts(productName) : '';
     const productKey = catalogNorm ? (nameKey ? `${baseKey}|${nameKey}` : baseKey) : `row:${r + 1}`;
-    if (catalogNorm && makerKey === '-') {
+    // A row you've left out doesn't count as "the first one" for later rows.
+    if (catalogNorm && makerKey === '-' && !skippedByYou) {
       const firstName = noMakerNames.get(baseKey);
       if (!firstName) noMakerNames.set(baseKey, { row: r + 1, name: nameKey });
       else if (firstName.name !== nameKey) {
