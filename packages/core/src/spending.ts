@@ -276,11 +276,14 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
           wholeOrder += amount - took;
         }
       }
-      if (leftOutOfOrder) leftOut++;
-      else {
-        const taken = takeOff(held, wholeOrder);
-        for (const [k, x] of converted.entries()) x.base = (held[k] ?? 0) - (taken[k] ?? 0);
+      // A payment that can't be converted leaves the whole order out, like any other order that
+      // can't be counted, rather than quietly counting its full cost.
+      if (leftOutOfOrder) {
+        leftOut++;
+        continue;
       }
+      const taken = takeOff(held, wholeOrder);
+      for (const [k, x] of converted.entries()) x.base = (held[k] ?? 0) - (taken[k] ?? 0);
     }
     const orderLabel = [o.retailerName, o.orderNumber ? `#${o.orderNumber}` : null].filter(Boolean).join(' ') || null;
     for (const x of converted) {

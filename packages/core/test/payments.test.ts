@@ -129,6 +129,22 @@ describe("editing a payment's date and amount (data-model §13 2026-12-18)", () 
   });
 });
 
+describe('payment repeats and the left-out tick', () => {
+  it('refuses a repeat of the same request id with the tick changed', () => {
+    const t = setup();
+    const order = createOrder(t.db, t.ctx, { orderedOn: '2026-03-01', currency: 'USD', status: 'open', lines: [] });
+    const first = {
+      kind: 'payment' as const,
+      paidOn: '2026-03-02',
+      amountMinor: 1000,
+      requestId: '01937000-0000-7000-8000-000000000002',
+    };
+    addPayment(t.db, t.ctx, order.id, first);
+    expect(addPayment(t.db, t.ctx, order.id, first).payments).toHaveLength(1);
+    expect(() => addPayment(t.db, t.ctx, order.id, { ...first, leftOutOfSpending: true })).toThrow();
+  });
+});
+
 describe('payment amounts', () => {
   it('refuse $0: no deposit is no payment (decided 2026-12-08)', () => {
     const t = setup();

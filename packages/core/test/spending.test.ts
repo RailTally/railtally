@@ -325,6 +325,20 @@ describe('payments left out of Spending (a gift card someone gave you, §13 2026
     expect(spendingReport(db, collectionId).allTime.spentMinor).toBe(0);
   });
 
+  it('leaves the whole order out when a left-out payment cannot be converted', () => {
+    const { db, ctx, collectionId, o } = twoLineOrder();
+    addPayment(db, ctx, o.id, {
+      kind: 'payment',
+      paidOn: '2026-05-01',
+      amountMinor: 1000,
+      currency: 'GBP',
+      leftOutOfSpending: true,
+    });
+    const r = spendingReport(db, collectionId);
+    expect(r.leftOut).toBe(1);
+    expect(r.years).toHaveLength(0);
+  });
+
   it('follows a change of the tick, and refuses it on a refund', () => {
     const { db, ctx, collectionId, o } = twoLineOrder();
     const withCard = addPayment(db, ctx, o.id, { kind: 'payment', paidOn: '2026-05-01', amountMinor: 10000 });

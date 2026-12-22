@@ -1380,6 +1380,8 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
         data.paidOn,
         data.amountMinor,
         data.currency ?? null,
+        // Only when set, so keys saved before this existed still match a repeat.
+        ...(data.leftOutOfSpending ? ['leftOut'] : []),
       ])
     : null;
   if (data.requestId) {
