@@ -94,9 +94,14 @@ export function normalizeName(value: TextInput): string | null {
  * normalizeName.
  */
 export function normalizeNameKeepScripts(value: TextInput): string {
-  return fold(toText(value))
+  // Compose first (kana with voicing marks, Indic vowel signs stay whole), then fold only the
+  // Latin runs, so accents and special letters there still fold as in normalizeName.
+  return toText(value)
+    .normalize('NFKC')
+    .replace(/\p{Script=Latin}+/gu, (run) => fold(run))
+    .toLowerCase()
     .replace(/&/g, ' and ')
-    .replace(/[^\p{L}\p{N}]+/gu, '');
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
 }
 
 // --- Barcodes ------------------------------------------------------------------

@@ -100,6 +100,14 @@ describe('rows with no maker (W22)', () => {
     expect(plan.rows[1]?.warnings.join(' ')).toContain('Row 2 also has no maker');
   });
 
+  it('keeps apart names that differ only by a combining mark (voiced kana, Indic vowels)', () => {
+    const t = setup();
+    const kana = planImport(t.db, t.collectionId, rows(['', '101', 'バス'], ['', '101', 'パス']), mapping);
+    expect(kana.counts.newProducts).toBe(2);
+    const hindi = planImport(t.db, t.collectionId, rows(['', '102', 'काला'], ['', '102', 'किला']), mapping);
+    expect(hindi.counts.newProducts).toBe(2);
+  });
+
   it('still joins names that differ only by folding (ß/ss, full-width letters)', () => {
     const t = setup();
     const plan = planImport(t.db, t.collectionId, rows(['', '101', 'Straße'], ['', '101', 'ＳＴＲＡＳＳＥ']), mapping);

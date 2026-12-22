@@ -20,12 +20,21 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, type Page } from 'playwright';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const PORT = 8098;
+// A free port picked by the system, so this never talks to another RailTally that is already running.
+const PORT = await new Promise<number>((resolvePort, reject) => {
+  const probe = createServer();
+  probe.once('error', reject);
+  probe.listen(0, '127.0.0.1', () => {
+    const { port } = probe.address() as { port: number };
+    probe.close(() => resolvePort(port));
+  });
+});
 const BASE = `http://localhost:${PORT}`;
 const COLLECTION = 'Riverside Lines';
 // iPhone 14/15 size in CSS pixels.
@@ -49,9 +58,11 @@ const env = {
 // A one-off password for this throwaway install; never printed or kept.
 const password = randomBytes(18).toString('base64url');
 let server: ChildProcess | null = null;
+let serverExited = false;
 
 async function waitForHealthy(): Promise<void> {
   for (let i = 0; i < 120; i++) {
+    if (serverExited) throw new Error('The test server stopped before it was ready.');
     try {
       if ((await fetch(`${BASE}/healthz`)).ok) return;
     } catch {
@@ -138,6 +149,9 @@ const CHECK_PAGE = `(() => {
 
 async function main() {
   server = spawn(process.execPath, ['apps/server/src/main.ts'], { cwd: ROOT, env, stdio: 'ignore' });
+  server.once('exit', () => {
+    serverExited = true;
+  });
   await waitForHealthy();
 
   const setup = await fetch(`${BASE}/api/setup`, {
@@ -241,8 +255,12 @@ async function settle(page: Page) {
 }
 
 async function checkPage(page: Page, name: string, path: string): Promise<number> {
-  await page.goto(`${BASE}${path}`);
+  const res = await page.goto(`${BASE}${path}`);
   await settle(page);
+  if (!res?.ok()) {
+    console.log(`FAIL ${name}: the page did not load (${res ? res.status() : 'no response'})`);
+    return 1;
+  }
   return report(name, (await page.evaluate(CHECK_PAGE)) as Result);
 }
 
@@ -260,6 +278,11 @@ async function checkMenu(page: Page, path: string): Promise<number> {
 
 function report(name: string, r: Result): number {
   const note = r.small > 0 ? `, ${r.small} smaller than 24 px` : '';
+  // A blank page (a crash while drawing, an error screen) has no controls: that is a failure, not a pass.
+  if (r.checked === 0) {
+    console.log(`FAIL ${name}: no controls found, the page may not have drawn`);
+    return 1;
+  }
   console.log(`${r.problems.length === 0 ? 'ok  ' : 'FAIL'} ${name}: ${r.checked} controls${note}`);
   for (const p of r.problems) {
     console.log(`       ${p.kind === 'covered' ? 'cannot tap' : 'covers screen'}: ${p.what}  <-  ${p.coveredBy}`);
