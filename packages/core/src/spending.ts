@@ -18,12 +18,23 @@
 //    sold and other gone items stay in (the money was spent).
 //  - Work on items with a cost of its own (a modification not bought on an order line), by the
 //    date it was done.
+//  - What someone else charged for a service (service log, §13 2026-12-27), by the date it was
+//    done. Upkeep: it is not part of the item's cost or value, only of this report.
 //  - Sales are shown next to it: cash in hand from sale orders, by sale date.
 // Amounts in another currency use the order's own rate, else the exchange rate on that date;
 // with neither they're left out and counted in `leftOut`.
 
 import type { Db } from '@railtally/db';
-import { items, modifications, orderLines, orders, payments, products, referenceValues } from '@railtally/db/schema';
+import {
+  items,
+  modifications,
+  orderLines,
+  orders,
+  payments,
+  products,
+  referenceValues,
+  serviceRecords,
+} from '@railtally/db/schema';
 import { and, asc, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { messageText } from './messages.ts';
 import { convertMinor, convertOrderParts, findRate } from './orders/cost.ts';
@@ -46,6 +57,8 @@ export interface SpendingPeriod {
   expensesMinor: number;
   /** Work on items paid for directly (modification costs not bought on an order). */
   workMinor: number;
+  /** Services someone else did, with what they charged. */
+  serviceMinor: number;
   /** Order totals that aren't split into lines (orders without lines). */
   otherMinor: number;
   /** Everything above. */
@@ -76,6 +89,7 @@ function emptyPeriod(year: number | null): SpendingPeriod {
     partsMinor: 0,
     expensesMinor: 0,
     workMinor: 0,
+    serviceMinor: 0,
     otherMinor: 0,
     spentMinor: 0,
     stillOwedMinor: 0,
@@ -160,13 +174,13 @@ function takeOff(amounts: number[], total: number): number[] {
 /** One amount behind the report's figures: what the per-year list shows (spendingDetail). */
 interface SpendingEntry {
   year: number | null;
-  /** The order date, the date bought, or the date the work was done. */
+  /** The order date, the date bought, or the date the work or service was done. */
   date: string | null;
   /** How exactly the date is known (month, quarter and year dates are stored as their first day). */
   datePrecision: string;
-  /** Where it comes from: a purchase order line, a price typed on the item, or paid work. */
-  origin: 'order' | 'item' | 'work';
-  kind: LineShare['kind'] | 'work';
+  /** Where it comes from: a purchase order line, a price typed on the item, paid work or a service. */
+  origin: 'order' | 'item' | 'work' | 'service';
+  kind: LineShare['kind'] | 'work' | 'service';
   amountMinor: number;
   itemId: string | null;
   orderId: string | null;
@@ -416,6 +430,48 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
     }
   }
 
+  // 4. Services someone else charged for. Like work on items, a trashed item's stay out.
+  for (const r of db
+    .select({
+      itemId: serviceRecords.itemId,
+      label: serviceRecords.label,
+      doneOn: serviceRecords.doneOn,
+      performedByName: serviceRecords.performedByName,
+      costMinor: serviceRecords.costMinor,
+      costCurrency: serviceRecords.costCurrency,
+    })
+    .from(serviceRecords)
+    .innerJoin(items, eq(items.id, serviceRecords.itemId))
+    .where(
+      and(
+        eq(serviceRecords.collectionId, collectionId),
+        isNull(serviceRecords.deletedAt),
+        isNull(items.deletedAt),
+        isNotNull(serviceRecords.costMinor),
+      ),
+    )
+    .all()) {
+    if (r.costMinor === null || r.costCurrency === null || r.costMinor === 0) continue;
+    const amount = toBase(r.costMinor, r.costCurrency, r.doneOn);
+    if (amount === null) leftOut++;
+    else {
+      period(yearOf(r.doneOn)).serviceMinor += amount;
+      entries.push({
+        year: yearOf(r.doneOn),
+        date: r.doneOn,
+        datePrecision: 'day',
+        origin: 'service',
+        kind: 'service',
+        amountMinor: amount,
+        itemId: r.itemId,
+        orderId: null,
+        orderLabel: null,
+        categoryId: null,
+        description: [r.label, r.performedByName].filter(Boolean).join(' · '),
+      });
+    }
+  }
+
   // Category names, totals, and the all-time sum.
   const catIds = [...new Set([...categoryTotals.values()].flatMap((m) => [...m.keys()]))].filter(
     (id): id is string => id !== null,
@@ -442,13 +498,14 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
   const allTime = emptyPeriod(null);
   const allCats = new Map<string | null, number>();
   for (const p of periods.values()) {
-    p.spentMinor = p.itemsMinor + p.partsMinor + p.expensesMinor + p.workMinor + p.otherMinor;
+    p.spentMinor = p.itemsMinor + p.partsMinor + p.expensesMinor + p.workMinor + p.serviceMinor + p.otherMinor;
     p.expenseCategories = categoryList(categoryTotals.get(p.year));
     for (const k of [
       'itemsMinor',
       'partsMinor',
       'expensesMinor',
       'workMinor',
+      'serviceMinor',
       'otherMinor',
       'spentMinor',
       'stillOwedMinor',

@@ -14,8 +14,8 @@ import { formatMoney } from '../lib/money.ts';
 import { usePageTitle } from '../lib/page-title.ts';
 
 interface SpendingDetailRow {
-  origin: 'order' | 'item' | 'work';
-  kind: 'item' | 'parts' | 'expense' | 'other' | 'work';
+  origin: 'order' | 'item' | 'work' | 'service';
+  kind: 'item' | 'parts' | 'expense' | 'other' | 'work' | 'service';
   date: string | null;
   datePrecision: 'day' | 'month' | 'quarter' | 'year';
   amountMinor: number;
@@ -103,7 +103,7 @@ export function SpendingDetailPage() {
                         {row.expenseCategory ?? t(`spending.detail.kind.${row.kind}`)}
                       </Badge>
                     )}
-                    {row.origin === 'work' && row.description && (
+                    {(row.origin === 'work' || row.origin === 'service') && row.description && (
                       <Text size="xs" c="dimmed">
                         {row.description}
                       </Text>

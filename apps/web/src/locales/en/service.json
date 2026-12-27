@@ -34,6 +34,8 @@
     "bulkTitle": "Mark {{count}} as done",
     "bulkBody": "Each one is recorded under its own job, with the date below.",
     "when": "Done on",
+    "cost": "What they charged for all of them (optional)",
+    "costHint": "Split evenly over what you ticked, and counted in Reports → Spending. Leave it empty if this bill is already on an order or a modification.",
     "failed": "That didn't work. Try again."
   },
   "jobs": {
@@ -61,6 +63,11 @@
     "category": "Covers",
     "tag": "Only models with this tag (optional)",
     "tagNone": "Any",
+    "excludeTag": "Leave out models with this tag (optional)",
+    "excludeNone": "None",
+    "sameTag": "Pick a different tag from the one above.",
+    "excludeHint": "For example a “Display only” tag. It wins when a model has both tags.",
+    "without": "not those tagged {{tag}}",
     "startsOn": "Last done (or count from)",
     "startsHint": "The first reminder comes one interval after this day. Today means nothing is overdue yet.",
     "notes": "Notes",
@@ -103,6 +110,8 @@
     "whoSelf": "Me",
     "whoThird": "Someone else",
     "whoName": "Their name or shop",
+    "cost": "What they charged (optional)",
+    "costHint": "Counts in Reports → Spending. Leave it empty if this bill is already on an order or a modification, or it is counted twice.",
     "note": "Note",
     "save": "Save",
     "failed": "That didn't work. Try again."

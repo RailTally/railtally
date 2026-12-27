@@ -37,7 +37,7 @@
     "assumed": " · {{count}} with axle count assumed"
   },
   "spending": {
-    "intro": "What the hobby has cost, in the collection's currency: purchase orders by order date (each line with its share of shipping and tax), prices paid on items that aren't on an order by the date bought, and item modifications with their own cost. Cancelled orders and Claude's unapproved drafts are left out. Sales are shown alongside.",
+    "intro": "What the hobby has cost, in the collection's currency: purchase orders by order date (each line with its share of shipping and tax), prices paid on items that aren't on an order by the date bought, item modifications with their own cost, and services someone else charged you for. Cancelled orders and Claude's unapproved drafts are left out. Sales are shown alongside.",
     "none": "Nothing spent yet.",
     "year": "Year",
     "noDate": "Date not known",
@@ -48,6 +48,7 @@
       "partsMinor": "Parts",
       "expensesMinor": "Expenses",
       "workMinor": "Item modifications",
+      "serviceMinor": "Service",
       "otherMinor": "Other",
       "spentMinor": "Spent",
       "salesMinor": "Sales",
@@ -60,7 +61,7 @@
     "detail": {
       "title": "Spending: {{period}}",
       "back": "Back to Spending",
-      "intro": "Every order line, item price and piece of paid work that adds up to this figure on the Spending report, in the collection's currency.",
+      "intro": "Every order line, item price, piece of paid work and paid service that adds up to this figure on the Spending report, in the collection's currency.",
       "introNoDate": "Items with a price paid but no date bought (and not on an order), and paid work with no date done, so there's no year to put them in. Open an item: edit its date bought, or use Edit date on the work in its History, to move it into its year.",
       "none": "Nothing here.",
       "date": "Date",
@@ -70,13 +71,14 @@
       "order": "Order",
       "total_one": "Total ({{count}} entry)",
       "total_other": "Total ({{count}} entries)",
-      "origin": { "item": "Price on the item", "work": "Paid work", "order": "Order" },
+      "origin": { "item": "Price on the item", "work": "Paid work", "order": "Order", "service": "Service log" },
       "kind": {
         "item": "Item",
         "parts": "Parts",
         "expense": "Expense",
         "other": "Order total",
-        "work": "Item modification"
+        "work": "Item modification",
+        "service": "Service"
       }
     },
     "leftOut_one": "{{count}} order or item in another currency can't be converted, so it isn't counted. On an order, fill in what it cost you in {{currency}}.",

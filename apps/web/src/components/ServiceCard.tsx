@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
+import { formatMoney } from '../lib/money.ts';
 import {
   dueText,
   type ItemServiceJob,
@@ -37,7 +38,7 @@ import {
 } from '../lib/service.ts';
 import { ConfirmModal } from './ConfirmModal.tsx';
 import { Card } from './Facts.tsx';
-import { DayInput, InputGuard, useInputGuard } from './inputs.tsx';
+import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 
 const SHOWN = 5;
 const OTHER = '__other__';
@@ -55,6 +56,7 @@ export function ServiceCard({
   canEdit,
   serviceable,
   owned,
+  currency,
 }: {
   collectionId: string;
   itemId: string;
@@ -64,6 +66,8 @@ export function ServiceCard({
   serviceable: boolean;
   /** Only an owned model offers "Record a service" when nothing is there yet. */
   owned: boolean;
+  /** The collection's currency, for what someone else charged. */
+  currency: string;
 }) {
   const { t } = useTranslation('service');
   const queryClient = useQueryClient();
@@ -209,6 +213,7 @@ export function ServiceCard({
                         : r.performedBy === 'member'
                           ? t('card.by_member')
                           : null,
+                      r.costMinor != null ? formatMoney(r.costMinor, r.costCurrency ?? currency) : null,
                       r.note,
                     ]
                       .filter(Boolean)
@@ -254,6 +259,7 @@ export function ServiceCard({
           jobs={jobs}
           today={service.data.today}
           record={form.record}
+          currency={currency}
           onClose={() => setForm(null)}
           onDone={refresh}
         />
@@ -287,6 +293,7 @@ function RecordModal({
   jobs,
   today,
   record,
+  currency,
   onClose,
   onDone,
 }: {
@@ -295,6 +302,7 @@ function RecordModal({
   jobs: ItemServiceJob[];
   today: string;
   record: ServiceRecord | null;
+  currency: string;
   onClose: () => void;
   onDone: () => Promise<unknown>;
 }) {
@@ -307,6 +315,9 @@ function RecordModal({
   const [by, setBy] = useState<Performer>(record?.performedBy ?? 'self');
   const [byName, setByName] = useState(record?.performedByName ?? '');
   const [note, setNote] = useState(record?.note ?? '');
+  const [cost, setCost] = useState<Money | null>(
+    record?.costMinor != null ? { amountMinor: record.costMinor, currency: record.costCurrency ?? currency } : null,
+  );
   const [busy, setBusy] = useState(false);
   const other = what === OTHER;
   const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(doneOn);
@@ -321,6 +332,8 @@ function RecordModal({
       doneOn,
       ...(keepsMember ? {} : { performedBy: by, performedByName: by === 'third_party' ? byName.trim() : null }),
       note: note.trim() || null,
+      // Only someone else's work has a cost; the server clears it when "Done by" moves away.
+      ...(by === 'third_party' ? { cost } : {}),
     };
     try {
       if (record) {
@@ -391,12 +404,21 @@ function RecordModal({
             onChange={(v) => setBy((v as Performer | null) ?? 'self')}
           />
           {by === 'third_party' && (
-            <TextInput
-              label={t('card.whoName')}
-              value={byName}
-              maxLength={200}
-              onChange={(e) => setByName(e.currentTarget.value)}
-            />
+            <>
+              <TextInput
+                label={t('card.whoName')}
+                value={byName}
+                maxLength={200}
+                onChange={(e) => setByName(e.currentTarget.value)}
+              />
+              <MoneyInput
+                label={t('card.cost')}
+                description={t('card.costHint')}
+                currency={cost?.currency ?? currency}
+                value={cost}
+                onChange={setCost}
+              />
+            </>
           )}
           <Textarea
             label={t('card.note')}

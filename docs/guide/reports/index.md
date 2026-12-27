@@ -25,6 +25,7 @@ Spending is separate from what the collection is worth. It's in your collection'
 - **Gift money left out** (from 0.10.0): a payment ticked **Leave out of Spending** on its order, such as a gift card someone gave you, is taken off, because it wasn't your money. The item keeps its real cost everywhere else.
 - **Prices paid on items that aren't on an order** (typed on the item or imported), by the date bought. Items without a date go under "Date not known". Sold items still count: you spent the money.
 - **Item modifications** with their own cost (a repaint, a decoder install you paid for), when they weren't bought as parts on an order.
+- **Service** (from 0.10.1): what someone else charged you for work in the [service log](../collection/service), by the day it was done. It isn't part of any item's cost.
 
 Sales are shown next to it, with what you spent less sales. **Expenses by category** splits expense lines (benchwork, tools, paint…) for one year or all years. Expense lines appear on orders when **Settings → General → Track spending that isn't for items** is on.
 

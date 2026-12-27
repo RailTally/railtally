@@ -16,6 +16,7 @@ export interface ServiceJob {
   intervalMonths: number;
   category: Category;
   tagId: string | null;
+  excludeTagId: string | null;
   startsOn: string;
   notes: string | null;
   itemCount: number;
@@ -53,6 +54,8 @@ export interface ServiceRecord {
   performedBy: Performer;
   performedByName: string | null;
   note: string | null;
+  costMinor: number | null;
+  costCurrency: string | null;
 }
 
 export interface ItemServiceJob {

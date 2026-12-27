@@ -3,7 +3,7 @@
 Keep track of cleaning, oiling and checks, and get a reminder when the next one is due. This is for the routine upkeep you do again and again: cleaning wheels and pickups, oiling gears and rods, checking couplers. (A repaint, a decoder install or a repair that changes the model is still a [modification](modifications).)
 
 ::: info Since 0.10.0
-A service record never changes the model and never counts toward what it cost or what it's worth. It isn't sent anywhere either: not to the community catalog, not to Claude unless you ask it.
+A service record never changes the model and never counts toward what it cost or what it's worth. If you paid someone for the work, the charge can go in Spending (see below). It isn't sent anywhere either: not to the community catalog, not to Claude unless you ask it.
 :::
 
 ## Jobs
@@ -12,7 +12,7 @@ A **job** is a task you name yourself, with how often it repeats and which model
 
 1. Open **Service** in the sidebar, then the **Jobs** tab.
 2. **Add a job**, or **Add the starter set** for three common ones (clean wheels and pickups, lubricate gears and rods, clean and check car wheels). Edit or remove them any time.
-3. Pick **Covers**: the models you _own_ in one category. To narrow it, choose a tag (say "Show layout"), and only models with that tag are covered. Packs, and models that are sold, wishlisted or in the trash, are never covered.
+3. Pick **Covers**: the models you _own_ in one category. To narrow it, choose a tag (say "Show layout"), and only models with that tag are covered. To leave some out instead, use **Leave out models with this tag** (say "Display only", from 0.10.1): everything else in the category stays covered. You can use both, and a model with both tags is left out. Packs, and models that are sold, wishlisted or in the trash, are never covered.
 4. **Last done (or count from)** is where counting starts for models that have no record yet. It starts as today, so nothing shows as overdue the day you make a job. If you know you cleaned everything in June, enter that date and the first reminders arrive on schedule.
 
 ![The Jobs tab](/screenshots/service-jobs.webp){.shot}
@@ -36,6 +36,21 @@ The **Due** tab lists every model that is overdue or due in the next 30 days, so
 ![The Service card on a locomotive's page](/screenshots/service-card.webp){.shot}
 
 Each model that a job covers has a **Service** card showing every job that covers it, when it was last done and when it's next due, and **Done today** next to each. Under it is everything recorded for the model.
+
+## When someone else does the work
+
+::: info From 0.10.1
+:::
+
+Set **Done by** to **Someone else**, give their name or shop, and add what they charged if you like. The amount shows on the model's Service card and is counted in [Reports → Spending](../reports/) in the **Service** column, in the year the work was done. It doesn't change what the model cost or what it's worth, on its page or on the insurance report.
+
+If you mark several models done at once from the **Due** tab, the amount is the whole bill and is split evenly over them.
+
+::: warning Don't count one bill twice
+If the bill is already on an order, or on a modification (a repair that changed the model), leave the service cost empty.
+:::
+
+## Recording and fixing
 
 - **Record a service** is for something that isn't one of your jobs ("Replaced a pickup"): type what you did, the day, who did it and a note.
 - The pencil edits a record's day, who and note. The bin removes it, and the next due date goes back to what it was.

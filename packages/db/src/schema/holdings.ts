@@ -291,8 +291,9 @@ export const modifications = sqliteTable(
 );
 
 // Service log (docs/data-model.md §5, decided 2026-12-21): routine upkeep (cleaning, oiling) with
-// due dates. Kept apart from `modifications` so it never counts toward item cost or value. When a
-// job is due is worked out from the records (core service-log/), never stored.
+// due dates. Kept apart from `modifications` so it never counts toward item cost or value (what
+// someone else charged counts in Spending only, decided 2026-12-27). When a job is due is worked out
+// from the records (core service-log/), never stored.
 export const serviceJobs = sqliteTable(
   'service_jobs',
   {
@@ -305,6 +306,8 @@ export const serviceJobs = sqliteTable(
     category: text({ enum: CATEGORIES }).notNull(),
     /** …and, when set, only those carrying this tag. */
     tagId: text().references(() => referenceValues.id),
+    /** Models with this tag are left out, also when they have `tagId`. */
+    excludeTagId: text().references(() => referenceValues.id),
     /** Counting starts here for an item with no record yet (YYYY-MM-DD). */
     startsOn: text().notNull(),
     notes: text(),
@@ -350,11 +353,15 @@ export const serviceRecords = sqliteTable(
     performedByMemberId: text().references(() => members.id),
     performedByName: text(),
     note: text(),
+    /** What someone else charged for it; counts in Spending, never in the item's cost. */
+    costMinor: integer(),
+    costCurrency: text(),
     /** Same job recorded for many items at once. */
     groupId: text(),
   },
   (t) => [
     ...autoChecks('service_records', t),
+    moneyPair('service_records', t.costMinor, t.costCurrency),
     index('service_records_item_idx').on(t.itemId),
     index('service_records_job_idx').on(t.jobId),
     index('service_records_group_idx').on(t.groupId),

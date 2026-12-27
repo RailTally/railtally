@@ -818,6 +818,7 @@ export function ItemDetailPage() {
         canEdit={role !== 'viewer' && !i.deletedAt}
         serviceable={i.role !== 'pack' && !i.deletedAt}
         owned={i.status === 'owned'}
+        currency={settings.data?.collection.baseCurrency ?? 'USD'}
       />
 
       <Card title={t('detail.history')}>

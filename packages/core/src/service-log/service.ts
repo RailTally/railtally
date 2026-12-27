@@ -1,10 +1,12 @@
 // Service log (decided 2026-12-21, docs/data-model.md §5): routine upkeep with due dates.
 //
 //  - A JOB is the person's own named task ("Clean wheels and pickups", every 6 months) that
-//    covers the owned items of one category, optionally only those with one tag. An item can be
+//    covers the owned items of one category, optionally only those with one tag and without
+//    another (leaving out wins). An item can be
 //    switched off for a job.
 //  - A RECORD says an item was serviced on a day. Records of a job set when it is next due.
-//  - Nothing here touches cost, value or road fields (that's `modifications`); no CVs, no JMRI.
+//  - Nothing here touches the item's cost, value or road fields (that's `modifications`); no CVs,
+//    no JMRI. What someone else charged for a service counts in Spending only (spending.ts).
 //  - "Next due" is worked out from the records (due.ts), never stored.
 
 import type { Db } from '@railtally/db';
@@ -22,7 +24,7 @@ import { CATEGORIES, PERFORMERS } from '@railtally/shared';
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
-import { type Context, checkReferenceLinks, checkVersion, id } from '../common.ts';
+import { type Context, checkReferenceLinks, checkVersion, id, type Money, money, splitByWeights } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { summarizeItems } from '../items/summaries.ts';
 import { messageText, msg } from '../messages.ts';
@@ -40,6 +42,8 @@ const JobFields = {
   intervalMonths: z.number().int().min(1).max(240),
   category: z.enum(CATEGORIES),
   tagId: id.nullable(),
+  /** Leave out models with this tag, whatever else they have. */
+  excludeTagId: id.nullable(),
   /** Counting starts here for items with no record yet. Default: today. */
   startsOn: isoDate,
   notes: text(2000).nullable(),
@@ -56,6 +60,8 @@ const RecordFields = {
   performedByMemberId: id.nullable(),
   performedByName: text(200).nullable(),
   note: text(2000).nullable(),
+  /** What someone else charged. On more than one item it is the whole bill, split evenly. */
+  cost: money.nullable(),
 };
 const CreateRecord = z
   .strictObject({ jobId: id.nullable(), label: text(120), ...RecordFields })
@@ -88,9 +94,31 @@ function checkPerformer(db: Db, ctx: Context, memberId: string | null | undefine
   }
 }
 
-function checkTag(db: Db, ctx: Context, tagId: string | null | undefined) {
+/** A cost is only for work someone else did, and never below zero. */
+function checkCost(performedBy: string, cost: Money | null | undefined) {
+  if (!cost) return;
+  const problem =
+    cost.amountMinor < 0
+      ? 'serviceLog.costNegative'
+      : performedBy !== 'third_party'
+        ? 'serviceLog.costNeedsOther'
+        : null;
+  if (problem) {
+    throw new CoreError('validation_failed', msg(problem), { fields: { cost: [messageText(problem)] } });
+  }
+}
+
+function checkTag(db: Db, ctx: Context, field: 'tagId' | 'excludeTagId', tagId: string | null | undefined) {
   if (!tagId) return;
-  checkReferenceLinks(db, ctx.collectionId, { tagId: 'tag' }, { tagId });
+  checkReferenceLinks(db, ctx.collectionId, { [field]: 'tag' }, { [field]: tagId });
+}
+
+/** A job that wants and leaves out the same tag would cover nothing. */
+function checkTagsDiffer(tagId: string | null | undefined, excludeTagId: string | null | undefined) {
+  if (!tagId || tagId !== excludeTagId) return;
+  throw new CoreError('validation_failed', msg('serviceLog.sameTag'), {
+    fields: { excludeTagId: [messageText('serviceLog.sameTag')] },
+  });
 }
 
 function liveJobs(db: Db, collectionId: string): ServiceJobRow[] {
@@ -146,16 +174,18 @@ function coveredItemIds(db: Db, job: ServiceJobRow): string[] {
       ),
     )
     .all();
-  if (!job.tagId) return rows.map((r) => r.id);
-  const tagged = new Set(
-    db
-      .select({ itemId: itemTags.itemId })
-      .from(itemTags)
-      .where(eq(itemTags.tagId, job.tagId))
-      .all()
-      .map((r) => r.itemId),
-  );
-  return rows.filter((r) => tagged.has(r.id)).map((r) => r.id);
+  const tagged = (tagId: string) =>
+    new Set(
+      db
+        .select({ itemId: itemTags.itemId })
+        .from(itemTags)
+        .where(eq(itemTags.tagId, tagId))
+        .all()
+        .map((r) => r.itemId),
+    );
+  const only = job.tagId ? tagged(job.tagId) : null;
+  const without = job.excludeTagId ? tagged(job.excludeTagId) : null;
+  return rows.filter((r) => (!only || only.has(r.id)) && !without?.has(r.id)).map((r) => r.id);
 }
 
 export interface ServiceJobView extends ServiceJobRow {
@@ -184,7 +214,9 @@ export function listServiceJobs(
 
 export function createServiceJob(db: Db, ctx: Context, input: unknown): ServiceJobRow {
   const data = parseInput(CreateJob, input);
-  checkTag(db, ctx, data.tagId);
+  checkTag(db, ctx, 'tagId', data.tagId);
+  checkTag(db, ctx, 'excludeTagId', data.excludeTagId);
+  checkTagsDiffer(data.tagId, data.excludeTagId);
   const nameNorm = checkJobName(db, ctx.collectionId, data.name);
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
@@ -197,6 +229,7 @@ export function createServiceJob(db: Db, ctx: Context, input: unknown): ServiceJ
         intervalMonths: data.intervalMonths,
         category: data.category,
         tagId: data.tagId ?? null,
+        excludeTagId: data.excludeTagId ?? null,
         startsOn: data.startsOn ?? serviceToday(t, ctx.collectionId),
         notes: data.notes ?? null,
         createdBy: ctx.actor.userId ?? null,
@@ -220,13 +253,18 @@ export function updateServiceJob(db: Db, ctx: Context, jobId: string, input: unk
   const before = getServiceJob(db, ctx.collectionId, jobId);
   if (before.deletedAt !== null) throw new CoreError('not_found', msg('serviceLog.jobRemoved'));
   checkVersion(before.version, version);
-  checkTag(db, ctx, patch.tagId);
+  checkTag(db, ctx, 'tagId', patch.tagId);
+  checkTag(db, ctx, 'excludeTagId', patch.excludeTagId);
+  checkTagsDiffer(
+    patch.tagId === undefined ? before.tagId : patch.tagId,
+    patch.excludeTagId === undefined ? before.excludeTagId : patch.excludeTagId,
+  );
   const columns: Partial<typeof serviceJobs.$inferInsert> = {};
   if (patch.name !== undefined) {
     columns.name = patch.name;
     columns.nameNorm = checkJobName(db, ctx.collectionId, patch.name, jobId);
   }
-  for (const key of ['intervalMonths', 'category', 'tagId', 'startsOn', 'notes'] as const) {
+  for (const key of ['intervalMonths', 'category', 'tagId', 'excludeTagId', 'startsOn', 'notes'] as const) {
     if (patch[key] !== undefined) Object.assign(columns, { [key]: patch[key] });
   }
   return db.transaction((tx) => {
@@ -261,8 +299,8 @@ export function deleteServiceJob(db: Db, ctx: Context, jobId: string): void {
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     t.update(serviceJobs)
-      // The tag is let go too, so a removed job never stops the tag from being deleted for good.
-      .set({ deletedAt: Date.now(), version: job.version + 1, tagId: null })
+      // The tags are let go too, so a removed job never stops a tag from being deleted for good.
+      .set({ deletedAt: Date.now(), version: job.version + 1, tagId: null, excludeTagId: null })
       .where(eq(serviceJobs.id, jobId))
       .run();
     writeAudit(t, {
@@ -354,6 +392,7 @@ export function addServiceRecords(db: Db, ctx: Context, itemIds: string[], input
   if (ids.length === 0) throw new CoreError('validation_failed', msg('serviceLog.pickItem'));
   if (ids.length > MAX_ITEMS) throw new CoreError('validation_failed', msg('serviceLog.tooManyItems'));
   checkPerformer(db, ctx, data.performedByMemberId);
+  checkCost(data.performedBy ?? 'self', data.cost);
   let label = data.label ?? '';
   if (data.jobId) {
     const job = getServiceJob(db, ctx.collectionId, data.jobId);
@@ -369,9 +408,15 @@ export function addServiceRecords(db: Db, ctx: Context, itemIds: string[], input
   for (const itemId of ids) checkServiceItem(db, ctx, itemId, true);
   const doneOn = data.doneOn ?? serviceToday(db, ctx.collectionId);
   const groupId = ids.length > 1 ? newId() : null;
+  const costs = data.cost
+    ? splitByWeights(
+        data.cost.amountMinor,
+        ids.map(() => 1),
+      )
+    : [];
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
-    return ids.map((itemId) => {
+    return ids.map((itemId, i) => {
       const row = t
         .insert(serviceRecords)
         .values({
@@ -384,6 +429,8 @@ export function addServiceRecords(db: Db, ctx: Context, itemIds: string[], input
           performedByMemberId: data.performedByMemberId ?? null,
           performedByName: data.performedByName ?? null,
           note: data.note ?? null,
+          costMinor: costs[i] ?? null,
+          costCurrency: data.cost?.currency ?? null,
           groupId,
           createdBy: ctx.actor.userId ?? null,
         })
@@ -395,7 +442,14 @@ export function addServiceRecords(db: Db, ctx: Context, itemIds: string[], input
         action: 'create',
         targetType: 'service_records',
         targetId: row.id,
-        changes: { label: [null, label], doneOn: [null, doneOn], itemId: [null, itemId] },
+        changes: {
+          label: [null, label],
+          doneOn: [null, doneOn],
+          itemId: [null, itemId],
+          ...(row.costMinor === null
+            ? {}
+            : { costMinor: [null, row.costMinor], costCurrency: [null, row.costCurrency] }),
+        },
       });
       return row;
     });
@@ -424,6 +478,13 @@ export function updateServiceRecord(db: Db, ctx: Context, recordId: string, inpu
   // Moving a record away from a member lets go of that member.
   if (patch.performedBy !== undefined && patch.performedBy !== 'member' && patch.performedByMemberId === undefined)
     columns.performedByMemberId = null;
+  const performedBy = patch.performedBy ?? before.performedBy;
+  checkCost(performedBy, patch.cost);
+  // A record that is no longer someone else's work has nothing they charged.
+  if (patch.cost !== undefined || performedBy !== 'third_party') {
+    columns.costMinor = patch.cost?.amountMinor ?? null;
+    columns.costCurrency = patch.cost?.currency ?? null;
+  }
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
     const updated = t

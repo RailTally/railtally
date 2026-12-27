@@ -701,14 +701,19 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 - **What:** routine upkeep with reminders: cleaning wheels and pickups, oiling gears and rods,
   checks. Separate from [Modifications](#modifications) on purpose: a service record never
-  changes the model and never counts toward cost, value, insurance or Spending. A repair with
-  a bill, or a change to the model, is still a modification. Design: the Claude Doc "Service
+  changes the model and never counts toward cost, value or insurance. A change to the model is
+  still a modification.
+- **What someone else charged (from 0.10.1):** with **Done by: Someone else**, an optional
+  amount (**What they charged**). Reports → Spending shows it in a **Service** column, by the
+  day done. Marking several done from the Due tab takes one amount and splits it evenly. The
+  form warns not to fill it in if the bill is already on an order or a modification. Design: the Claude Doc "Service
   log: design options" (Dec 2026); decisions in `docs/data-model.md` §5 and §13 (2026-12-21).
 - **Where:** sidebar → Service (Due and Jobs tabs); a Service card on each item page; a
   "Service due" card on Home once something is overdue or due within 30 days.
 - **How:**
   - A **job** is the person's own named task with an interval in whole months, covering the
-    owned items of one category (optionally only those with one tag). **Add the starter set**
+    owned items of one category (optionally only those with one tag, and from 0.10.1 **Leave out
+    models with this tag**, e.g. "Display only"; leaving out wins). **Add the starter set**
     adds three (clean wheels and pickups every 6 months, lubricate gears and rods every 12,
     clean and check car wheels every 12), only the ones not there yet.
   - **Last done (or count from)** is where counting starts for models with no record yet; it
@@ -724,8 +729,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Rules and limits:** only owned models are covered; packs, sold, wishlist and trashed items
   never are (records can still be added for a sold item's history). Removing a job keeps its
   records under the name they had. Intervals 1 to 240 months. Months only (no hours or run
-  counts; hours from JMRI is parked until a live JMRI link exists). No photos or cost on a
-  record yet. Viewers can look but not change anything. Records are private: not in community
+  counts; hours from JMRI is parked until a live JMRI link exists). No photos on a record
+  yet. Viewers can look but not change anything. Records are private: not in community
   exports or sends; part of Export everything (`service-records.csv`) and backups.
 - **JMRI:** nothing is read from or written to JMRI. No CVs: "Reprogrammed the decoder" is a name
   and a date.
@@ -1447,7 +1452,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 - **What:** One zip of the whole collection that opens without RailTally: items.csv (same as
   Items → Export CSV, every status but not the trash; re-importable), orders.csv,
-  service-records.csv (from 0.10.0: every recorded service with its item and RailTally IDs),
+  service-records.csv (from 0.10.0: every recorded service with its item and RailTally IDs; from
+  0.10.1 also what someone else charged),
   order-lines.csv (one row per line with the item's and order's RailTally IDs; cost before
   refunds, refunds, cost after refunds; on a sale the cost columns are empty and Sale proceeds
   after fees and refunds is filled instead), photos/ (a folder per item; RailTally's stored copies:

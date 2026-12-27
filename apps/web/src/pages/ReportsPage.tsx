@@ -56,6 +56,7 @@ interface SpendingPeriod {
   partsMinor: number;
   expensesMinor: number;
   workMinor: number;
+  serviceMinor: number;
   otherMinor: number;
   spentMinor: number;
   stillOwedMinor: number;
@@ -270,7 +271,15 @@ function Wheelsets({
   );
 }
 
-type SpendingColumn = 'itemsMinor' | 'partsMinor' | 'expensesMinor' | 'workMinor' | 'otherMinor';
+type SpendingColumn = 'itemsMinor' | 'partsMinor' | 'expensesMinor' | 'workMinor' | 'serviceMinor' | 'otherMinor';
+const SPENDING_COLUMNS: SpendingColumn[] = [
+  'itemsMinor',
+  'partsMinor',
+  'expensesMinor',
+  'workMinor',
+  'serviceMinor',
+  'otherMinor',
+];
 
 function Spending({ collectionId }: { collectionId: string }) {
   const { t } = useTranslation('reports');
@@ -285,9 +294,7 @@ function Spending({ collectionId }: { collectionId: string }) {
   const money = (minor: number) => formatMoney(minor, r.baseCurrency);
   const all = r.allTime;
   // Columns with nothing in them (no parts bought, no paid work) stay hidden.
-  const columns = (['itemsMinor', 'partsMinor', 'expensesMinor', 'workMinor', 'otherMinor'] as SpendingColumn[]).filter(
-    (k) => k === 'itemsMinor' || all[k] !== 0,
-  );
+  const columns = SPENDING_COLUMNS.filter((k) => k === 'itemsMinor' || all[k] !== 0);
   const showSales = all.salesMinor !== 0;
   const yearLabel = (p: SpendingPeriod) => (p.year === null ? t('spending.noDate') : String(p.year));
   const row = (p: SpendingPeriod, label: string, bold = false) => (

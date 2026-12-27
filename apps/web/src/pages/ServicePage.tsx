@@ -31,14 +31,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { ConfirmModal } from '../components/ConfirmModal.tsx';
-import { DayInput, InputGuard, useInputGuard } from '../components/inputs.tsx';
+import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from '../components/inputs.tsx';
 import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
 import { CATEGORY_PLURALS } from '../lib/labels.ts';
 import { usePageTitle } from '../lib/page-title.ts';
-import { type Category, useReferenceList } from '../lib/queries.ts';
+import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
 import {
   dueText,
   refreshService,
@@ -61,6 +61,7 @@ export function ServicePage() {
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const canEdit = role !== undefined && role !== 'viewer';
   const [tab, setTab] = useState<'due' | 'jobs'>('due');
+  const currency = useSettings(collectionId).data?.collection.baseCurrency ?? 'USD';
   const overview = useQuery({
     queryKey: serviceKey(collectionId),
     queryFn: () => api<ServiceOverview>(inCollection(collectionId, '/service')),
@@ -110,6 +111,7 @@ export function ServicePage() {
           jobs={jobs}
           attention={overview.data.due}
           today={today}
+          currency={currency}
           canEdit={canEdit}
           onGoJobs={() => setTab('jobs')}
           onChanged={() => refreshService(queryClient, collectionId)}
@@ -134,6 +136,7 @@ function DueTab({
   jobs,
   attention,
   today,
+  currency,
   canEdit,
   onGoJobs,
   onChanged,
@@ -142,6 +145,7 @@ function DueTab({
   jobs: ServiceJob[];
   attention: ServiceDueRow[];
   today: string;
+  currency: string;
   canEdit: boolean;
   onGoJobs: () => void;
   onChanged: () => Promise<unknown>;
@@ -311,6 +315,7 @@ function DueTab({
           collectionId={collectionId}
           rows={chosen}
           today={today}
+          currency={currency}
           onClose={() => setBulk(false)}
           onDone={async () => {
             setPicked(new Set());
@@ -322,17 +327,23 @@ function DueTab({
   );
 }
 
+/** A total split into `n` whole amounts that add back up to it. */
+const evenShares = (total: number, n: number) =>
+  Array.from({ length: n }, (_, i) => Math.floor(total / n) + (i < total % n ? 1 : 0));
+
 /** Marks the picked rows done on one day. One call per job (a record belongs to one job). */
 function BulkDoneModal({
   collectionId,
   rows,
   today,
+  currency,
   onClose,
   onDone,
 }: {
   collectionId: string;
   rows: ServiceDueRow[];
   today: string;
+  currency: string;
   onClose: () => void;
   onDone: () => Promise<unknown>;
 }) {
@@ -340,13 +351,44 @@ function BulkDoneModal({
   const guard = useInputGuard();
   const [doneOn, setDoneOn] = useState(today);
   const [busy, setBusy] = useState(false);
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(doneOn);
+  const [by, setBy] = useState<'self' | 'third_party'>('self');
+  const [byName, setByName] = useState('');
+  const [cost, setCost] = useState<Money | null>(null);
+  const other = by === 'third_party';
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(doneOn) && (!other || byName.trim() !== '');
   return (
     <InputGuard value={guard}>
       <Modal opened onClose={onClose} title={t('due.bulkTitle', { count: rows.length })}>
         <Stack>
           <Text size="sm">{t('due.bulkBody')}</Text>
           <DayInput label={t('due.when')} value={doneOn} onChange={setDoneOn} />
+          <Select
+            label={t('card.who')}
+            allowDeselect={false}
+            data={[
+              { value: 'self', label: t('card.whoSelf') },
+              { value: 'third_party', label: t('card.whoThird') },
+            ]}
+            value={by}
+            onChange={(v) => setBy(v === 'third_party' ? v : 'self')}
+          />
+          {other && (
+            <>
+              <TextInput
+                label={t('card.whoName')}
+                value={byName}
+                maxLength={200}
+                onChange={(e) => setByName(e.currentTarget.value)}
+              />
+              <MoneyInput
+                label={t('due.cost')}
+                description={t('due.costHint')}
+                currency={currency}
+                value={cost}
+                onChange={setCost}
+              />
+            </>
+          )}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
               {t('common:cancel')}
@@ -360,10 +402,22 @@ function BulkDoneModal({
                 try {
                   const byJob = new Map<string, string[]>();
                   for (const r of rows) byJob.set(r.jobId, [...(byJob.get(r.jobId) ?? []), r.itemId]);
+                  // One bill for everything picked: split evenly over the rows, then each
+                  // job's call carries what its rows add up to.
+                  const share = other && cost ? evenShares(cost.amountMinor, rows.length) : null;
+                  let at = 0;
                   for (const [jobId, itemIds] of byJob) {
+                    const amountMinor = share?.slice(at, at + itemIds.length).reduce((a, b) => a + b, 0);
+                    at += itemIds.length;
                     await api(inCollection(collectionId, '/service/records'), {
                       method: 'POST',
-                      body: { itemIds, jobId, doneOn },
+                      body: {
+                        itemIds,
+                        jobId,
+                        doneOn,
+                        ...(other ? { performedBy: by, performedByName: byName.trim() } : {}),
+                        ...(share && cost ? { cost: { amountMinor, currency: cost.currency } } : {}),
+                      },
                     });
                   }
                   await onDone();
@@ -460,6 +514,7 @@ function JobsTab({
                         tag: tagName(job.tagId),
                       })
                     : t('jobs.covers', { category: CATEGORY_PLURALS[job.category].toLocaleLowerCase() })}
+                  {job.excludeTagId && `, ${t('jobs.without', { tag: tagName(job.excludeTagId) })}`}
                 </Text>
                 <Group gap="xs" mt={4}>
                   <Text size="xs" c="dimmed">
@@ -553,6 +608,7 @@ function JobModal({
   const [months, setMonths] = useState<number | string>(job?.intervalMonths ?? 6);
   const [category, setCategory] = useState<Category>(job?.category ?? 'locomotive');
   const [tagId, setTagId] = useState<string | null>(job?.tagId ?? null);
+  const [excludeTagId, setExcludeTagId] = useState<string | null>(job?.excludeTagId ?? null);
   const [startsOn, setStartsOn] = useState(job?.startsOn ?? today);
   const [notes, setNotes] = useState(job?.notes ?? '');
   const [busy, setBusy] = useState(false);
@@ -562,7 +618,8 @@ function JobModal({
     Number.isInteger(interval) &&
     interval >= 1 &&
     interval <= 240 &&
-    /^\d{4}-\d{2}-\d{2}$/.test(startsOn);
+    /^\d{4}-\d{2}-\d{2}$/.test(startsOn) &&
+    (tagId === null || tagId !== excludeTagId);
 
   async function save() {
     if (guard.blocked() || !valid) return;
@@ -573,6 +630,7 @@ function JobModal({
       category,
       // A tag that has since gone to the trash stays as it was unless it is changed here.
       ...(job && tagId === job.tagId ? {} : { tagId }),
+      ...(job && excludeTagId === job.excludeTagId ? {} : { excludeTagId }),
       startsOn,
       notes: notes.trim() || null,
     };
@@ -630,6 +688,17 @@ function JobModal({
             data={(tags.data ?? []).map((x) => ({ value: x.id, label: x.name }))}
             value={tagId}
             onChange={setTagId}
+          />
+          <Select
+            label={t('jobs.excludeTag')}
+            description={t('jobs.excludeHint')}
+            placeholder={t('jobs.excludeNone')}
+            clearable
+            searchable
+            data={(tags.data ?? []).map((x) => ({ value: x.id, label: x.name }))}
+            value={excludeTagId}
+            onChange={setExcludeTagId}
+            error={tagId !== null && tagId === excludeTagId ? t('jobs.sameTag') : undefined}
           />
           <DayInput
             label={t('jobs.startsOn')}

@@ -11,6 +11,7 @@ import {
   createServiceJob,
   daysBetween,
   deleteServiceJob,
+  itemCost,
   itemService,
   listServiceJobs,
   listServiceRecords,
@@ -19,6 +20,8 @@ import {
   serviceDueOn,
   serviceTiming,
   setServiceJobSkip,
+  spendingDetail,
+  spendingReport,
   todayInZone,
   updateServiceJob,
   updateServiceRecord,
@@ -105,6 +108,26 @@ describe('service jobs', () => {
     const rows = serviceDue(db, ctx.collectionId, { today: '2026-12-21' }).filter((r) => r.jobName === 'Show prep');
     expect(rows.map((r) => r.itemId)).toEqual([loco.id]);
     expect(rows.map((r) => r.itemId)).not.toContain(loco2.id);
+  });
+
+  it('leaves out models with the excluded tag, even ones that have the wanted tag', () => {
+    const w = world();
+    const show = createReference(w.db, w.ctx, 'tag', { name: 'Show layout' });
+    const display = createReference(w.db, w.ctx, 'tag', { name: 'Display only' });
+    w.db.insert(itemTags).values({ itemId: w.loco2.id, tagId: display.id }).run();
+    const without = updateServiceJob(w.db, w.ctx, w.job.id, { version: w.job.version, excludeTagId: display.id });
+    const covered = () => serviceDue(w.db, w.collectionId, { jobId: w.job.id }).map((d) => d.itemId);
+    expect(covered()).toEqual([w.loco.id]);
+    w.db.insert(itemTags).values({ itemId: w.loco.id, tagId: show.id }).run();
+    w.db.insert(itemTags).values({ itemId: w.loco2.id, tagId: show.id }).run();
+    const both = updateServiceJob(w.db, w.ctx, w.job.id, { version: without.version, tagId: show.id });
+    expect(covered()).toEqual([w.loco.id]);
+    expect(
+      errorCode(() => updateServiceJob(w.db, w.ctx, w.job.id, { version: both.version, excludeTagId: show.id })),
+    ).toBe('validation_failed');
+    deleteServiceJob(w.db, w.ctx, w.job.id);
+    const row = w.db.select().from(serviceJobs).where(eq(serviceJobs.id, w.job.id)).get();
+    expect(row).toMatchObject({ tagId: null, excludeTagId: null });
   });
 
   it('lets go of the tag when a job is removed, so the tag can still be deleted for good', () => {
@@ -303,6 +326,71 @@ describe('service records', () => {
     const { db, ctx, collectionId } = world();
     const wish = addItem(db, collectionId, { category: 'locomotive', status: 'wishlist' });
     expect(itemService(db, ctx.collectionId, wish.id).jobs).toEqual([]);
+  });
+});
+
+describe('what someone else charged', () => {
+  const shop = { performedBy: 'third_party', performedByName: 'Depot Hobbies' };
+  const usd = (amountMinor: number) => ({ amountMinor, currency: 'USD' });
+
+  it('splits one bill evenly over the models and counts it in Spending, not in item cost', () => {
+    const w = world();
+    const before = itemCost(w.db, w.collectionId, w.loco.id)?.totalMinor ?? 0;
+    const records = addServiceRecords(w.db, w.ctx, [w.loco.id, w.loco2.id], {
+      ...shop,
+      label: 'Tune-up',
+      doneOn: '2026-03-02',
+      cost: usd(3501),
+    });
+    expect(records.map((r) => r.costMinor)).toEqual([1751, 1750]);
+    const year = spendingReport(w.db, w.collectionId).years.find((y) => y.year === 2026);
+    expect(year).toMatchObject({ serviceMinor: 3501 });
+    expect(year?.spentMinor).toBe(3501 + (year?.itemsMinor ?? 0));
+    const rows = spendingDetail(w.db, w.collectionId, 2026).rows.filter((r) => r.origin === 'service');
+    expect(rows.map((r) => r.description)).toEqual(['Tune-up · Depot Hobbies', 'Tune-up · Depot Hobbies']);
+    expect(itemCost(w.db, w.collectionId, w.loco.id)?.totalMinor ?? 0).toBe(before);
+  });
+
+  it('drops out of Spending when the record is removed or the work turns out to be your own', () => {
+    const w = world();
+    const [a] = addServiceRecords(w.db, w.ctx, [w.loco.id], { ...shop, label: 'Repair', cost: usd(1000) });
+    const [b] = addServiceRecords(w.db, w.ctx, [w.loco.id], { ...shop, label: 'Repair 2', cost: usd(500) });
+    if (!a || !b) throw new Error('no record');
+    const total = () => spendingReport(w.db, w.collectionId).allTime.serviceMinor;
+    expect(total()).toBe(1500);
+    const mine = updateServiceRecord(w.db, w.ctx, a.id, { version: a.version, performedBy: 'self' });
+    expect(mine).toMatchObject({ costMinor: null, costCurrency: null });
+    removeServiceRecord(w.db, w.ctx, b.id);
+    expect(total()).toBe(0);
+  });
+
+  it('keeps the cost on an edit that says nothing about it, and clears it when emptied', () => {
+    const w = world();
+    const [a] = addServiceRecords(w.db, w.ctx, [w.loco.id], { ...shop, label: 'Repair', cost: usd(1000) });
+    if (!a) throw new Error('no record');
+    const noted = updateServiceRecord(w.db, w.ctx, a.id, { version: a.version, note: 'new brushes' });
+    expect(noted.costMinor).toBe(1000);
+    const cleared = updateServiceRecord(w.db, w.ctx, a.id, { version: noted.version, cost: null });
+    expect(cleared).toMatchObject({ costMinor: null, costCurrency: null });
+  });
+
+  it('is only for work someone else did, and never below zero', () => {
+    const w = world();
+    const add = (input: object) => () => addServiceRecords(w.db, w.ctx, [w.loco.id], { label: 'x', ...input });
+    expect(errorCode(add({ cost: usd(100) }))).toBe('validation_failed');
+    expect(errorCode(add({ ...shop, cost: usd(-1) }))).toBe('validation_failed');
+  });
+
+  it('leaves out an amount in another currency that has no rate, and says so', () => {
+    const w = world();
+    addServiceRecords(w.db, w.ctx, [w.loco.id], {
+      ...shop,
+      label: 'Repair',
+      cost: { amountMinor: 1000, currency: 'GBP' },
+    });
+    const report = spendingReport(w.db, w.collectionId);
+    expect(report.allTime.serviceMinor).toBe(0);
+    expect(report.leftOut).toBe(1);
   });
 });
 

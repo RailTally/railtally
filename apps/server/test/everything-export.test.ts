@@ -138,7 +138,7 @@ describe('export everything', () => {
     // Services you recorded come along, with the item they were done on.
     const services = read('service-records.csv').trim().split('\r\n');
     expect(services).toHaveLength(2);
-    expect(services[1]).toContain('GP38-2 “Geep”,2026-11-02,Oiled the gearbox,self,Two drops');
+    expect(services[1]).toContain('GP38-2 “Geep”,2026-11-02,Oiled the gearbox,self,Two drops,,');
     expect(services[1]).toContain(loco.id);
     expect(read('README.txt')).toContain('items.csv');
     expect(read('README.txt')).toContain('service-records.csv');

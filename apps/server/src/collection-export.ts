@@ -260,11 +260,23 @@ function serviceRecordsCsv(db: Db, collectionId: string): string {
       r.label,
       r.performedBy === 'third_party' ? r.performedByName : r.performedBy === 'member' ? 'member' : 'self',
       r.note,
+      money(r.costMinor, r.costCurrency),
+      r.costCurrency,
       r.itemId,
       r.id,
     ]);
   return toCsv(
-    ['Item', 'Done on', 'What was done', 'Done by', 'Note', 'Item RailTally ID', 'Record RailTally ID'],
+    [
+      'Item',
+      'Done on',
+      'What was done',
+      'Done by',
+      'Note',
+      'Cost',
+      'Currency',
+      'Item RailTally ID',
+      'Record RailTally ID',
+    ],
     rows,
   );
 }

@@ -20,6 +20,7 @@ const JOB = {
   intervalMonths: 6,
   category: 'locomotive',
   tagId: null,
+  excludeTagId: null,
   startsOn: '2026-06-01',
   notes: null,
   itemCount: 2,
@@ -64,6 +65,9 @@ function serve(extra: (url: string, init?: RequestInit) => Promise<Response> | n
   return calls;
 }
 
+// jsdom has no scrollIntoView, which an opened dropdown calls.
+Element.prototype.scrollIntoView = () => {};
+
 describe('Service page', () => {
   const open = () =>
     renderApp(
@@ -98,6 +102,26 @@ describe('Service page', () => {
     expect(calls[0]?.body).toMatchObject({ itemIds: ['i1', 'i2'], jobId: 'j1', doneOn: '2026-12-21' });
   });
 
+  it('splits what a shop charged over the picked rows', async () => {
+    const calls = serve();
+    open();
+    fireEvent.click(await screen.findByLabelText('Select GP38-2 2301'));
+    fireEvent.click(screen.getByLabelText('Select SD40-2 6900'));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark 2 done…' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByLabelText('Done by', { selector: 'input' }));
+    fireEvent.click(await screen.findByText('Someone else'));
+    fireEvent.change(within(dialog).getByLabelText('Their name or shop'), { target: { value: 'Depot Hobbies' } });
+    fireEvent.change(within(dialog).getByLabelText(/What they charged/), { target: { value: '35.01' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mark 2 done…' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.body).toMatchObject({
+      performedBy: 'third_party',
+      performedByName: 'Depot Hobbies',
+      cost: { amountMinor: 3501, currency: 'USD' },
+    });
+  });
+
   it('shows the jobs and adds the starter set', async () => {
     const calls = serve((url, init) =>
       init?.method === 'POST' && url.endsWith('/service/jobs/starter') ? reply({ jobs: [JOB] }, 201) : null,
@@ -110,6 +134,26 @@ describe('Service page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add the starter set' }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]?.url).toContain('/service/jobs/starter');
+  });
+
+  it('adds a job that leaves out a tag', async () => {
+    const calls = serve((url, init) => {
+      if (url.includes('/reference/tag')) return reply({ items: [{ id: 't1', name: 'Display only' }] });
+      if (init?.method === 'POST' && url.endsWith('/service/jobs')) return reply(JOB, 201);
+      return null;
+    });
+    open();
+    fireEvent.click(await screen.findByText('Jobs'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a job' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Oil' } });
+    fireEvent.click(within(dialog).getByLabelText(/Leave out models with this tag/, { selector: 'input' }));
+    // Both tag boxes list the tag; the second box is the one that leaves out.
+    const choices = await screen.findAllByText('Display only');
+    fireEvent.click(choices.at(-1) as HTMLElement);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.body).toMatchObject({ name: 'Oil', tagId: null, excludeTagId: 't1' });
   });
 
   it('says so when there are no jobs', async () => {
@@ -149,7 +193,7 @@ describe('Service card on an item page', () => {
     ],
   };
   const open = (owned = true) =>
-    renderApp(<ServiceCard collectionId="c1" itemId="i1" canEdit serviceable owned={owned} />);
+    renderApp(<ServiceCard collectionId="c1" itemId="i1" canEdit serviceable owned={owned} currency="USD" />);
 
   it('shows when the job is due and records it done today', async () => {
     const calls = serve((url) => (url.endsWith('/items/i1/service') ? reply(CARD) : null));
@@ -172,6 +216,23 @@ describe('Service card on an item page', () => {
     const patch = calls.find((c) => c.method === 'PATCH');
     expect(patch?.body).not.toHaveProperty('performedBy');
     expect(patch?.body).not.toHaveProperty('performedByName');
+  });
+
+  it('offers a cost only for work someone else did, and sends it', async () => {
+    const calls = serve((url) =>
+      url.endsWith('/items/i1/service') ? reply({ today: '2026-12-21', jobs: [], records: [] }) : null,
+    );
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Record a service' }));
+    fireEvent.change(await screen.findByLabelText('What was done'), { target: { value: 'New motor' } });
+    expect(screen.queryByLabelText(/What they charged/)).toBeNull();
+    fireEvent.click(screen.getByLabelText('Done by', { selector: 'input' }));
+    fireEvent.click(await screen.findByText('Someone else'));
+    fireEvent.change(screen.getByLabelText('Their name or shop'), { target: { value: 'Depot Hobbies' } });
+    fireEvent.change(screen.getByLabelText(/What they charged/), { target: { value: '24.50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.body).toMatchObject({ performedBy: 'third_party', cost: { amountMinor: 2450, currency: 'USD' } });
   });
 
   it('records something else with its own words', async () => {

@@ -1193,6 +1193,9 @@
     "jobNotForItem": "This job doesn't cover that item.",
     "unknownMember": "unknown member",
     "unknownTag": "unknown tag",
+    "sameTag": "A job can't both require and leave out the same tag.",
+    "costNegative": "A cost can't be below zero.",
+    "costNeedsOther": "Only work done by someone else can have a cost.",
     "starter": {
       "wheels": "Clean wheels and pickups",
       "gears": "Lubricate gears and rods",

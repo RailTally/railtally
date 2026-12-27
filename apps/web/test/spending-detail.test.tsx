@@ -20,6 +20,7 @@ const period = (year: number | null, itemsMinor: number, extra = {}) => ({
   partsMinor: 0,
   expensesMinor: 0,
   workMinor: 0,
+  serviceMinor: 0,
   otherMinor: 0,
   spentMinor: itemsMinor,
   stillOwedMinor: 0,
