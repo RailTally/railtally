@@ -408,6 +408,30 @@ describe('what someone else charged', () => {
     expect(records.map((r) => r.costMinor)).toEqual([50, 50]);
   });
 
+  it('limits each job to 1000 models, and one go to 10000 rows', () => {
+    const w = world();
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `x${i}`);
+    const add = (picks: unknown) => () => addServiceRecordsForJobs(w.db, w.ctx, picks, {});
+    // Named over two picks, it is still one job with 1001 models.
+    const split = [
+      { jobId: w.job.id, itemIds: ids(600) },
+      { jobId: w.job.id, itemIds: ids(1001) },
+    ];
+    expect(add(split)).toThrow('At most 1000 items at a time.');
+    const jobs = Array.from({ length: 11 }, (_, i) =>
+      createServiceJob(w.db, w.ctx, { name: `Job ${i}`, intervalMonths: 6, category: 'locomotive' }),
+    );
+    expect(add(jobs.map((j) => ({ jobId: j.id, itemIds: ids(1000) })))).toThrow('At most 10000 services at a time.');
+  });
+
+  it('records more than 1000 rows in one go when they are spread over jobs', () => {
+    const w = world();
+    const other = createServiceJob(w.db, w.ctx, { name: 'Oil', intervalMonths: 6, category: 'locomotive' });
+    const itemIds = Array.from({ length: 501 }, () => addItem(w.db, w.collectionId, { category: 'locomotive' }).id);
+    const picks = [w.job.id, other.id].map((jobId) => ({ jobId, itemIds }));
+    expect(addServiceRecordsForJobs(w.db, w.ctx, picks, {})).toHaveLength(1002);
+  }, 30_000);
+
   it('converts a split bill once, so the shares still add up to it', () => {
     const w = world();
     setExchangeRate(w.db, { fromCurrency: 'GBP', toCurrency: 'USD', rate: 1.125, onDate: '2026-01-01' });
