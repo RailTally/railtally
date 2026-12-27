@@ -415,7 +415,7 @@ describe('what someone else charged', () => {
     // Named over two picks, it is still one job with 1001 models.
     const split = [
       { jobId: w.job.id, itemIds: ids(600) },
-      { jobId: w.job.id, itemIds: ids(1001) },
+      { jobId: w.job.id, itemIds: ids(1001).slice(600) },
     ];
     expect(add(split)).toThrow('At most 1000 items at a time.');
     const jobs = Array.from({ length: 11 }, (_, i) =>
