@@ -196,15 +196,31 @@ describe('the community catalog card', () => {
     expect(screen.queryByText(/Release date/)).toBeNull();
   });
 
-  it('lists a release with only a label and list price in What goes (Antigravity P4)', async () => {
-    const release = { on: null, precision: null, label: 'Run 3', msrpMinor: 3295, msrpCurrency: 'USD' };
+  it('lists what a release holds under its own labels in What goes', async () => {
+    const release = { on: '2025-06-01', precision: 'day', label: 'Run 3', msrpMinor: 3295, msrpCurrency: 'USD' };
     const preview = { ...PREVIEW, items: [{ ref: 'p1', facts: { name: 'Covered hopper', release } }] };
     const fetch = render(CARD, () => json(CARD));
     fetch.mockImplementation((url: string) =>
       url.endsWith('/catalog/preview') ? json(preview) : url.endsWith('/catalog') ? json(CARD) : json({ items: [] }),
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Send to the community catalog' }));
-    expect(await screen.findByText(/Run 3 · \$32\.95/)).toBeTruthy();
+    expect((await screen.findByText('Release date:')).parentElement?.textContent).toBe('Release date: 2025-06-01');
+    expect(screen.getByText('Release:').parentElement?.textContent).toBe('Release: Run 3');
+    expect(screen.getByText('List price (MSRP):').parentElement?.textContent).toBe('List price (MSRP): $32.95');
+  });
+
+  it('does not call a list price a release date when there is no date', async () => {
+    const release = { on: null, precision: null, label: null, msrpMinor: 3295, msrpCurrency: 'USD' };
+    const preview = { ...PREVIEW, items: [{ ref: 'p1', facts: { name: 'Covered hopper', release } }] };
+    const fetch = render(CARD, () => json(CARD));
+    fetch.mockImplementation((url: string) =>
+      url.endsWith('/catalog/preview') ? json(preview) : url.endsWith('/catalog') ? json(CARD) : json({ items: [] }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to the community catalog' }));
+    expect((await screen.findByText('List price (MSRP):')).parentElement?.textContent).toBe(
+      'List price (MSRP): $32.95',
+    );
+    expect(screen.queryByText(/Release/)).toBeNull();
   });
 
   it('shows a blank mark as the road name’s own, which the catalog fills in (2026-12-18)', async () => {

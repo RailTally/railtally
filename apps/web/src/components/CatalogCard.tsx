@@ -95,6 +95,21 @@ function useKeyNames(collectionId: string) {
 /** A send id: one per send, reused when the same send is tried again (the catalog answers it once). */
 const newSendId = () => `web-${crypto.randomUUID()}`;
 
+/** A sent release as its own rows: date, label and list price (any of them may be missing). */
+function releaseRows(value: unknown): [string, unknown][] {
+  const r = (value ?? {}) as {
+    on?: string | null;
+    label?: string | null;
+    msrpMinor?: number | null;
+    msrpCurrency?: string | null;
+  };
+  return [
+    ['release', r.on ? { on: r.on } : null],
+    ['releaseLabel', r.label ?? null],
+    ['msrp', r.msrpMinor != null && r.msrpCurrency ? { minor: r.msrpMinor, currency: r.msrpCurrency } : null],
+  ];
+}
+
 export function CatalogCard({
   collectionId,
   item,
@@ -196,21 +211,9 @@ export function CatalogCard({
       return formatMoney(m.minor, m.currency);
     }
     if (field === 'category' && typeof value === 'string') return CATEGORY_LABELS[value as Category] ?? value;
-    if (field === 'release' && typeof value === 'object') {
-      // As sent, a release also carries its label and list price (P4): "2025-06-01 · Run 3 · $32.95".
-      const r = value as {
-        on?: string | null;
-        label?: string | null;
-        msrpMinor?: number | null;
-        msrpCurrency?: string | null;
-      };
-      const parts = [
-        r.on,
-        r.label,
-        r.msrpMinor != null && r.msrpCurrency ? formatMoney(r.msrpMinor, r.msrpCurrency) : null,
-      ].filter(Boolean);
-      return parts.length > 0 ? parts.join(' · ') : t('catalogCard.empty');
-    }
+    // A date only here: the Send window lists a release's label and list price on their own lines.
+    if (field === 'release' && typeof value === 'object')
+      return (value as { on?: string | null }).on ?? t('catalogCard.empty');
     if (field === 'identifiers' && Array.isArray(value))
       return (
         value.map((x: { kind: string; value: string }) => `${x.kind} ${x.value}`).join(', ') || t('catalogCard.empty')
@@ -600,17 +603,12 @@ function SendModal({
             </Text>
             <Stack gap={2}>
               {Object.entries(facts)
+                // What goes as one "release" is up to three facts, each under its own label.
+                .flatMap(([k, v]): [string, unknown][] => (k === 'release' ? releaseRows(v) : [[k, v]]))
                 .filter(([k, v]) => k !== 'unlisted' && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0))
                 // Only said when it applies: "Only sold in a set: Yes".
                 .filter(([k, v]) => !(k === 'inSetOnly' && v === false))
                 .filter(([k, v]) => !(k === 'attributes' && v && typeof v === 'object' && Object.keys(v).length === 0))
-                // A release with no date, label or list price: nothing to show. One with only a
-                // label or price still goes, so it's listed (P4).
-                .filter(([k, v]) => {
-                  if (k !== 'release' || !v || typeof v !== 'object') return true;
-                  const r = v as { on?: unknown; label?: unknown; msrpMinor?: unknown };
-                  return r.on != null || r.label != null || r.msrpMinor != null;
-                })
                 .map(([k, v]) => (
                   <Text size="sm" key={k}>
                     <Text span c="dimmed">
