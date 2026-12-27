@@ -356,7 +356,7 @@ export const serviceRecords = sqliteTable(
     /** What someone else charged for it; counts in Spending, never in the item's cost. */
     costMinor: integer(),
     costCurrency: text(),
-    /** Same job recorded for many items at once. */
+    /** Records saved in one go; a bill typed for them was split over the group. */
     groupId: text(),
   },
   (t) => [

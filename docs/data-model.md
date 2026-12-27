@@ -774,7 +774,7 @@ Routine upkeep with due dates: cleaning wheels and pickups, oiling gears. Kept a
 | `interval_months`   | INTEGER   | Whole months, 1 to 240 (CHECK)                                                                                                                                                                        |
 | `category`          | TEXT      | The job covers **owned** items of this category, never a `role = pack`, never one in the trash                                                                                                        |
 | `tag_id`            | FK null   | `reference_values` row of list `tag`. When set, only items carrying it. A tag merge repoints it like any reference                                                                                    |
-| `exclude_tag_id`    | FK null   | A `tag`. Items carrying it are left out, also when they carry `tag_id` (leaving out wins). Core refuses the same tag in both                                                                          |
+| `exclude_tag_id`    | FK null   | A `tag`. Items carrying it are left out, also when they carry `tag_id` (leaving out wins). Core refuses the same tag in both, and a tag merge that would make them the same                           |
 | `starts_on`         | TEXT      | `YYYY-MM-DD`. Counting starts here for an item with no record yet. Default: today in the collection's time zone, so creating a job flags nothing on day one; give a "last done" date to start earlier |
 | `notes`             | TEXT null |                                                                                                                                                                                                       |
 
@@ -791,7 +791,7 @@ Routine upkeep with due dates: cleaning wheels and pickups, oiling gears. Kept a
 | `performed_by`, `performed_by_member_id`, `performed_by_name` | as on `modifications` | `self`, `member`, `third_party`                                                                              |
 | `note`                                                        | TEXT null             |                                                                                                              |
 | `cost_minor`, `cost_currency`                                 | money null            | What someone else charged; only with `performed_by = third_party` (cleared when that changes). Spending only |
-| `group_id`                                                    | TEXT null             | Same job recorded for many items at once                                                                     |
+| `group_id`                                                    | TEXT null             | Records saved in one go (one bill, split over them)                                                          |
 
 **Next due** is never stored (§9): the latest live record of the job for the item, else the job's `starts_on`, plus `interval_months`. A day of the month that doesn't exist is cut back (Jan 31 + 1 month = Feb 28). It is overdue from the day after, "soon" within 30 days (today counts), otherwise later.
 

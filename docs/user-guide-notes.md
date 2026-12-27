@@ -719,8 +719,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   - **Last done (or count from)** is where counting starts for models with no record yet; it
     defaults to today, so a new job flags nothing on its first day.
   - **Due** tab: overdue and due-within-30-days, soonest first; Show everything for the rest;
-    filter by job; **Done today** per row; tick rows and **Mark done…** for one day (one call
-    per job). **On the item page:** each covering job with last done and next due, Done today,
+    filter by job; **Done today** per row; tick rows and **Mark done…** for one day (one call, all
+    saved or none). **On the item page:** each covering job with last done and next due, Done today,
     Record a service (a job, or "something else" in the person's words, a day, who, a note),
     edit or remove a record, and Switch off for this model (and back on).
   - Next due = the latest record of that job for that item (else the count-from date) plus the
@@ -728,7 +728,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
     the collection's time zone.
 - **Rules and limits:** only owned models are covered; packs, sold, wishlist and trashed items
   never are (records can still be added for a sold item's history). Removing a job keeps its
-  records under the name they had. Intervals 1 to 240 months. Months only (no hours or run
+  records under the name they had. Two tags can't be merged on the Lists page while a
+  job asks for one and leaves out the other; change the job first. Intervals 1 to 240 months. Months only (no hours or run
   counts; hours from JMRI is parked until a live JMRI link exists). No photos on a record
   yet. Viewers can look but not change anything. Records are private: not in community
   exports or sends; part of Export everything (`service-records.csv`) and backups.

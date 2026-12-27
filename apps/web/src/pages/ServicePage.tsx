@@ -61,13 +61,16 @@ export function ServicePage() {
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const canEdit = role !== undefined && role !== 'viewer';
   const [tab, setTab] = useState<'due' | 'jobs'>('due');
-  const currency = useSettings(collectionId).data?.collection.baseCurrency ?? 'USD';
+  // A cost is typed in the collection's currency, so the page waits for it rather than guessing.
+  const settings = useSettings(collectionId);
   const overview = useQuery({
     queryKey: serviceKey(collectionId),
     queryFn: () => api<ServiceOverview>(inCollection(collectionId, '/service')),
   });
-  if (overview.isPending) return <Loading />;
+  if (overview.isPending || settings.isPending) return <Loading />;
   if (overview.isError) return <LoadError error={overview.error} retry={() => overview.refetch()} />;
+  if (settings.isError) return <LoadError error={settings.error} retry={() => settings.refetch()} />;
+  const currency = settings.data.collection.baseCurrency;
   const { today, jobs } = overview.data;
   const totals = {
     overdue: jobs.reduce((n, j) => n + j.overdue, 0),
@@ -327,11 +330,7 @@ function DueTab({
   );
 }
 
-/** A total split into `n` whole amounts that add back up to it. */
-const evenShares = (total: number, n: number) =>
-  Array.from({ length: n }, (_, i) => Math.floor(total / n) + (i < total % n ? 1 : 0));
-
-/** Marks the picked rows done on one day. One call per job (a record belongs to one job). */
+/** Marks the picked rows done on one day. */
 function BulkDoneModal({
   collectionId,
   rows,
@@ -402,24 +401,17 @@ function BulkDoneModal({
                 try {
                   const byJob = new Map<string, string[]>();
                   for (const r of rows) byJob.set(r.jobId, [...(byJob.get(r.jobId) ?? []), r.itemId]);
-                  // One bill for everything picked: split evenly over the rows, then each
-                  // job's call carries what its rows add up to.
-                  const share = other && cost ? evenShares(cost.amountMinor, rows.length) : null;
-                  let at = 0;
-                  for (const [jobId, itemIds] of byJob) {
-                    const amountMinor = share?.slice(at, at + itemIds.length).reduce((a, b) => a + b, 0);
-                    at += itemIds.length;
-                    await api(inCollection(collectionId, '/service/records'), {
-                      method: 'POST',
-                      body: {
-                        itemIds,
-                        jobId,
-                        doneOn,
-                        ...(other ? { performedBy: by, performedByName: byName.trim() } : {}),
-                        ...(share && cost ? { cost: { amountMinor, currency: cost.currency } } : {}),
-                      },
-                    });
-                  }
+                  // One call for everything picked, so a failure saves nothing and core can
+                  // split one bill over all of it.
+                  await api(inCollection(collectionId, '/service/records'), {
+                    method: 'POST',
+                    body: {
+                      jobs: [...byJob].map(([jobId, itemIds]) => ({ jobId, itemIds })),
+                      doneOn,
+                      ...(other ? { performedBy: by, performedByName: byName.trim() } : {}),
+                      ...(other && cost ? { cost } : {}),
+                    },
+                  });
                   await onDone();
                   notifications.show({ message: t('due.doneMany', { count: rows.length }) });
                   onClose();

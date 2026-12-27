@@ -809,3 +809,41 @@ describe('0047: a payment can be left out of Spending', () => {
     expect(sql.pragma('foreign_key_check')).toEqual([]);
   });
 });
+
+describe('0049: a service can carry a cost, and a job can leave out a tag', () => {
+  it('keeps existing jobs and records, with no cost', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0049_absurd_maelstrom');
+    const sql = db.$client;
+    sql.pragma('foreign_keys = OFF');
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'T', 'USD', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into service_jobs (id, collection_id, name, name_norm, interval_months, category, starts_on, created_at, updated_at) values ('j1', 'c1', 'Oil', 'oil', 6, 'locomotive', '2026-01-01', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into service_records (id, collection_id, item_id, job_id, label, done_on, group_id, created_at, updated_at) values ('r1', 'c1', 'i1', 'j1', 'Oil', '2026-02-01', 'g1', 0, 0)",
+      )
+      .run();
+    // The rows above point at an item that goes in last.
+    sql
+      .prepare(
+        "insert into items (id, collection_id, category, role, status, status_changed_at, custom_fields, created_at, updated_at) values ('i1', 'c1', 'locomotive', 'normal', 'owned', 0, '{}', 0, 0)",
+      )
+      .run();
+    sql.pragma('foreign_keys = ON');
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(
+      sql.prepare('select label, group_id as g, cost_minor as c, cost_currency as cur from service_records').all(),
+    ).toEqual([{ label: 'Oil', g: 'g1', c: null, cur: null }]);
+    expect(sql.prepare('select exclude_tag_id as x from service_jobs').get()).toEqual({ x: null });
+    expect(sql.pragma('foreign_key_check')).toEqual([]);
+  });
+});

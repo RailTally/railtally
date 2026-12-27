@@ -1194,6 +1194,7 @@
     "unknownMember": "unknown member",
     "unknownTag": "unknown tag",
     "sameTag": "A job can't both require and leave out the same tag.",
+    "tagMergeJob": "The service job “{{name}}” asks for one of these tags and leaves out the other. Change the job first.",
     "costNegative": "A cost can't be below zero.",
     "costNeedsOther": "Only work done by someone else can have a cost.",
     "starter": {

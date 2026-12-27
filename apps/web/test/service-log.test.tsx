@@ -57,6 +57,7 @@ function serve(extra: (url: string, init?: RequestInit) => Promise<Response> | n
       if (mine) return mine;
       if (url === '/api/collections') return reply({ collections: [{ id: 'c1', name: 'Trains', role: 'owner' }] });
       if (url.endsWith('/service')) return reply(OVERVIEW);
+      if (url.endsWith('/settings')) return reply({ collection: { baseCurrency: 'USD' }, settings: {} });
       if (url.includes('/reference/tag')) return reply({ items: [] });
       if (method === 'POST' && url.endsWith('/service/records')) return reply({ records: [{}] }, 201);
       return new Promise(() => undefined);
@@ -90,7 +91,7 @@ describe('Service page', () => {
     expect(calls[0]).toMatchObject({ method: 'POST', body: { itemIds: ['i1'], jobId: 'j1' } });
   });
 
-  it('marks the picked ones done on one day, one call per job', async () => {
+  it('marks the picked ones done on one day, one call', async () => {
     const calls = serve();
     open();
     fireEvent.click(await screen.findByLabelText('Select GP38-2 2301'));
@@ -99,10 +100,10 @@ describe('Service page', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Mark 2 done…' }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]?.body).toMatchObject({ itemIds: ['i1', 'i2'], jobId: 'j1', doneOn: '2026-12-21' });
+    expect(calls[0]?.body).toMatchObject({ jobs: [{ jobId: 'j1', itemIds: ['i1', 'i2'] }], doneOn: '2026-12-21' });
   });
 
-  it('splits what a shop charged over the picked rows', async () => {
+  it('sends what a shop charged once for all the picked rows', async () => {
     const calls = serve();
     open();
     fireEvent.click(await screen.findByLabelText('Select GP38-2 2301'));

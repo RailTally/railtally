@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   addMonths,
   addServiceRecords,
+  addServiceRecordsForJobs,
   addStarterServiceJobs,
   CoreError,
   createReference,
@@ -15,10 +16,12 @@ import {
   itemService,
   listServiceJobs,
   listServiceRecords,
+  mergeReference,
   removeServiceRecord,
   serviceDue,
   serviceDueOn,
   serviceTiming,
+  setExchangeRate,
   setServiceJobSkip,
   spendingDetail,
   spendingReport,
@@ -379,6 +382,56 @@ describe('what someone else charged', () => {
     const add = (input: object) => () => addServiceRecords(w.db, w.ctx, [w.loco.id], { label: 'x', ...input });
     expect(errorCode(add({ cost: usd(100) }))).toBe('validation_failed');
     expect(errorCode(add({ ...shop, cost: usd(-1) }))).toBe('validation_failed');
+  });
+
+  it('records several jobs as one bill, or nothing at all', () => {
+    const w = world();
+    const other = createServiceJob(w.db, w.ctx, { name: 'Oil', intervalMonths: 6, category: 'locomotive' });
+    const jobs = [
+      { jobId: w.job.id, itemIds: [w.loco.id] },
+      { jobId: other.id, itemIds: [w.loco.id, w.loco2.id] },
+    ];
+    const bad = [...jobs, { jobId: other.id, itemIds: ['nope'] }];
+    expect(errorCode(() => addServiceRecordsForJobs(w.db, w.ctx, bad, { ...shop, cost: usd(100) }))).toBe('not_found');
+    expect(spendingReport(w.db, w.collectionId).allTime.serviceMinor).toBe(0);
+    const records = addServiceRecordsForJobs(w.db, w.ctx, jobs, { ...shop, cost: usd(100) });
+    expect(records.map((r) => r.costMinor)).toEqual([34, 33, 33]);
+    expect(new Set(records.map((r) => r.groupId)).size).toBe(1);
+    expect(records.map((r) => r.label)).toEqual(['Clean wheels', 'Oil', 'Oil']);
+  });
+
+  it('converts a split bill once, so the shares still add up to it', () => {
+    const w = world();
+    setExchangeRate(w.db, { fromCurrency: 'GBP', toCurrency: 'USD', rate: 1.125, onDate: '2026-01-01' });
+    addServiceRecords(w.db, w.ctx, [w.loco.id, w.loco2.id], {
+      ...shop,
+      label: 'Tune-up',
+      doneOn: '2026-03-02',
+      cost: { amountMinor: 200, currency: 'GBP' },
+    });
+    const rows = spendingDetail(w.db, w.collectionId, 2026).rows.filter((r) => r.origin === 'service');
+    // 2.00 GBP is 2.25: each half rounded on its own would have made 2.24.
+    expect(rows.reduce((n, r) => n + r.amountMinor, 0)).toBe(225);
+    expect(spendingReport(w.db, w.collectionId).allTime.serviceMinor).toBe(225);
+  });
+
+  it('refuses a tag merge that would leave a job wanting and leaving out one tag', () => {
+    const w = world();
+    const show = createReference(w.db, w.ctx, 'tag', { name: 'Layout' });
+    const display = createReference(w.db, w.ctx, 'tag', { name: 'Display only' });
+    createServiceJob(w.db, w.ctx, {
+      name: 'Oil',
+      intervalMonths: 6,
+      category: 'locomotive',
+      tagId: show.id,
+      excludeTagId: display.id,
+    });
+    for (const [from, to] of [
+      [show.id, display.id],
+      [display.id, show.id],
+    ] as const) {
+      expect(errorCode(() => mergeReference(w.db, w.ctx, 'tag', from, to))).toBe('merge_invalid');
+    }
   });
 
   it('leaves out an amount in another currency that has no rate, and says so', () => {

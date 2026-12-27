@@ -36,6 +36,7 @@ import {
   serviceRecords,
 } from '@railtally/db/schema';
 import { and, asc, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
+import { splitByWeights } from './common.ts';
 import { messageText } from './messages.ts';
 import { convertMinor, convertOrderParts, findRate } from './orders/cost.ts';
 import { lineRefunds } from './orders/refunds.ts';
@@ -431,8 +432,10 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
   }
 
   // 4. Services someone else charged for. Like work on items, a trashed item's stay out.
-  for (const r of db
+  const services = db
     .select({
+      id: serviceRecords.id,
+      groupId: serviceRecords.groupId,
       itemId: serviceRecords.itemId,
       label: serviceRecords.label,
       doneOn: serviceRecords.doneOn,
@@ -450,9 +453,28 @@ function computeSpending(db: Db, collectionId: string): { report: SpendingReport
         isNotNull(serviceRecords.costMinor),
       ),
     )
-    .all()) {
-    if (r.costMinor === null || r.costCurrency === null || r.costMinor === 0) continue;
-    const amount = toBase(r.costMinor, r.costCurrency, r.doneOn);
+    .orderBy(asc(serviceRecords.id))
+    .all();
+  // One bill split over several models is converted once, then shared out again, so rounding each
+  // share by itself can't change what the bill came to.
+  const bills = new Map<string, typeof services>();
+  for (const r of services) {
+    const key = `${r.groupId ?? r.id} ${r.costCurrency} ${r.doneOn}`;
+    const list = bills.get(key);
+    if (list) list.push(r);
+    else bills.set(key, [r]);
+  }
+  const converted = [...bills.values()].flatMap((bill) => {
+    const shares = bill.map((r) => r.costMinor ?? 0);
+    const total = shares.reduce((a, b) => a + b, 0);
+    const [first] = bill;
+    const inBase = first?.costCurrency ? toBase(total, first.costCurrency, first.doneOn) : null;
+    const split = inBase === null ? null : splitByWeights(inBase, shares);
+    return bill.map((r, i) => ({ ...r, amount: split ? (split[i] ?? 0) : null }));
+  });
+  for (const r of converted) {
+    if (r.costMinor === null || r.costMinor === 0) continue;
+    const { amount } = r;
     if (amount === null) leftOut++;
     else {
       period(yearOf(r.doneOn)).serviceMinor += amount;

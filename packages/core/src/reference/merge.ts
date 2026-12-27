@@ -20,6 +20,7 @@ import { normalizeName } from '../normalize.ts';
 import { trackOverridesOf } from '../products/product-facts.ts';
 import { reindexCollection } from '../search.ts';
 import { assertSeriesMergeable } from '../series/service.ts';
+import { assertTagsMergeable } from '../service-log/merge-guard.ts';
 import { referencingColumns, sqlTableName, TABLES_WITH_SCALE_IDS } from './foreign-keys.ts';
 import { type CommonTable, kindDef, type ReferenceKind } from './registry.ts';
 import { col, getReference, listReference, type RefContext, type RefRow } from './service.ts';
@@ -124,6 +125,7 @@ function mergeInTx(
   }
   // One car must never fill two places of a series (data-model §4 `series`).
   if (kind === 'series') assertSeriesMergeable(db, loserId, winnerId);
+  if (kind === 'tag') assertTagsMergeable(db, ctx.collectionId, loserId, winnerId);
 
   // 1. Children that would collide after repointing get merged first.
   if (kind === 'manufacturer') {

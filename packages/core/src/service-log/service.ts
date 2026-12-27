@@ -67,6 +67,8 @@ const CreateRecord = z
   .strictObject({ jobId: id.nullable(), label: text(120), ...RecordFields })
   .partial()
   .refine((v) => v.jobId || v.label, { message: 'job or label' });
+const SharedRecord = z.strictObject(RecordFields).partial();
+const JobPicks = z.array(z.strictObject({ jobId: id, itemIds: z.array(z.string()) }));
 const UpdateRecord = z
   .strictObject({ version: z.number().int().positive(), label: text(120), ...RecordFields })
   .partial()
@@ -387,42 +389,71 @@ export function listServiceRecords(db: Db, collectionId: string, itemId: string)
  * one item shares a group id). `doneOn` defaults to today in the collection's time zone.
  */
 export function addServiceRecords(db: Db, ctx: Context, itemIds: string[], input: unknown): ServiceRecordRow[] {
-  const data = parseInput(CreateRecord, input);
+  const { jobId, label, ...shared } = parseInput(CreateRecord, input);
   const ids = [...new Set(itemIds)];
   if (ids.length === 0) throw new CoreError('validation_failed', msg('serviceLog.pickItem'));
-  if (ids.length > MAX_ITEMS) throw new CoreError('validation_failed', msg('serviceLog.tooManyItems'));
-  checkPerformer(db, ctx, data.performedByMemberId);
-  checkCost(data.performedBy ?? 'self', data.cost);
-  let label = data.label ?? '';
-  if (data.jobId) {
-    const job = getServiceJob(db, ctx.collectionId, data.jobId);
-    if (job.deletedAt !== null) throw new CoreError('not_found', msg('serviceLog.jobRemoved'));
-    if (data.label && data.label !== job.name) {
+  let name = label ?? '';
+  if (jobId) {
+    const job = liveJob(db, ctx.collectionId, jobId);
+    if (label && label !== job.name) {
       throw new CoreError('validation_failed', msg('serviceLog.labelWithJob'), {
         fields: { label: [messageText('serviceLog.labelWithJob')] },
       });
     }
-    label = job.name;
+    name = job.name;
   }
-  if (!label) throw new CoreError('validation_failed', msg('serviceLog.needJobOrLabel'));
-  for (const itemId of ids) checkServiceItem(db, ctx, itemId, true);
+  if (!name) throw new CoreError('validation_failed', msg('serviceLog.needJobOrLabel'));
+  const targets = ids.map((itemId) => ({ itemId, jobId: jobId ?? null, label: name }));
+  return insertRecords(db, ctx, targets, shared);
+}
+
+/**
+ * Records several jobs done in one go (the Service page's "Mark N done"). All are saved or none,
+ * they share one group id, and a cost is the whole bill, split evenly over every (job, item).
+ */
+export function addServiceRecordsForJobs(db: Db, ctx: Context, picks: unknown, input: unknown): ServiceRecordRow[] {
+  const shared = parseInput(SharedRecord, input);
+  const targets = parseInput(JobPicks, picks).flatMap((pick) => {
+    const job = liveJob(db, ctx.collectionId, pick.jobId);
+    return [...new Set(pick.itemIds)].map((itemId) => ({ itemId, jobId: job.id, label: job.name }));
+  });
+  if (targets.length === 0) throw new CoreError('validation_failed', msg('serviceLog.pickItem'));
+  return insertRecords(db, ctx, targets, shared);
+}
+
+function liveJob(db: Db, collectionId: string, jobId: string): ServiceJobRow {
+  const job = getServiceJob(db, collectionId, jobId);
+  if (job.deletedAt !== null) throw new CoreError('not_found', msg('serviceLog.jobRemoved'));
+  return job;
+}
+
+function insertRecords(
+  db: Db,
+  ctx: Context,
+  targets: { itemId: string; jobId: string | null; label: string }[],
+  data: z.infer<typeof SharedRecord>,
+): ServiceRecordRow[] {
+  if (targets.length > MAX_ITEMS) throw new CoreError('validation_failed', msg('serviceLog.tooManyItems'));
+  checkPerformer(db, ctx, data.performedByMemberId);
+  checkCost(data.performedBy ?? 'self', data.cost);
+  for (const { itemId } of targets) checkServiceItem(db, ctx, itemId, true);
   const doneOn = data.doneOn ?? serviceToday(db, ctx.collectionId);
-  const groupId = ids.length > 1 ? newId() : null;
+  const groupId = targets.length > 1 ? newId() : null;
   const costs = data.cost
     ? splitByWeights(
         data.cost.amountMinor,
-        ids.map(() => 1),
+        targets.map(() => 1),
       )
     : [];
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
-    return ids.map((itemId, i) => {
+    return targets.map(({ itemId, jobId, label }, i) => {
       const row = t
         .insert(serviceRecords)
         .values({
           collectionId: ctx.collectionId,
           itemId,
-          jobId: data.jobId ?? null,
+          jobId,
           label,
           doneOn,
           performedBy: data.performedBy ?? 'self',

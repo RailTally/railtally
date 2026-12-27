@@ -12,7 +12,7 @@ A **job** is a task you name yourself, with how often it repeats and which model
 
 1. Open **Service** in the sidebar, then the **Jobs** tab.
 2. **Add a job**, or **Add the starter set** for three common ones (clean wheels and pickups, lubricate gears and rods, clean and check car wheels). Edit or remove them any time.
-3. Pick **Covers**: the models you _own_ in one category. To narrow it, choose a tag (say "Show layout"), and only models with that tag are covered. To leave some out instead, use **Leave out models with this tag** (say "Display only", from 0.10.1): everything else in the category stays covered. You can use both, and a model with both tags is left out. Packs, and models that are sold, wishlisted or in the trash, are never covered.
+3. Pick **Covers**: the models you _own_ in one category. To narrow it, choose a tag (say "Show layout"), and only models with that tag are covered. To leave some out instead, use **Leave out models with this tag** (say "Display only", from 0.10.1): everything else in the category stays covered. You can use both, and a model with both tags is left out. While a job does that, those two tags can't be merged into one. Packs, and models that are sold, wishlisted or in the trash, are never covered.
 4. **Last done (or count from)** is where counting starts for models that have no record yet. It starts as today, so nothing shows as overdue the day you make a job. If you know you cleaned everything in June, enter that date and the first reminders arrive on schedule.
 
 ![The Jobs tab](/screenshots/service-jobs.webp){.shot}

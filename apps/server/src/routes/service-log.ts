@@ -9,13 +9,14 @@
 //   PATCH  /api/collections/:collectionId/service/jobs/:jobId        { version, ...fields }
 //   DELETE /api/collections/:collectionId/service/jobs/:jobId
 //   PUT    /api/collections/:collectionId/service/jobs/:jobId/skips/:itemId   { skipped }
-//   POST   /api/collections/:collectionId/service/records            { itemIds, jobId?, label?, doneOn?, performedBy?, note? } (201) -> { records }
+//   POST   /api/collections/:collectionId/service/records            { itemIds, jobId?, label? | jobs: [{ jobId, itemIds }], doneOn?, performedBy?, note?, cost? } (201) -> { records }
 //   PATCH  /api/collections/:collectionId/service/records/:recordId   { version, ...fields }
 //   DELETE /api/collections/:collectionId/service/records/:recordId
 //   GET    /api/collections/:collectionId/items/:itemId/service       -> { today, jobs, records }
 
 import {
   addServiceRecords,
+  addServiceRecordsForJobs,
   addStarterServiceJobs,
   createServiceJob,
   deleteServiceJob,
@@ -83,7 +84,14 @@ export function serviceLogRoutes(getDb: () => Db | null) {
   });
 
   routes.post(`${BASE}/records`, write, async (c) => {
-    const { itemIds, ...rest } = ((await body(c)) ?? {}) as { itemIds?: unknown } & Record<string, unknown>;
+    const { itemIds, jobs, ...rest } = ((await body(c)) ?? {}) as { itemIds?: unknown; jobs?: unknown } & Record<
+      string,
+      unknown
+    >;
+    // `jobs` records several jobs at once (all or nothing), with one bill over all of them.
+    if (jobs !== undefined) {
+      return c.json({ records: addServiceRecordsForJobs(c.get('db'), ctx(c), jobs, rest) }, 201);
+    }
     const ids = Array.isArray(itemIds) && itemIds.every((i) => typeof i === 'string') ? (itemIds as string[]) : [];
     return c.json({ records: addServiceRecords(c.get('db'), ctx(c), ids, rest) }, 201);
   });
