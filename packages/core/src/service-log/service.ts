@@ -36,6 +36,8 @@ export type ServiceJobRow = typeof serviceJobs.$inferSelect;
 export type ServiceRecordRow = typeof serviceRecords.$inferSelect;
 
 const MAX_ITEMS = 1000;
+/** Rows in one "Mark N done" over several jobs; each job keeps the limit above. */
+const MAX_BATCH_ROWS = 10_000;
 
 const JobFields = {
   name: requiredText(120),
@@ -392,6 +394,7 @@ export function addServiceRecords(db: Db, ctx: Context, itemIds: string[], input
   const { jobId, label, ...shared } = parseInput(CreateRecord, input);
   const ids = [...new Set(itemIds)];
   if (ids.length === 0) throw new CoreError('validation_failed', msg('serviceLog.pickItem'));
+  if (ids.length > MAX_ITEMS) throw new CoreError('validation_failed', msg('serviceLog.tooManyItems'));
   let name = label ?? '';
   if (jobId) {
     const job = liveJob(db, ctx.collectionId, jobId);
@@ -413,10 +416,19 @@ export function addServiceRecords(db: Db, ctx: Context, itemIds: string[], input
  */
 export function addServiceRecordsForJobs(db: Db, ctx: Context, picks: unknown, input: unknown): ServiceRecordRow[] {
   const shared = parseInput(SharedRecord, input);
-  const targets = parseInput(JobPicks, picks).flatMap((pick) => {
-    const job = liveJob(db, ctx.collectionId, pick.jobId);
-    return [...new Set(pick.itemIds)].map((itemId) => ({ itemId, jobId: job.id, label: job.name }));
+  // A job named twice is one job: an item never gets two records, or two shares of the bill.
+  const byJob = new Map<string, Set<string>>();
+  for (const pick of parseInput(JobPicks, picks)) {
+    const ids = byJob.get(pick.jobId) ?? new Set<string>();
+    byJob.set(pick.jobId, ids);
+    for (const itemId of pick.itemIds) ids.add(itemId);
+  }
+  const targets = [...byJob].flatMap(([jobId, ids]) => {
+    if (ids.size > MAX_ITEMS) throw new CoreError('validation_failed', msg('serviceLog.tooManyItems'));
+    const job = liveJob(db, ctx.collectionId, jobId);
+    return [...ids].map((itemId) => ({ itemId, jobId, label: job.name }));
   });
+  if (targets.length > MAX_BATCH_ROWS) throw new CoreError('validation_failed', msg('serviceLog.tooManyRows'));
   if (targets.length === 0) throw new CoreError('validation_failed', msg('serviceLog.pickItem'));
   return insertRecords(db, ctx, targets, shared);
 }
@@ -433,7 +445,6 @@ function insertRecords(
   targets: { itemId: string; jobId: string | null; label: string }[],
   data: z.infer<typeof SharedRecord>,
 ): ServiceRecordRow[] {
-  if (targets.length > MAX_ITEMS) throw new CoreError('validation_failed', msg('serviceLog.tooManyItems'));
   checkPerformer(db, ctx, data.performedByMemberId);
   checkCost(data.performedBy ?? 'self', data.cost);
   for (const { itemId } of targets) checkServiceItem(db, ctx, itemId, true);

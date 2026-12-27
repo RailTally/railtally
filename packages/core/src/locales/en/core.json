@@ -1185,6 +1185,7 @@
     "nameTaken": "There is already a service job called {{name}}.",
     "pickItem": "Pick at least one item.",
     "tooManyItems": "At most 1000 items at a time.",
+    "tooManyRows": "At most 10000 services at a time.",
     "itemNotFound": "No such item in this collection.",
     "itemInTrash": "That item is in the trash.",
     "packNotServiced": "A pack can't be serviced: record it on the items inside.",

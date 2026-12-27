@@ -400,6 +400,14 @@ describe('what someone else charged', () => {
     expect(records.map((r) => r.label)).toEqual(['Clean wheels', 'Oil', 'Oil']);
   });
 
+  it('gives a model named twice for one job a single record and share', () => {
+    const w = world();
+    const pick = { jobId: w.job.id, itemIds: [w.loco.id] };
+    const both = { jobId: w.job.id, itemIds: [w.loco.id, w.loco2.id] };
+    const records = addServiceRecordsForJobs(w.db, w.ctx, [pick, both], { ...shop, cost: usd(100) });
+    expect(records.map((r) => r.costMinor)).toEqual([50, 50]);
+  });
+
   it('converts a split bill once, so the shares still add up to it', () => {
     const w = world();
     setExchangeRate(w.db, { fromCurrency: 'GBP', toCurrency: 'USD', rate: 1.125, onDate: '2026-01-01' });
