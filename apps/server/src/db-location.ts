@@ -134,8 +134,8 @@ export function keepDataFolderPrivate(dir: string, platform: NodeJS.Platform = p
     const others = readdirSync(dir).filter((name) => !OWN_ENTRIES.some((own) => own.test(name)));
     if (mode & 0o1000) why = "RailTally didn't change that, because it is a shared folder";
     else if (others.length) {
-      const names = others.slice(0, 3).join(', ') + (others.length > 3 ? ', …' : '');
-      why = `RailTally didn't change that, because the folder also holds things it didn't make (${names})`;
+      // A count, not the names: they aren't RailTally's to copy into its log.
+      why = `RailTally didn't change that, because the folder also holds things it didn't make (${others.length})`;
     } else {
       chmodSync(dir, mode & ~0o077);
       // Some filesystems accept the change and ignore it.

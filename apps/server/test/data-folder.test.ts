@@ -49,7 +49,9 @@ describe.skipIf(process.platform === 'win32')('the data folder', () => {
     const mixed = folder(0o775);
     writeFileSync(join(mixed, 'railtally.sqlite'), '');
     writeFileSync(join(mixed, 'holiday.jpg'), '');
-    expect(keepDataFolderPrivate(mixed)).toContain('holiday.jpg');
+    const warning = keepDataFolderPrivate(mixed);
+    expect(warning).toContain("things it didn't make (1)");
+    expect(warning).not.toContain('holiday');
     expect(modeOf(mixed)).toBe(0o775);
 
     const sticky = folder(0o1777);
