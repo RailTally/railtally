@@ -1,7 +1,7 @@
 // SQLite relies on file locking that network filesystems and sync clients get wrong.
 // A database there works until two writes overlap, then corrupts. Refuse early instead.
 
-import { chmodSync, existsSync, mkdirSync, realpathSync, statfsSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, realpathSync, statfsSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { ConfigError } from './config.ts';
 
@@ -106,28 +106,47 @@ export function assertSafeDatabaseLocation(dir: string): void {
   if (reason) throw unsafe(dir, reason);
 }
 
+/** What RailTally itself makes in its data folder (plus what a disk or macOS adds). */
+const OWN_ENTRIES = [
+  /^railtally\.sqlite(\.before-(restore|reset)-\d+)?(-wal|-shm|-journal)?$/,
+  /^attachments(\.before-(restore|reset)-\d+)?$/,
+  /^(backups|archives|tmp|geo|network-certificate)$/,
+  /^(restore|reset)-in-progress\.json(\.part)?$/,
+  /^restore-\d+$/,
+  /^(lost\+found|\.DS_Store)$/,
+];
+
 /**
  * Closes the data folder to other accounts on the computer (Linux, macOS, Docker): the database
  * isn't encrypted, so the folder's permissions are what keep others out. Closing the folder
- * covers everything in it, files from before this included. Returns a warning when the folder
- * stays open to others (another account owns it); RailTally still starts. Windows has its own
- * permissions, which this leaves alone (the desktop app warns when the folder is chosen).
+ * covers everything in it, files from before this included. Only a folder that is RailTally's
+ * alone is changed: one that is shared (sticky, like /tmp) or holds anything else may be in use
+ * by other people or programs. Returns a warning when the folder stays open to others;
+ * RailTally still starts. Windows has its own permissions, which this leaves alone (the desktop
+ * app warns when the folder is chosen).
  */
 export function keepDataFolderPrivate(dir: string, platform: NodeJS.Platform = process.platform): string | null {
   if (platform === 'win32') return null;
-  let why = '';
+  let why = "RailTally couldn't change that";
   try {
     const mode = statSync(dir).mode & 0o7777;
     if ((mode & 0o077) === 0) return null;
-    chmodSync(dir, mode & ~0o077);
-    // Some filesystems accept the change and ignore it.
-    if ((statSync(dir).mode & 0o077) === 0) return null;
+    const others = readdirSync(dir).filter((name) => !OWN_ENTRIES.some((own) => own.test(name)));
+    if (mode & 0o1000) why = "RailTally didn't change that, because it is a shared folder";
+    else if (others.length) {
+      const names = others.slice(0, 3).join(', ') + (others.length > 3 ? ', …' : '');
+      why = `RailTally didn't change that, because the folder also holds things it didn't make (${names})`;
+    } else {
+      chmodSync(dir, mode & ~0o077);
+      // Some filesystems accept the change and ignore it.
+      if ((statSync(dir).mode & 0o077) === 0) return null;
+    }
   } catch (err) {
-    why = ` (${(err as { code?: string }).code ?? 'unknown error'})`;
+    why += ` (${(err as { code?: string }).code ?? 'unknown error'})`;
   }
   return (
-    `Other accounts on this computer may be able to read ${dir}, and RailTally couldn't change that${why}. ` +
-    "The database isn't encrypted: limit the folder to the account RailTally runs as."
+    `Other accounts on this computer may be able to read ${dir}. ${why}. ` +
+    "The database isn't encrypted: give RailTally a folder of its own, or limit this one to the account it runs as."
   );
 }
 

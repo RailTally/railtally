@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -28,6 +28,33 @@ describe.skipIf(process.platform === 'win32')('the data folder', () => {
       expect(keepDataFolderPrivate(dir)).toBeNull();
       expect(modeOf(dir)).toBe(after);
     }
+  });
+
+  it("is closed when everything in it is RailTally's", () => {
+    const dir = folder(0o755);
+    for (const name of [
+      'railtally.sqlite',
+      'railtally.sqlite-wal',
+      'railtally.sqlite.before-restore-17',
+      'reset-in-progress.json.part',
+    ])
+      writeFileSync(join(dir, name), '');
+    for (const name of ['attachments', 'attachments.before-reset-17', 'backups', 'archives', 'tmp', 'restore-17'])
+      mkdirSync(join(dir, name));
+    expect(keepDataFolderPrivate(dir)).toBeNull();
+    expect(modeOf(dir)).toBe(0o700);
+  });
+
+  it('is left as it is when it holds other things too, or is a shared folder', () => {
+    const mixed = folder(0o775);
+    writeFileSync(join(mixed, 'railtally.sqlite'), '');
+    writeFileSync(join(mixed, 'holiday.jpg'), '');
+    expect(keepDataFolderPrivate(mixed)).toContain('holiday.jpg');
+    expect(modeOf(mixed)).toBe(0o775);
+
+    const sticky = folder(0o1777);
+    expect(keepDataFolderPrivate(sticky)).toContain('shared folder');
+    expect(statSync(sticky).mode & 0o7777).toBe(0o1777);
   });
 
   it('says so when it cannot be closed', () => {

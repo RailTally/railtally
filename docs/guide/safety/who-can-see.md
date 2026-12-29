@@ -6,7 +6,7 @@ Your RailTally password protects the app: what someone sees in a browser or in t
 
 - Everything you entered: items, prices paid, values, locations, serial numbers, notes, orders, photos and receipts.
 - Passwords are stored scrambled (hashed), so they can't be read back, but someone who can change the database can replace them. API tokens, sign-ins and invite links are stored the same way.
-- Two-step sign-in keys, a single sign-on client secret and your community catalog key are stored as they are.
+- Two-step sign-in keys, a single sign-on client secret and your community catalog key are stored as they are. So is the key of the Windows app's own certificate, if you use it with a phone on your network.
 
 Changes made straight to the files don't show up in RailTally's history.
 
@@ -21,7 +21,7 @@ Someone who only reaches RailTally over the network, through its web page, still
 
 ## Windows app
 
-- Keep your collection's folder inside your own user folder or Documents, as suggested. RailTally asks you to confirm if you choose a folder somewhere else, because a folder such as `C:\RailTally` can usually be opened by every account on the computer. If you moved Documents to another drive, check the folder's **Properties → Security** tab.
+- Keep your collection's folder inside your own user folder, as suggested. RailTally asks you to confirm if you choose a folder somewhere else, because a folder such as `C:\RailTally`, or a Documents folder you moved to another drive, can usually be opened by every account on the computer. If your collection is already in a place like that, check its **Properties → Security** tab for **Users** or **Authenticated Users**.
 - RailTally checks this only when you choose the folder. To see where yours is, press **Alt**, then **Help → Open the collection's folder**.
 - Give other people their own Windows account, without administrator rights, and lock your screen when you walk away.
 
@@ -29,9 +29,9 @@ Someone who only reaches RailTally over the network, through its web page, still
 
 A container keeps the program separate from the rest of the computer. It does not hide your data from that computer: the data is in a volume or folder on it.
 
-- When it starts, RailTally closes its data folder to other accounts on the computer, so only the account it runs as (and administrators) can open it. In the Docker image that account is user ID 1000. If the folder belongs to someone else and RailTally can't change it, it still starts and writes a warning to its log.
-- If another account needs your backups (a script that copies them somewhere, say), set [`RAILTALLY_BACKUP_DIR`](https://github.com/RailTally/railtally/blob/main/apps/server/README.md) to a folder outside the data folder. RailTally doesn't close that one.
-- Give RailTally a data folder of its own, not one you share for other things.
+- When it starts, RailTally closes its data folder to other accounts on the computer, so only the account it runs as (and administrators) can open it. In the Docker image that account is user ID 1000.
+- It only does this to a folder of its own. If the folder is a shared one, holds anything RailTally didn't make, or belongs to another account so RailTally can't change it, it still starts, leaves the folder as it is and writes a warning to its log.
+- If another account needs your backups (a script that copies them somewhere, say), point the automatic archives at a folder outside the data folder: **Settings → Admin → Backups**, under the schedule. With Docker, that folder needs its own volume or bind mount. The database copies made before an update are separate: [`RAILTALLY_BACKUP_DIR`](https://github.com/RailTally/railtally/blob/main/apps/server/README.md) moves those. RailTally doesn't close either folder, so limit who can open them yourself.
 
 ## Encrypt the drive
 

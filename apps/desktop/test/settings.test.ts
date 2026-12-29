@@ -27,13 +27,12 @@ const temp = () => {
 };
 
 describe('the data folder', () => {
-  it('suggests Documents\\RailTally, or the home folder when Documents is synced by OneDrive', () => {
-    expect(suggestedFolder('C:\\Users\\ada\\Documents', 'C:\\Users\\ada', 'win32')).toBe(
-      join('C:\\Users\\ada\\Documents', 'RailTally'),
-    );
-    expect(suggestedFolder('C:\\Users\\ada\\OneDrive\\Documents', 'C:\\Users\\ada', 'win32')).toBe(
-      join('C:\\Users\\ada', 'RailTally'),
-    );
+  it('suggests Documents\\RailTally, or the home folder when Documents is synced or moved away', () => {
+    const home = 'C:\\Users\\ada';
+    const suggest = (documents: string) => suggestedFolder(documents, home, 'win32', (p) => p);
+    expect(suggest(`${home}\\Documents`)).toBe(join(`${home}\\Documents`, 'RailTally'));
+    expect(suggest(`${home}\\OneDrive\\Documents`)).toBe(join(home, 'RailTally'));
+    expect(suggest('D:\\Documents')).toBe(join(home, 'RailTally'));
   });
 
   it('refuses synced and network folders, in words for the person', () => {
@@ -45,15 +44,15 @@ describe('the data folder', () => {
 });
 
 describe('a folder other accounts may get into', () => {
-  const own = ['C:\\Users\\ada', 'D:\\Documents'];
+  const own = ['C:\\Users\\ada'];
   const outside = (path: string, real: (p: string) => string | undefined = (p) => p) =>
     outsideOwnFolders(path, 'win32', own, real);
 
-  it("is one outside the person's user folder and Documents", () => {
+  it("is one outside the person's user folder", () => {
     expect(outside('C:\\Users\\ada\\RailTally')).toBe(false);
     expect(outside('c:\\users\\ADA\\Documents\\RailTally')).toBe(false);
     expect(outside('C:\\Users\\ada')).toBe(false);
-    expect(outside('D:\\Documents\\RailTally')).toBe(false);
+    expect(outside('D:\\Documents\\RailTally')).toBe(true);
     expect(outside('C:\\RailTally')).toBe(true);
     expect(outside('D:\\RailTally')).toBe(true);
     expect(outside('C:\\Users\\adam\\RailTally')).toBe(true);

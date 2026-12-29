@@ -47,11 +47,19 @@ export function writeSettings(file: string, settings: DesktopSettings): void {
 
 /**
  * The folder to suggest on first run: Documents\RailTally, unless Documents is itself synced
- * (Windows often moves it into OneDrive), then RailTally in the home folder.
+ * (Windows often moves it into OneDrive) or was moved outside the person's user folder (where
+ * other accounts can usually get in), then RailTally in the home folder.
  */
-export function suggestedFolder(documents: string, home: string, platform: NodeJS.Platform): string {
+export function suggestedFolder(
+  documents: string,
+  home: string,
+  platform: NodeJS.Platform,
+  real: (p: string) => string | undefined = realLocation,
+): string {
   const inDocuments = join(documents, 'RailTally');
-  return unsafeLocationReason({ path: inDocuments, platform }) ? join(home, 'RailTally') : inDocuments;
+  const unfit =
+    unsafeLocationReason({ path: inDocuments, platform }) || outsideOwnFolders(inDocuments, platform, [home], real);
+  return unfit ? join(home, 'RailTally') : inDocuments;
 }
 
 /** Why a chosen folder can't hold the database, in words for the person, or null if it's fine. */
@@ -69,9 +77,9 @@ export function folderProblem(
 
 /**
  * Whether other Windows accounts may be able to read a chosen folder: it isn't inside this
- * person's own folders (their user folder, or Documents, which may be on another drive). A
- * folder made elsewhere, such as C:\\RailTally, usually takes permissions that let every account
- * in. Judged by where it is, not by reading Windows permissions.
+ * person's own user folder. A folder made elsewhere, such as C:\\RailTally or a Documents moved
+ * to another drive, usually takes permissions that let every account in. Judged by where it is,
+ * not by reading Windows permissions.
  */
 export function outsideOwnFolders(
   path: string,

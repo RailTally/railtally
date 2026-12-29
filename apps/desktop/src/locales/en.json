@@ -11,7 +11,7 @@
     "unsafe": "RailTally can't keep its database in {{path}}: {{reason}}.",
     "sharedTitle": "Other people may get into this folder",
     "shared": "This folder is outside your own user folder.",
-    "sharedDetail": "{{path}}\n\nOther Windows accounts on this computer may be able to read or change what's in it. The collection isn't encrypted, so that would include prices, notes and receipts, and your RailTally password wouldn't stop them.\n\nA folder in your Documents is safer.",
+    "sharedDetail": "{{path}}\n\nOther Windows accounts on this computer may be able to read or change what's in it. The collection isn't encrypted, so that would include prices, notes and receipts, and your RailTally password wouldn't stop them.\n\nA folder inside your own user folder is safer.",
     "chooseAnother": "Choose another folder",
     "useAnyway": "Use it anyway"
   },

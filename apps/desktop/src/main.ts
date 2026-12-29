@@ -171,7 +171,7 @@ async function chooseFolder(): Promise<string | null> {
 
 /** A folder other Windows accounts may get into is used only after the person says so. */
 async function keepFolder(folder: string): Promise<boolean> {
-  const own = [app.getPath('home'), app.getPath('documents')];
+  const own = [app.getPath('home')];
   if (!outsideOwnFolders(folder, process.platform, own)) return true;
   const { response } = await dialog.showMessageBox({
     type: 'warning',
