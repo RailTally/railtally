@@ -45,6 +45,8 @@ const DESCRIPTIONS: Record<string, string> = {
     'The trash, item history, backups, restoring and starting over, and how RailTally protects your data.',
   'safety/updates.md':
     'What RailTally copies before an update, how to go back to an older version, and what to do if it will not start.',
+  'safety/who-can-see.md':
+    'A password protects the app, not the files. Who can get to your RailTally data and backups, and how to keep them out.',
   'safety/your-data.md':
     'Your collection stays on your own install. What would still work if RailTally stopped, and how to export everything.',
   'settings.md': 'What each tab in RailTally Settings does, for everyone and for administrators.',
@@ -168,6 +170,7 @@ export default defineConfig({
           { text: 'Trash, backups and reset', link: '/safety/' },
           { text: 'Updating, going back and recovering', link: '/safety/updates' },
           { text: 'Your data if RailTally stops', link: '/safety/your-data' },
+          { text: 'Who can see your data', link: '/safety/who-can-see' },
         ],
       },
       {

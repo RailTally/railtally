@@ -14,6 +14,7 @@ import {
   freePort,
   isReportEmail,
   LOG_LIMIT,
+  outsideOwnFolders,
   readSettings,
   rotateLog,
   suggestedFolder,
@@ -159,10 +160,29 @@ async function chooseFolder(): Promise<string | null> {
       chosen = picked.filePaths[0];
     }
     const problem = folderProblem(chosen, process.platform);
-    if (!problem) return chosen;
+    if (!problem) {
+      if (await keepFolder(chosen)) return chosen;
+      continue;
+    }
     await dialog.showMessageBox({ type: 'warning', title: text('folder.unsafeTitle'), message: problem });
     suggestion = chosen === suggestion ? join(app.getPath('home'), 'RailTally') : suggestion;
   }
+}
+
+/** A folder other Windows accounts may get into is used only after the person says so. */
+async function keepFolder(folder: string): Promise<boolean> {
+  const own = [app.getPath('home'), app.getPath('documents')];
+  if (!outsideOwnFolders(folder, process.platform, own)) return true;
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    title: text('folder.sharedTitle'),
+    message: text('folder.shared'),
+    detail: text('folder.sharedDetail', { path: folder }),
+    buttons: [text('folder.chooseAnother'), text('folder.useAnyway')],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  return response === 1;
 }
 
 /**

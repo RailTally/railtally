@@ -5,7 +5,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { dirname, join } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 // Only the folder check: the window process must not load the whole server (native modules).
 import { realLocation, unsafeLocationReason } from '@railtally/server/db-location';
 import en from './locales/en.json' with { type: 'json' };
@@ -65,6 +65,27 @@ export function folderProblem(
     unsafeLocationReason({ path, platform }) ??
     unsafeLocationReason({ path, platform, realPath: (realPath ?? (() => realLocation(path)))() });
   return reason ? text('folder.unsafe', { path, reason }) : null;
+}
+
+/**
+ * Whether other Windows accounts may be able to read a chosen folder: it isn't inside this
+ * person's own folders (their user folder, or Documents, which may be on another drive). A
+ * folder made elsewhere, such as C:\\RailTally, usually takes permissions that let every account
+ * in. Judged by where it is, not by reading Windows permissions.
+ */
+export function outsideOwnFolders(
+  path: string,
+  platform: NodeJS.Platform,
+  ownFolders: string[],
+  real: (p: string) => string | undefined = realLocation,
+): boolean {
+  if (platform !== 'win32') return false;
+  const where = (p: string) => real(p) ?? p;
+  const target = where(path);
+  return !ownFolders.some((folder) => {
+    const rest = win32.relative(where(folder), target);
+    return rest !== '..' && !rest.startsWith('..\\') && !win32.isAbsolute(rest);
+  });
 }
 
 /** The kept port if it's free, else any free one (the caller saves it for next time). */

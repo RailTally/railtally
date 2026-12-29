@@ -7,6 +7,7 @@ import {
   folderProblem,
   freePort,
   isReportEmail,
+  outsideOwnFolders,
   PREFERRED_PORT,
   readSettings,
   rotateLog,
@@ -40,6 +41,32 @@ describe('the data folder', () => {
     expect(folderProblem('\\\\nas\\share\\RailTally', 'win32')).toContain('network share');
     expect(folderProblem('D:\\RailTally', 'win32', () => 'D:\\RailTally')).toBeNull();
     expect(folderProblem('Z:\\RailTally', 'win32', () => '\\\\nas\\share\\RailTally')).toContain('network drive');
+  });
+});
+
+describe('a folder other accounts may get into', () => {
+  const own = ['C:\\Users\\ada', 'D:\\Documents'];
+  const outside = (path: string, real: (p: string) => string | undefined = (p) => p) =>
+    outsideOwnFolders(path, 'win32', own, real);
+
+  it("is one outside the person's user folder and Documents", () => {
+    expect(outside('C:\\Users\\ada\\RailTally')).toBe(false);
+    expect(outside('c:\\users\\ADA\\Documents\\RailTally')).toBe(false);
+    expect(outside('C:\\Users\\ada')).toBe(false);
+    expect(outside('D:\\Documents\\RailTally')).toBe(false);
+    expect(outside('C:\\RailTally')).toBe(true);
+    expect(outside('D:\\RailTally')).toBe(true);
+    expect(outside('C:\\Users\\adam\\RailTally')).toBe(true);
+    expect(outside('C:\\Users\\Public\\RailTally')).toBe(true);
+  });
+
+  it('is judged by where the folder really is', () => {
+    const link = (p: string) => (p === 'C:\\Users\\ada\\Trains' ? 'D:\\Trains' : p);
+    expect(outside('C:\\Users\\ada\\Trains', link)).toBe(true);
+  });
+
+  it('is left alone on other systems', () => {
+    expect(outsideOwnFolders('/srv/railtally', 'linux', ['/home/ada'])).toBe(false);
   });
 });
 

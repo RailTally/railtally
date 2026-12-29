@@ -32,6 +32,7 @@ The installer isn't code-signed yet (signing costs money; a Microsoft Store vers
 The first start asks where to keep your collection: **Documents\RailTally** is suggested (a RailTally folder in your user folder instead, when OneDrive syncs Documents), or **Choose another folder…**.
 
 - The folder must be on this computer. Dropbox, OneDrive, Google Drive, iCloud, Synology Drive and other synced folders, network folders and mapped network drives (Z: and the like) are refused, because a synced database can get damaged (copy backup archives there instead). Box Drive and MEGA folders aren't spotted by name, so don't choose those either.
+- A folder outside your user folder and Documents can usually be opened by other accounts on the computer, so RailTally asks you to confirm one. See [Who can see your data](../safety/who-can-see).
 - Then [First run](./first-run) appears in the app's window, without the setup token.
 - A password is optional. Unless you tick **Ask for a password when RailTally opens**, the app opens straight to your collection.
 - Press **Alt** to show the window's menu. **Help → Open the log folder** opens the server's log (useful for a bug report: it can show your collection's folder path, and a setup token before first run is done, so check it before sharing). **Help → Open the collection's folder** opens where your collection is kept. The log keeps itself under about 5 MB, with one older copy (`server.log.old`).
@@ -95,7 +96,7 @@ docker run -d --pull=always --name railtally -p 8080:8080 -v railtally-data:/dat
 
 Then open `http://localhost:8080` in a browser (or `http://<your server>:8080` from another computer) and follow [First run](./first-run). The setup page asks for a one-time setup token: run `docker logs railtally` and copy it from the line that says first-run setup token.
 
-- **`-v railtally-data:/data`** keeps your collection (the database, photos, receipts and backups) in a Docker volume, so it survives updates. Keep it on the server's own disk: RailTally refuses network shares and cloud-sync folders, because the database can be damaged on them.
+- **`-v railtally-data:/data`** keeps your collection (the database, photos, receipts and backups) in a Docker volume, so it survives updates. Keep it on the server's own disk: RailTally refuses network shares and cloud-sync folders, because the database can be damaged on them. The files aren't encrypted: see [Who can see your data](../safety/who-can-see).
 - **`:latest`** is always the newest release, so each update brings you the newest version. To choose when you move to a new minor version instead, use a version tag such as `:0.8` (see [Moving to a new minor version](#moving-to-a-new-minor-version)).
 
 ## With Docker Compose

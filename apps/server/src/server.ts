@@ -20,7 +20,7 @@ import { createOidcProvider, type OidcProvider, oidcPaths } from './auth/oidc.ts
 import type { SetupState } from './auth/routes.ts';
 import { randomToken } from './auth/tokens.ts';
 import type { Config } from './config.ts';
-import { assertSafeDatabaseLocation } from './db-location.ts';
+import { assertSafeDatabaseLocation, keepDataFolderPrivate } from './db-location.ts';
 import { createDemo, DEMO_SWEEP_INTERVAL } from './demo-sandboxes.ts';
 import { placeFromFile } from './demo-visits.ts';
 import { FileStore } from './files/store.ts';
@@ -89,6 +89,8 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   const log = options.log ?? consoleLogger;
   if (!config.allowUnsafeDbLocation) assertSafeDatabaseLocation(config.dataDir);
   mkdirSync(config.dataDir, { recursive: true });
+  const openFolder = keepDataFolderPrivate(config.dataDir);
+  if (openFolder) log.error(openFolder);
 
   let health: Health = { status: 'starting' };
   let db: Db | null = null;

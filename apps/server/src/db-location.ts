@@ -1,7 +1,7 @@
 // SQLite relies on file locking that network filesystems and sync clients get wrong.
 // A database there works until two writes overlap, then corrupts. Refuse early instead.
 
-import { existsSync, mkdirSync, realpathSync, statfsSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, realpathSync, statfsSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { ConfigError } from './config.ts';
 
@@ -104,6 +104,31 @@ export function assertSafeDatabaseLocation(dir: string): void {
   }
   const reason = unsafeLocationReason({ path: dir, platform: process.platform, fsType });
   if (reason) throw unsafe(dir, reason);
+}
+
+/**
+ * Closes the data folder to other accounts on the computer (Linux, macOS, Docker): the database
+ * isn't encrypted, so the folder's permissions are what keep others out. Closing the folder
+ * covers everything in it, files from before this included. Returns a warning when the folder
+ * stays open to others (another account owns it); RailTally still starts. Windows has its own
+ * permissions, which this leaves alone (the desktop app warns when the folder is chosen).
+ */
+export function keepDataFolderPrivate(dir: string, platform: NodeJS.Platform = process.platform): string | null {
+  if (platform === 'win32') return null;
+  let why = '';
+  try {
+    const mode = statSync(dir).mode & 0o7777;
+    if ((mode & 0o077) === 0) return null;
+    chmodSync(dir, mode & ~0o077);
+    // Some filesystems accept the change and ignore it.
+    if ((statSync(dir).mode & 0o077) === 0) return null;
+  } catch (err) {
+    why = ` (${(err as { code?: string }).code ?? 'unknown error'})`;
+  }
+  return (
+    `Other accounts on this computer may be able to read ${dir}, and RailTally couldn't change that${why}. ` +
+    "The database isn't encrypted: limit the folder to the account RailTally runs as."
+  );
 }
 
 function unsafe(dir: string, reason: string): UnsafeLocationError {

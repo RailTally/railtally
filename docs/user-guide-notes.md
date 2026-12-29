@@ -2006,6 +2006,14 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 ---
 
+### Who can see your data
+
+- **What:** a password protects the app, not the files (nothing is encrypted). The server closes its data folder to other accounts on Linux, macOS and Docker; the Windows app asks to confirm a data folder outside the person's user folder and Documents.
+- **Where:** guide page `docs/guide/safety/who-can-see.md`; the Windows app's first-run folder choice (also after **Choose another folder…** on a failed start).
+- **Rules and limits:** the folder is tightened at every server start; if RailTally can't (another account owns it), it logs a warning and starts anyway. `RAILTALLY_BACKUP_DIR` outside the data folder is left alone. The Windows check goes by location only, happens only when the folder is chosen, and doesn't read Windows permissions.
+- **Since:** 0.10.2.
+- **Screenshots:** none.
+
 ## 10. Settings reference
 
 To collect when the guide is written: General (currency, units imperial/metric, condition
